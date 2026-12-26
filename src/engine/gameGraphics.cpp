@@ -54,6 +54,18 @@ VolumetricFog GameGraphics::volumetricFog() {
   return sky ? sky->volumetricFog : VolumetricFog();
 }
 
+void GameGraphics::setExposure(const Exposure &exposure) { sceneSky().exposure = exposure.clamped(); }
+Exposure GameGraphics::exposure() {
+  const Skybox *sky = findSceneSky();
+  return sky ? sky->exposure : Exposure();
+}
+
+void GameGraphics::setColorGrading(const ColorGrading &grading) { sceneSky().grading = grading.clamped(); }
+ColorGrading GameGraphics::colorGrading() {
+  const Skybox *sky = findSceneSky();
+  return sky ? sky->grading : ColorGrading();
+}
+
 void GameGraphics::setAmbient(const glm::vec3 &color, float intensity) {
   Skybox &sky = sceneSky();
   sky.ambientColor = color;

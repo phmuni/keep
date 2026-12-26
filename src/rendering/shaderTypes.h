@@ -427,6 +427,9 @@ struct BloomDownsamplePush {
   int prefilter = 0;
   float threshold = 0.0f;
   float knee = 0.0f;
+  gpu::Texture metered;
+  float fixedExposure = 1.0f;
+  int gammaCorrect = 1;
 };
 struct BloomUpsamplePush {
   gpu::Texture source;
@@ -435,18 +438,44 @@ struct BloomUpsamplePush {
   glm::vec2 texel{0.0f};
   glm::vec2 pixel{0.0f};
 };
+struct ExposurePush {
+  gpu::Texture scene;
+  gpu::Texture before;
+  gpu::Texture target;
+  float minimum = 0.0f;
+  float maximum = 0.0f;
+  float compensation = 0.0f;
+  float automatic = 1.0f;
+  float toBright = 1.0f;
+  float toDark = 1.0f;
+  int starts = 0;
+  int gammaCorrect = 1;
+};
+struct Grading {
+  int enabled = 0;
+  float saturation = 1.0f;
+  float contrast = 1.0f;
+  glm::vec3 balance{1.0f};
+  glm::vec3 shadows{1.0f};
+  glm::vec3 midtones{1.0f};
+  glm::vec3 highlights{1.0f};
+};
 struct TonemapPush {
   gpu::Texture scene;
   gpu::Texture bloom;
   float bloomStrength = 0.0f;
   float sharpening = 0.0f;
   int gammaCorrect = 1;
+  gpu::Texture metered;
+  float fixedExposure = 1.0f;
+  Grading grading;
 };
 struct CompositePush {
   gpu::Texture display;
   gpu::Texture bloom;
   float bloomStrength = 0.0f;
   int gammaCorrect = 1;
+  Grading grading;
 };
 struct FxaaPush {
   gpu::Texture source;

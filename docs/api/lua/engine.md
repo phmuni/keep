@@ -880,6 +880,61 @@ How finely volumetric fog is drawn.
 
 Returns `"off"|"low"|"medium"|"high"`.
 
+### ExposureOptions
+
+Settings for engine.setExposure, in stops: 1 more is twice as bright, 1 less half. Everything is optional.
+
+| Field | Type | |
+| --- | --- | --- |
+| `automatic` | `boolean` (optional) | Follows what is seen, as eyes do: a dark cave slowly brightens, and coming out of it the day dazzles for a moment. Defaults to false |
+| `compensation` | `number` (optional) | Stops added always, automatic or not. Defaults to 0 |
+| `minimum` | `number` (optional) | Automatic: the most it darkens a bright place, in stops. Defaults to -2 |
+| `maximum` | `number` (optional) | Automatic: the most it brightens a dark place; the lower, the darker the dark stays. Defaults to 2 |
+| `toBright` | `number` (optional) | How fast it gets used to more light, per second. Defaults to 3 |
+| `toDark` | `number` (optional) | How fast it gets used to less light, per second. Defaults to 1 |
+
+### `engine.setExposure(settings)`
+
+How bright the scene's light is shown. Kept in the scene file with the sky; an area with an exposure of its own is shown with that one. Only the fields given change; `false` puts it all back. Trails, and particles that are neither `lit` nor `glow`, are not affected.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `settings` | `ExposureOptions\|false` |  |
+
+### `engine.exposure()`
+
+The scene's exposure settings.
+
+Returns `ExposureOptions`.
+
+### ColorGradingOptions
+
+Settings for engine.setColorGrading. Everything is optional.
+
+| Field | Type | |
+| --- | --- | --- |
+| `saturation` | `number` (optional) | 0 is black and white, up to 4. Defaults to 1 |
+| `contrast` | `number` (optional) | Around the middle gray, 0 to 4. Defaults to 1 |
+| `temperature` | `number` (optional) | -1 cold (blue) to 1 warm (orange). Defaults to 0 |
+| `tint` | `number` (optional) | -1 green to 1 magenta. Defaults to 0 |
+| `shadows` | `vec3` (optional) | What the dark parts are multiplied by. Defaults to vec3(1) |
+| `midtones` | `vec3` (optional) | The same for the middle ones |
+| `highlights` | `vec3` (optional) | The same for the bright ones |
+
+### `engine.setColorGrading(settings)`
+
+The colors of the finished picture (the scene, its bloom and its particles, not the UI). Kept in the scene file with the sky; an area with a grading of its own is shown with that one. Only the fields given change; `false` puts it all back.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `settings` | `ColorGradingOptions\|false` |  |
+
+### `engine.colorGrading()`
+
+The scene's color grading.
+
+Returns `ColorGradingOptions`.
+
 ### `engine.setAmbient(color, intensity)`
 
 Light added to everything lit, from nowhere: color times intensity (an intensity of 0 adds nothing, which is how scenes start). Lights have no ambient of their own; this and the sky's lighting are the fill. Kept in the scene file with the sky.

@@ -1,11 +1,12 @@
 # Lighting and atmosphere
 
-Sky, fog, baked light, ambient occlusion, reflections. Part of the [documentation](README.md).
+Sky, fog, baked light, ambient occlusion, reflections, exposure and color grading. Part of the [documentation](README.md).
 
 - [Skybox](#skybox)
 - [Ambient occlusion](#ambient-occlusion)
 - [Screen-space reflections and refraction](#screen-space-reflections-and-refraction)
 - [Volumetric fog](#volumetric-fog)
+- [Exposure and color grading](#exposure-and-color-grading)
 
 ## Skybox
 
@@ -302,3 +303,55 @@ frame with the sun alone, 3 ms in a dungeon of torches and 8 ms among 200 lamps,
 
 Limits: baked lights do not show in it (their light is not there at run time); see-through surfaces are fogged as what is
 behind them is; areas cannot have their own; and reflections do not have it.
+
+## Exposure and color grading
+
+How the light of a scene becomes a picture. Both are kept in its Skybox (the editor's Skybox inspector, or the
+Environment's), and an [area](scenes.md) may have its own, which come in over its border as its fog does. A scene that sets
+neither looks as it did without them, and pays nothing.
+
+```lua
+engine.setExposure { automatic = true, maximum = 3 }             -- only the fields given change; false puts it all back
+engine.setColorGrading { saturation = 0.7, temperature = -0.3, shadows = vec3(0.85, 0.95, 1.2) }
+```
+
+```cpp
+Exposure exposure = engine.graphics().exposure();
+exposure.automatic = true;
+engine.graphics().setExposure(exposure);
+```
+
+**Exposure** is how bright the light is shown, in stops: 1 more is twice as bright, 1 less half. Automatic, it follows what
+is seen as eyes do: a dark cave slowly brightens, and coming out of it the day dazzles for a moment. After a cut (another
+scene, another camera, a teleport of the player) it is right at once. The border of an area with a `blendDistance` of 0
+changes the settings at once, as it does the fog; the eyes still take their time where the exposure is automatic, but a
+place with a fixed one shows it from the first frame.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `automatic` | false | follow what is seen |
+| `compensation` | 0 | stops added always, automatic or not |
+| `minimum`, `maximum` | -2, 2 | the most it darkens a bright place and brightens a dark one, in stops. A low `maximum` keeps a crypt dark |
+| `toBright`, `toDark` | 3, 1 | how fast it gets used to more light and to less, per second |
+
+**Color grading** changes the colors of the finished picture: the scene, its bloom and its particles, not the UI.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `saturation` | 1 | 0 is black and white |
+| `contrast` | 1 | around the middle gray |
+| `temperature` | 0 | -1 cold (blue) to 1 warm (orange) |
+| `tint` | 0 | -1 green to 1 magenta |
+| `shadows`, `midtones`, `highlights` | white | what the dark, the middle and the bright parts are multiplied by |
+
+The automatic exposure is found on the GPU ([`exposure.comp`](../assets/shaders/exposure.comp)): a histogram of the
+picture, of which the darkest and the brightest tenth are left out, so a lamp in a corner does not darken the room; what
+is black has no say. The average of the rest goes to the middle gray, within the limits. What blooms is what is bright as
+it is shown, so the same lamp glows more in the dark.
+
+[`area_look.json`](../examples/assets/scenes/area_look.json) has a dark cave, a sunny field and a marsh, each with its own
+(`cd bin && ./engine scene ../examples/assets/scenes/area_look.json`).
+
+Limits: trails, and particles that are neither `lit` nor `glow`, keep their brightness whatever the exposure, as their
+colors are the screen's (the grading does change them); an area's settings replace the scene's, so what a script sets with
+`engine.setColorGrading` does not show inside an area with a grading of its own; there are no lookup tables (LUT).

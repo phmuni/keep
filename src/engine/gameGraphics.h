@@ -42,6 +42,15 @@ public:
   void setVolumetricFogQuality(VolumetricFogQuality quality);
   VolumetricFogQuality volumetricFogQuality();
 
+  // How bright the scene's light is shown, automatic or not, and the colors of the finished picture (see
+  // foundation/pictureLook.h), kept in the same Skybox. Each setter replaces all of its settings; to change one, start
+  // from what the getter gives. The values are clamped. An area with its own is shown with that instead, while the
+  // player is in it.
+  void setExposure(const Exposure &exposure);
+  Exposure exposure();
+  void setColorGrading(const ColorGrading &grading);
+  ColorGrading colorGrading();
+
   // Light added to everything lit, from nowhere: color times intensity (0 adds nothing). Lights have no ambient of
   // their own; this and the sky's image-based lighting (setEnvironmentIntensity) are the fill.
   void setAmbient(const glm::vec3 &color, float intensity);

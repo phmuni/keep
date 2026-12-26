@@ -177,7 +177,8 @@ for a scene that is not open). Settings > Rendering > **Show streaming areas** d
 unloaded, yellow loading, green loaded, orange unloading), and the performance overlay shows how many are loaded.
 
 **Area environment.** An area can change the sky color, sky image (panorama and image-based lighting), ambient light,
-fog, sun (with optional shadows when the scene has no sun of its own) and music while the focus (the camera, while
+fog, sun (with optional shadows when the scene has no sun of its own), [exposure and color
+grading](lighting.md#exposure-and-color-grading) and music while the focus (the camera, while
 editing or without one) is inside its box. The change blends in over the last `blendDistance` before the box's faces
 (smoothly, full inside), and where areas overlap the higher `priority` is mixed in last, over the others:
 
@@ -190,6 +191,8 @@ editing or without one) is inside its box. The change blends in over the last `b
     "ambient": { "color": [0.4, 0.45, 0.6], "intensity": 0.15, "environmentIntensity": 0.3 },
     "fog": { "enabled": true, "mode": "exponential", "color": [0.1, 0.1, 0.12], "density": 0.04 },
     "sun": { "color": [1, 0.9, 0.8], "intensity": 0.2, "direction": [0.3, -1, 0.2], "shadows": true },
+    "exposure": { "automatic": true, "maximum": 3 },
+    "grading": { "saturation": 0.7, "temperature": -0.3 },
     "music": { "path": "sounds/crypt.ogg", "volume": 0.8, "fade": 2 }
   } }
 ```

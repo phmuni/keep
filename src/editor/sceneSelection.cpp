@@ -357,6 +357,11 @@ void EditorUISystem::renderEnvironmentSection(Engine &engine, SystemManager &sys
       drawVolumetricFog(sky.volumetricFog);
       drawScreenReflections(sky);
     }
+    if (ImGui::CollapsingHeader("Exposure & Color Grading")) {
+      drawExposure(sky.exposure);
+      ImGui::Separator();
+      drawColorGrading(sky.grading);
+    }
   } else {
     ImGui::TextDisabled("No Skybox in this scene");
     ImGui::BeginDisabled(testing);
@@ -594,6 +599,20 @@ void EditorUISystem::renderSceneAreaSection(Engine &engine) {
         ImGui::Unindent();
       }
 
+      ImGui::Checkbox("Exposure##areaEnv", &env.overrideExposure);
+      if (env.overrideExposure) {
+        ImGui::Indent();
+        drawExposure(env.exposure);
+        ImGui::Unindent();
+      }
+
+      ImGui::Checkbox("Color grading##areaEnv", &env.overrideGrading);
+      if (env.overrideGrading) {
+        ImGui::Indent();
+        drawColorGrading(env.grading);
+        ImGui::Unindent();
+      }
+
       ImGui::Checkbox("Music##areaEnv", &env.overrideMusic);
       if (env.overrideMusic) {
         ImGui::Indent();
@@ -650,6 +669,47 @@ void EditorUISystem::drawFog(Fog &fog) {
       ImGui::DragFloat("Density", &fog.density, 0.0005f, 0.0f, 1.0f, "%.4f");
     }
   }
+  ImGui::PopID();
+}
+
+void EditorUISystem::drawExposure(Exposure &exposure) {
+  ImGui::PushID("exposure");
+  ImGui::Checkbox("Automatic", &exposure.automatic);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Follows what is seen, as eyes do: a dark cave slowly brightens, and coming out of it the day\n"
+                      "dazzles for a moment");
+  ImGui::DragFloat("Compensation", &exposure.compensation, 0.02f, -10.0f, 10.0f, "%.2f stops");
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("1 more is twice as bright, 1 less half; also when it is not automatic");
+  if (exposure.automatic) {
+    ImGui::DragFloat("Darkens by at most", &exposure.minimum, 0.05f, -10.0f, exposure.maximum, "%.2f stops");
+    ImGui::DragFloat("Brightens by at most", &exposure.maximum, 0.05f, exposure.minimum, 10.0f, "%.2f stops");
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("The lower, the darker a dark place stays");
+    ImGui::DragFloat("Speed to bright", &exposure.toBright, 0.05f, 0.0f, 50.0f, "%.2f /s");
+    ImGui::DragFloat("Speed to dark", &exposure.toDark, 0.05f, 0.0f, 50.0f, "%.2f /s");
+  }
+  ImGui::PopID();
+}
+
+void EditorUISystem::drawColorGrading(ColorGrading &grading) {
+  ImGui::PushID("grading");
+  ImGui::SliderFloat("Saturation", &grading.saturation, 0.0f, 2.0f, "%.2f");
+  ImGui::SliderFloat("Contrast", &grading.contrast, 0.0f, 2.0f, "%.2f");
+  ImGui::SliderFloat("Temperature", &grading.temperature, -1.0f, 1.0f, "%.2f");
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Cold (blue) to warm (orange)");
+  ImGui::SliderFloat("Tint", &grading.tint, -1.0f, 1.0f, "%.2f");
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Green to magenta");
+  constexpr ImGuiColorEditFlags kFlags = ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR;
+  ImGui::ColorEdit3("Shadows", &grading.shadows.x, kFlags);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("What the dark parts are multiplied by: white leaves them");
+  ImGui::ColorEdit3("Midtones", &grading.midtones.x, kFlags);
+  ImGui::ColorEdit3("Highlights", &grading.highlights.x, kFlags);
+  if (ImGui::Button("Reset"))
+    grading = ColorGrading();
   ImGui::PopID();
 }
 

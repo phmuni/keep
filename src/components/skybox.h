@@ -13,6 +13,7 @@
 // to add, find and save, and so that fog can take the sky's color; a scene file without them loads as before.
 
 #include "components/ssrSettings.h"
+#include "foundation/pictureLook.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/glm.hpp>
@@ -94,6 +95,9 @@ struct Skybox {
   // player's (GameGraphics::setSsrSettings), who can also turn them off.
   bool ssrEnabled = false;
   SsrSceneSettings ssr;
+  // How bright the scene's light is shown, and the colors of the finished picture (see foundation/pictureLook.h)
+  Exposure exposure;
+  ColorGrading grading;
 
   Skybox() = default;
   Skybox(std::string imagePath, float brightness = 1.0f, float rotationDegrees = 0.0f)

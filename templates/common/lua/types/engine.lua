@@ -1651,6 +1651,44 @@ function engine.setVolumetricFogQuality(quality) end
 ---@return "off"|"low"|"medium"|"high"
 function engine.volumetricFogQuality() end
 
+---Settings for engine.setExposure, in stops: 1 more is twice as bright, 1 less half. Everything is optional.
+---@class ExposureOptions
+---@field automatic? boolean Follows what is seen, as eyes do: a dark cave slowly brightens, and coming out of it the day dazzles for a moment. Defaults to false
+---@field compensation? number Stops added always, automatic or not. Defaults to 0
+---@field minimum? number Automatic: the most it darkens a bright place, in stops. Defaults to -2
+---@field maximum? number Automatic: the most it brightens a dark place; the lower, the darker the dark stays. Defaults to 2
+---@field toBright? number How fast it gets used to more light, per second. Defaults to 3
+---@field toDark? number How fast it gets used to less light, per second. Defaults to 1
+
+---How bright the scene's light is shown. Kept in the scene file with the sky; an area with an exposure of its own is
+---shown with that one. Only the fields given change; `false` puts it all back. Trails, and particles that are neither
+---`lit` nor `glow`, are not affected.
+---@param settings ExposureOptions|false
+function engine.setExposure(settings) end
+
+---The scene's exposure settings.
+---@return ExposureOptions
+function engine.exposure() end
+
+---Settings for engine.setColorGrading. Everything is optional.
+---@class ColorGradingOptions
+---@field saturation? number 0 is black and white, up to 4. Defaults to 1
+---@field contrast? number Around the middle gray, 0 to 4. Defaults to 1
+---@field temperature? number -1 cold (blue) to 1 warm (orange). Defaults to 0
+---@field tint? number -1 green to 1 magenta. Defaults to 0
+---@field shadows? vec3 What the dark parts are multiplied by. Defaults to vec3(1)
+---@field midtones? vec3 The same for the middle ones
+---@field highlights? vec3 The same for the bright ones
+
+---The colors of the finished picture (the scene, its bloom and its particles, not the UI). Kept in the scene file with the
+---sky; an area with a grading of its own is shown with that one. Only the fields given change; `false` puts it all back.
+---@param settings ColorGradingOptions|false
+function engine.setColorGrading(settings) end
+
+---The scene's color grading.
+---@return ColorGradingOptions
+function engine.colorGrading() end
+
 ---Light added to everything lit, from nowhere: color times intensity (an intensity of 0 adds nothing, which is how scenes
 ---start). Lights have no ambient of their own; this and the sky's lighting are the fill. Kept in the scene file with the sky.
 ---@param color vec3 0-1 per channel

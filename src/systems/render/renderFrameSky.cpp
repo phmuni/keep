@@ -16,6 +16,11 @@ void RenderSystem::Frame::readSky() {
     system.m_lastActiveCameraGen = cameraSystem.activeCameraGeneration();
     system.invalidateTemporalHistory();
   }
+  // Also from the editor's own view to the game's, which changes no camera
+  if (!capture && cameraEntity != system.m_exposedView) {
+    system.m_exposedView = cameraEntity;
+    renderer.postProcess().restartExposure();
+  }
   if (Skybox *sceneSky = findSceneSky(componentManager, system.m_entityManager)) {
     Skybox &skybox = *sceneSky;
     skyFound = true;
@@ -35,6 +40,8 @@ void RenderSystem::Frame::readSky() {
     ssao.intensity = skybox.ssaoIntensity;
     ssrEnabled = system.m_ssrEnabled && skybox.ssrEnabled;
     ssr = ssr.withScene(skybox.ssr);
+    exposure = skybox.exposure;
+    grading = skybox.grading.clamped();
 
     // Image-based lighting (see below): what the sky gives the scene's lighting
     iblStrength = std::max(skybox.environmentIntensity, 0.0f);
@@ -65,6 +72,10 @@ void RenderSystem::Frame::blendAreas() {
     if (iblStrength > 0.0f && iblImage.empty())
       iblColor = toScene(skyColor);
   }
+  if (areas.exposureWeight > 0.0f)
+    exposure = mix(exposure, areas.exposure, areas.exposureWeight);
+  if (areas.gradingWeight > 0.0f)
+    grading = mix(grading, areas.grading, areas.gradingWeight);
   if (areas.fogWeight > 0.0f)
     blendAreaFog();
 }

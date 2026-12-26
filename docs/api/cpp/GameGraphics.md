@@ -1,4 +1,4 @@
-<!-- Written by tools/generate_api_docs.py from src/engine/gameGraphics.h: edit the comments there, not this file. -->
+<!-- Written by tools/generate_api_docs.py from src/engine/gameGraphics.h, src/foundation/pictureLook.h: edit the comments there, not this file. -->
 
 # GameGraphics
 
@@ -35,6 +35,17 @@ void setVolumetricFog(const VolumetricFog &fog);
 VolumetricFog volumetricFog();
 void setVolumetricFogQuality(VolumetricFogQuality quality);
 VolumetricFogQuality volumetricFogQuality();
+```
+
+### `setExposure`, `exposure`, `setColorGrading`, `colorGrading`
+
+How bright the scene's light is shown, automatic or not, and the colors of the finished picture (see foundation/pictureLook.h), kept in the same Skybox. Each setter replaces all of its settings; to change one, start from what the getter gives. The values are clamped. An area with its own is shown with that instead, while the player is in it.
+
+```cpp
+void setExposure(const Exposure &exposure);
+Exposure exposure();
+void setColorGrading(const ColorGrading &grading);
+ColorGrading colorGrading();
 ```
 
 ### `setAmbient`, `ambientColor`, `ambientIntensity`
@@ -202,4 +213,35 @@ Occlusion culling: models hidden behind large opaque ones (walls, floors, big pr
 ```cpp
 void setOcclusionCulling(bool enabled);
 bool occlusionCulling();
+```
+
+## Exposure
+
+How bright the scene's light is shown. It is told in stops: 1 more is twice as bright, 1 less half. Automatic, it follows what is seen as eyes do: a dark cave slowly brightens, and coming out of it the day dazzles for a moment. Trails, and particles that are neither `lit` nor `glow`, are not affected: their colors are the screen's.
+
+```cpp
+bool automatic = false;
+float compensation = 0.0f; // stops added always, automatic or not
+float minimum = -2.0f; // automatic: the most it darkens a bright place, in stops...
+float maximum = 2.0f; // ...and brightens a dark one: the lower, the darker the dark stays
+float toBright = 3.0f; // how fast it gets used to more light, per second (about 1/toBright seconds)...
+float toDark = 1.0f; // ...and to less, which takes eyes longer
+// The same with every value within what can be shown
+Exposure clamped() const;
+```
+
+## ColorGrading
+
+The colors of the finished picture: the scene, its bloom and its particles, not the game's UI
+
+```cpp
+float saturation = 1.0f; // 0 is black and white
+float contrast = 1.0f; // around the middle gray
+float temperature = 0.0f; // -1 cold (blue) to 1 warm (orange)
+float tint = 0.0f; // -1 green to 1 magenta
+glm::vec3 shadows{1.0f}; // what the dark, the middle and the bright parts are multiplied by
+glm::vec3 midtones{1.0f};
+glm::vec3 highlights{1.0f};
+// The same with every value within what can be shown
+ColorGrading clamped() const;
 ```

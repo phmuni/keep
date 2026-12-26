@@ -12,11 +12,12 @@ layout(push_constant, scalar) uniform Push {
   Texture bloom; // none: without it
   float bloomStrength;
   int gammaCorrect;
+  Grading grading;
 } push;
 
 void main() {
   vec3 color = textureLod(sampler2DOf(push.display), uv, 0.0).rgb;
   if (push.bloom.id != 0u)
     color = withBloom(push.gammaCorrect, color, textureLod(sampler2DOf(push.bloom), uv, 0.0).rgb * push.bloomStrength);
-  outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+  outColor = vec4(graded(push.grading, clamp(color, 0.0, 1.0)), 1.0);
 }

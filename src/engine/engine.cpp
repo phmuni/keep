@@ -659,6 +659,7 @@ void Engine::render() {
                                                                                         : m_time.elapsed());
     renderSystem.setEditorGridEnabled(m_editing.m_playMode == EngineEditing::PlayMode::Editing &&
                                       editorUI.editorGridShown());
+    renderSystem.setFrameSeconds(m_systemManager.getSystem<TimeSystem>().getUnscaledDeltaTime());
     updateAreaEnvironment();
     renderSystem.setDecalContext([this](Entity entity) { return m_editing.isStaticModel(entity); },
                                  m_editing.m_playMode != EngineEditing::PlayMode::Editing);

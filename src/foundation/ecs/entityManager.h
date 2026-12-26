@@ -1,5 +1,6 @@
 #pragma once
 
+#include "foundation/pictureLook.h"
 #include <cstddef>
 #include <glm/vec3.hpp>
 #include <optional>
@@ -17,8 +18,8 @@ enum class AreaLoadMode { Always, Distance, Script };
 const char *areaLoadModeName(AreaLoadMode mode);
 std::optional<AreaLoadMode> areaLoadModeFromName(std::string_view name);
 
-// Per-area environment overrides (sky color, ambient/IBL, fog, sun, music) blended smoothly as the focus/camera enters
-// the area's bounds. Only written to the scene file when `enabled` is true.
+// Per-area environment overrides (sky color, ambient/IBL, fog, sun, exposure, grading, music) blended smoothly as the
+// focus/camera enters the area's bounds. Only written to the scene file when `enabled` is true.
 struct AreaEnvironment {
   bool enabled = false;
   float blendDistance = 8.0f; // world units outside bounds where blending begins (0 = instant at box edge)
@@ -51,6 +52,12 @@ struct AreaEnvironment {
   glm::vec3 sunDirection{-0.3f, -1.0f, -0.3f};
   bool sunShadows = true; // used when the scene has no directional light of its own
 
+  bool overrideExposure = false;
+  Exposure exposure;
+
+  bool overrideGrading = false;
+  ColorGrading grading;
+
   bool overrideMusic = false;
   std::string music; // relative to assets/, e.g. "sounds/dungeon.ogg"
   float musicVolume = 1.0f;
@@ -65,8 +72,10 @@ struct AreaEnvironment {
            overrideFog == o.overrideFog && fogEnabled == o.fogEnabled && fogMode == o.fogMode &&
            fogColor == o.fogColor && fogStart == o.fogStart && fogFinish == o.fogFinish && fogDensity == o.fogDensity &&
            overrideSun == o.overrideSun && sunColor == o.sunColor && sunIntensity == o.sunIntensity &&
-           sunDirection == o.sunDirection && sunShadows == o.sunShadows && overrideMusic == o.overrideMusic &&
-           music == o.music && musicVolume == o.musicVolume && musicFade == o.musicFade;
+           sunDirection == o.sunDirection && sunShadows == o.sunShadows && overrideExposure == o.overrideExposure &&
+           exposure == o.exposure && overrideGrading == o.overrideGrading && grading == o.grading &&
+           overrideMusic == o.overrideMusic && music == o.music && musicVolume == o.musicVolume &&
+           musicFade == o.musicFade;
   }
   bool operator!=(const AreaEnvironment &o) const { return !(*this == o); }
 };

@@ -90,6 +90,11 @@ struct ResolvedAreaEnvironment {
   glm::vec3 sunDirection{-0.3f, -1.0f, -0.3f};
   bool sunShadows = true;
 
+  float exposureWeight = 0.0f;
+  BlendedExposure exposure;
+  float gradingWeight = 0.0f;
+  ColorGrading grading;
+
   std::string music;
   int musicPriority = 0;
   float musicVolume = 1.0f;
@@ -106,6 +111,8 @@ public:
   // Lets go of everything on the GPU
   void shutdown();
   void setEditorGridEnabled(bool enabled) { m_editorGridEnabled = enabled; }
+  // The seconds since the last frame, the game's clock running or not: how far the automatic exposure goes
+  void setFrameSeconds(float seconds) { m_frameSeconds = seconds; }
   void setAreaEnvironment(const ResolvedAreaEnvironment &env) { m_areaEnv = env; }
   const ResolvedAreaEnvironment &areaEnvironment() const { return m_areaEnv; }
   void setEntityManager(const EntityManager *entityManager) { m_entityManager = entityManager; }
@@ -140,6 +147,7 @@ public:
   void invalidateTemporalHistory() {
     m_ssr.invalidateHistory();
     m_taa.invalidateHistory();
+    m_renderer.postProcess().restartExposure();
   }
   const DepthPrepass &depthPrepass() const { return m_depthPrepass; }
   const SceneShaders &sceneShaders() const { return m_sceneShaders; }
@@ -314,6 +322,7 @@ private:
   bool m_ssrDebugView = false;
   uint64_t m_opaqueCopyCount = 0;
   uint64_t m_lastActiveCameraGen = 0;
+  Entity m_exposedView = -1; // the view the automatic exposure is used to
 
   Taa m_taa;
   bool m_taaEnabled = false;
@@ -395,6 +404,7 @@ private:
   gpu::Texture m_skyboxTexture;
   bool m_editorGridEnabled = false;
   ResolvedAreaEnvironment m_areaEnv;
+  float m_frameSeconds = 0.0f;
   // Chooses every model's level of detail for the frame from the camera and stores it in Model::lodLevel
   void updateLods(const glm::mat4 &view, const glm::mat4 &projection);
   // The level a model is drawn at in this pass: its chosen one, or full detail for a probe's capture and a model that

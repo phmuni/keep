@@ -941,6 +941,9 @@ float ssaoIntensity = 1.0f;
 // player's (GameGraphics::setSsrSettings), who can also turn them off.
 bool ssrEnabled = false;
 SsrSceneSettings ssr;
+// How bright the scene's light is shown, and the colors of the finished picture (see foundation/pictureLook.h)
+Exposure exposure;
+ColorGrading grading;
 ```
 
 ## SpringCollider

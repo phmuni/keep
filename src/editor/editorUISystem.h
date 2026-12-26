@@ -314,6 +314,9 @@ public:
   static void drawFog(struct Fog &fog);
   static void drawVolumetricFog(struct VolumetricFog &fog);
   static void drawScreenReflections(struct Skybox &sky);
+  // Also of an area's environment
+  static void drawExposure(struct Exposure &exposure);
+  static void drawColorGrading(struct ColorGrading &grading);
   // What a scene says of its reflections, for Settings too; true when one changed
   static bool drawSsrSettings(struct SsrSceneSettings &ssr);
   // A "..." button beside a path's field, which opens a file dialog and writes what was picked into `buf`

@@ -6,6 +6,7 @@
 #include "rendering/fullscreen.h"
 #include "rendering/shaderTypes.h"
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace {
@@ -24,6 +25,34 @@ void ensureTarget(gpu::OwnedTexture &target, const char *name, gpu::Format forma
                   gpu::Filter filter = gpu::Filter::Linear) {
   if (!target || sizeOf(target) != size)
     target = makeTarget(name, format, size, filter);
+}
+
+gpu::OwnedTexture makeMetered() {
+  gpu::TextureDesc desc;
+  desc.name = "exposure";
+  desc.format = gpu::Format::R32F; // (half floats are too coarse for the small steps it takes)
+  desc.width = 2;
+  desc.storage = true;
+  desc.sampling.filter = desc.sampling.mipmaps = gpu::Filter::Nearest;
+  desc.sampling.wrap = gpu::Wrap::Clamp;
+  return gpu::createTexture(desc);
+}
+
+shaders::Grading gradingOf(const ColorGrading &settings) {
+  shaders::Grading grading;
+  if (settings == ColorGrading())
+    return grading; // untouched, to the last bit
+  grading.enabled = 1;
+  grading.saturation = settings.saturation;
+  grading.contrast = settings.contrast;
+  // As much light as before, in other colors
+  const float warm = settings.temperature * 0.3f, magenta = settings.tint * 0.3f;
+  const glm::vec3 balance(1.0f + warm + magenta * 0.5f, 1.0f - magenta, 1.0f - warm + magenta * 0.5f);
+  grading.balance = balance / glm::dot(balance, glm::vec3(0.2126f, 0.7152f, 0.0722f));
+  grading.shadows = settings.shadows;
+  grading.midtones = settings.midtones;
+  grading.highlights = settings.highlights;
+  return grading;
 }
 
 gpu::OwnedTexture makeBloomLevel(glm::ivec2 size) {
@@ -157,6 +186,41 @@ bool PostProcess::straightToScreen(const Settings &settings) const {
   return !settings.drawnOver && !settings.fxaa && shownSize() == m_displaySize;
 }
 
+void PostProcess::restartExposure() { m_exposureStarts = kExposureStarts; }
+
+void PostProcess::expose(const Settings &settings) {
+  const Exposure &exposure = settings.exposure.settings;
+  m_fixedExposure = std::exp2(exposure.compensation);
+  const bool starts = m_exposureStarts > 0;
+  if (starts)
+    --m_exposureStarts;
+  if (!(settings.exposure.automatic > 0.0f)) {
+    m_metered.reset(); // once it is automatic again it starts from what was shown: no stops of its own
+    m_meteredBefore.reset();
+    return;
+  }
+  PROFILE_GPU("exposure");
+  if (!m_exposure.isValid())
+    m_exposure = Shader("exposure.comp");
+  std::swap(m_metered, m_meteredBefore);
+  if (!m_metered)
+    m_metered = makeMetered();
+  const auto share = [&](float perSecond) { return 1.0f - std::exp(-perSecond * std::max(settings.seconds, 0.0f)); };
+  shaders::ExposurePush push;
+  push.scene = sceneColor();
+  push.before = m_meteredBefore; // none in the first frame
+  push.starts = starts;
+  push.target = m_metered;
+  push.minimum = exposure.minimum;
+  push.maximum = exposure.maximum;
+  push.compensation = exposure.compensation;
+  push.automatic = settings.exposure.automatic;
+  push.toBright = share(exposure.toBright);
+  push.toDark = share(exposure.toDark);
+  push.gammaCorrect = settings.gammaCorrect;
+  m_exposure.dispatch(push, glm::uvec3(1), {m_metered});
+}
+
 void PostProcess::drawTonemap(const Settings &settings, gpu::Texture bloom) const {
   shaders::TonemapPush push;
   push.scene = sceneColor();
@@ -164,6 +228,10 @@ void PostProcess::drawTonemap(const Settings &settings, gpu::Texture bloom) cons
   push.bloomStrength = settings.bloomStrength;
   push.sharpening = fsrUpscales(settings) ? 0.0f : settings.sharpening;
   push.gammaCorrect = settings.gammaCorrect;
+  push.metered = m_metered;
+  push.fixedExposure = m_fixedExposure;
+  if (straightToScreen(settings))
+    push.grading = gradingOf(settings.grading);
   drawFullscreen(m_tonemap, push);
 }
 
@@ -257,6 +325,9 @@ gpu::Texture PostProcess::drawBloom(const Settings &settings) {
   down.knee = settings.bloomThreshold * 0.25f;
   down.source = sceneColor();
   down.prefilter = 1;
+  down.metered = m_metered;
+  down.fixedExposure = m_fixedExposure;
+  down.gammaCorrect = settings.gammaCorrect;
   for (const gpu::OwnedTexture &level : m_bloomDown) {
     step(m_bloomDownsample, down, level);
     down.source = level;
@@ -312,8 +383,8 @@ void PostProcess::finish(const Settings &settings, const gpu::Target &screen, bo
   if (straight)
     drawTonemap(settings, bloom);
   else
-    drawFullscreen(m_composite,
-                   shaders::CompositePush{image, bloom, settings.bloomStrength, settings.gammaCorrect ? 1 : 0});
+    drawFullscreen(m_composite, shaders::CompositePush{image, bloom, settings.bloomStrength,
+                                                       settings.gammaCorrect ? 1 : 0, gradingOf(settings.grading)});
   if (!staysOpen)
     gpu::endPass();
 }

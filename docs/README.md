@@ -34,7 +34,7 @@
 **Rendering**
 
 - [Materials and shaders](materials.md): materials, custom shaders, the shader graph, decals.
-- [Lighting and atmosphere](lighting.md): sky, fog, baked light, ambient occlusion, reflections.
+- [Lighting and atmosphere](lighting.md): sky, fog, baked light, ambient occlusion, reflections, exposure and color grading.
 - [Terrain and large worlds](large-worlds.md): terrain, levels of detail, impostors, occlusion culling.
 - [Resolution and antialiasing](display.md): the window, render scale, antialiasing and upscaling.
 

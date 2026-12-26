@@ -1,0 +1,231 @@
+{
+  "format": "keep-scene",
+  "version": 3,
+  "kind": "area",
+  "entities": [
+    {
+      "name": "Dead Trunk 1",
+      "components": {
+        "Transform": {
+          "position": [
+            -15,
+            2.5,
+            -9
+          ],
+          "scale": [
+            0.5,
+            5,
+            0.5
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.3,
+                0.22,
+                0.16
+              ],
+              "roughness": 0.85,
+              "metallic": 0.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Dead Trunk 2",
+      "components": {
+        "Transform": {
+          "position": [
+            -18,
+            3.25,
+            -13
+          ],
+          "scale": [
+            0.5,
+            6.5,
+            0.5
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.3,
+                0.22,
+                0.16
+              ],
+              "roughness": 0.85,
+              "metallic": 0.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Dead Trunk 3",
+      "components": {
+        "Transform": {
+          "position": [
+            -12.5,
+            2.0,
+            -15
+          ],
+          "scale": [
+            0.5,
+            4,
+            0.5
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.3,
+                0.22,
+                0.16
+              ],
+              "roughness": 0.85,
+              "metallic": 0.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Dead Trunk 4",
+      "components": {
+        "Transform": {
+          "position": [
+            -20,
+            2.25,
+            -7
+          ],
+          "scale": [
+            0.5,
+            4.5,
+            0.5
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.3,
+                0.22,
+                0.16
+              ],
+              "roughness": 0.85,
+              "metallic": 0.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Dead Trunk 5",
+      "components": {
+        "Transform": {
+          "position": [
+            -16.5,
+            3.5,
+            -19
+          ],
+          "scale": [
+            0.5,
+            7,
+            0.5
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.3,
+                0.22,
+                0.16
+              ],
+              "roughness": 0.85,
+              "metallic": 0.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Dead Trunk 6",
+      "components": {
+        "Transform": {
+          "position": [
+            -23,
+            2.75,
+            -15
+          ],
+          "scale": [
+            0.5,
+            5.5,
+            0.5
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.3,
+                0.22,
+                0.16
+              ],
+              "roughness": 0.85,
+              "metallic": 0.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Marsh Ground",
+      "components": {
+        "Transform": {
+          "position": [
+            -18,
+            0.02,
+            -13
+          ],
+          "scale": [
+            16,
+            0.04,
+            18
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.2,
+                0.3,
+                0.12
+              ],
+              "roughness": 0.4,
+              "metallic": 0.0
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

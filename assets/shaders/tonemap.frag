@@ -3,7 +3,7 @@
 // colors were tuned, and composite.frag adds the bloom; with nothing to draw on top, this pass goes straight onto the
 // screen and adds the bloom itself.
 
-#include "textures.glsl"
+#include "exposure.glsl"
 #include "display.glsl"
 
 layout(location = 0) in vec2 uv;
@@ -15,11 +15,18 @@ layout(push_constant, scalar) uniform Push {
   float bloomStrength;
   float sharpening; // 0 (none) to 1
   int gammaCorrect;
+  Texture metered; // see exposureOf
+  float fixedExposure;
+  Grading grading; // only when this pass is the last one
 } push;
+
+// The same in every pixel
+float exposure = 1.0;
 
 vec3 displayedAt(ivec2 pixel) {
   const ivec2 last = textureSize(sampler2DOf(push.scene), 0) - 1;
-  return displayed(push.gammaCorrect, texelFetch(sampler2DOf(push.scene), clamp(pixel, ivec2(0), last), 0).rgb);
+  return displayed(push.gammaCorrect,
+                   texelFetch(sampler2DOf(push.scene), clamp(pixel, ivec2(0), last), 0).rgb * exposure);
 }
 
 // Away from the four pixels around it, as far as no color leaves the range they and it span with black and white (the
@@ -37,10 +44,11 @@ vec3 sharpened(vec3 color) {
 }
 
 void main() {
-  vec3 color = displayed(push.gammaCorrect, textureLod(sampler2DOf(push.scene), uv, 0.0).rgb);
+  exposure = exposureOf(push.metered, push.fixedExposure, push.gammaCorrect);
+  vec3 color = displayed(push.gammaCorrect, textureLod(sampler2DOf(push.scene), uv, 0.0).rgb * exposure);
   if (push.sharpening > 0.0)
     color = sharpened(color);
   if (push.bloom.id != 0u)
     color = withBloom(push.gammaCorrect, color, textureLod(sampler2DOf(push.bloom), uv, 0.0).rgb * push.bloomStrength);
-  outColor = vec4(color, 1.0);
+  outColor = vec4(graded(push.grading, color), 1.0);
 }

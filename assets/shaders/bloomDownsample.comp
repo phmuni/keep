@@ -4,6 +4,7 @@
 // In compute: nine small render passes cost more to begin and end than to draw.
 
 #include "images.glsl"
+#include "exposure.glsl"
 
 layout(local_size_x = 8, local_size_y = 8) in;
 
@@ -15,6 +16,9 @@ layout(push_constant, scalar) uniform Push {
   int prefilter; // the first step keeps only what is brighter than the threshold
   float threshold;
   float knee; // softens the threshold, so highlights fade in rather than switch on
+  Texture metered; // the first step: see exposureOf
+  float fixedExposure;
+  int gammaCorrect;
 } push;
 
 vec3 tap(vec2 offset) {
@@ -41,7 +45,7 @@ void main() {
   vec3 l = tap(vec2(-1.0, -1.0)), m = tap(vec2(1.0, -1.0));
 
   vec3 color = e * 0.125 + (a + c + g + i) * 0.03125 + (b + d + f + h) * 0.0625 + (j + k + l + m) * 0.125;
-  if (push.prefilter == 1)
-    color = thresholded(color);
+  if (push.prefilter == 1) // what is bright as it is shown
+    color = thresholded(color * exposureOf(push.metered, push.fixedExposure, push.gammaCorrect));
   imageStore(image2DOf(push.target), place, vec4(max(color, vec3(0.0)), 1.0));
 }

@@ -122,6 +122,9 @@ private:
     std::string areaPath; // whose it is, when it is an area's
   } skies[2];
 
+  BlendedExposure exposure;
+  ColorGrading grading;
+
   glm::vec3 toScene(const glm::vec3 &color) const { return gammaCorrect ? glm::pow(color, glm::vec3(2.2f)) : color; }
   void readSky();
   void blendAreas();

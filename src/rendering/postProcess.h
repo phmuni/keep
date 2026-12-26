@@ -7,10 +7,12 @@
 // A frame:
 //   the scene's pass (multisampled when MSAA is on: resolved as it ends) -> what is laid over it (fog, TAA, the
 //   particles that are lit or glow) ->
-//   the display's pass (tone mapping, then particles) -> [FXAA] -> [FSR: EASU, RCAS] ->
-//   composite with the bloom of the HDR scene, onto the screen.
+//   the exposure, metered from it when it is automatic ->
+//   the display's pass (exposed, tone mapping, then particles) -> [FXAA] -> [FSR: EASU, RCAS] ->
+//   composite with the bloom of the HDR scene and the color grading, onto the screen.
 // The bloom is added after the upscale, at screen size: it is soft light that the sharpening should not touch.
 
+#include "foundation/pictureLook.h"
 #include "gpu/owned.h"
 #include "rendering/resources/shader.h"
 #include <glm/glm.hpp>
@@ -28,6 +30,9 @@ public:
     bool fsr = false;      // EASU + RCAS instead of the linear stretch, when the render size is below the screen's
     float fsrSharpness = 0.2f; // RCAS, in stops (0 sharpest)
     float sharpening = 0.0f;   // of the tone mapped image, 0 to 1; not when FSR upscales, which sharpens by itself
+    BlendedExposure exposure;
+    ColorGrading grading;
+    float seconds = 0.0f; // since the last frame, for the automatic exposure
   };
 
   // Compiles what every frame draws with
@@ -78,6 +83,11 @@ public:
 
   // --- What is shown ---
 
+  // Finds the exposure of the scene as it is shown now, before beginDisplay and in every frame
+  void expose(const Settings &settings);
+  // The next pictures are of another place: the automatic exposure is there at once, rather than getting used to it
+  void restartExposure();
+
   // Opens the pass over the tone mapped scene, for what is drawn on top of it. With nothing to (Settings::drawnOver) it
   // may not be needed: false then, no pass is open, and finish does the tone mapping.
   bool beginDisplay(const Settings &settings);
@@ -91,6 +101,9 @@ public:
   void finish(const Settings &settings, const gpu::Target &screen, bool staysOpen = false);
 
 private:
+  // The textures and the light of a place may take a few frames to come in after a cut
+  static constexpr int kExposureStarts = 8;
+
   glm::ivec2 m_size{0};
   glm::ivec2 m_displaySize{0}; // the screen's pixels, which the final pass fills
   glm::ivec2 m_outputOrigin{0};
@@ -110,8 +123,12 @@ private:
   gpu::OwnedTexture m_displayDepth; // when that is not the scene's
   gpu::OwnedTexture m_fxaa, m_upscaled, m_sharpened;
   std::vector<gpu::OwnedTexture> m_bloomDown, m_bloomUp; // half size, quarter size...
+  gpu::OwnedTexture m_metered, m_meteredBefore;          // see exposure.glsl; they take turns
+  int m_exposureStarts = kExposureStarts;                // frames left in which it does not take its time
+  float m_fixedExposure = 1.0f;                          // when nothing is metered
 
-  Shader m_tonemap, m_composite, m_bloomDownsample, m_bloomUpsample, m_fxaaShader, m_easu, m_rcas, m_depthCopy;
+  Shader m_tonemap, m_composite, m_bloomDownsample, m_bloomUpsample, m_fxaaShader, m_easu, m_rcas, m_depthCopy,
+      m_exposure;
 
   glm::ivec2 shownSize() const;
   void beginScenePass(gpu::Load load, const glm::vec3 &clearColor, bool last);

@@ -305,6 +305,16 @@ ResolvedAreaEnvironment evaluateAreaEnvironment(const SceneWorld &world, const g
       out.sunWeight = std::max(out.sunWeight, w);
       out.sunShadows = env.sunShadows;
     }
+    if (env.overrideExposure) {
+      const BlendedExposure exposure(env.exposure);
+      out.exposure = out.exposureWeight > 0.0f ? mix(out.exposure, exposure, w) : exposure;
+      out.exposureWeight = std::max(out.exposureWeight, w);
+    }
+    if (env.overrideGrading) {
+      const ColorGrading grading = env.grading.clamped();
+      out.grading = out.gradingWeight > 0.0f ? mix(out.grading, grading, w) : grading;
+      out.gradingWeight = std::max(out.gradingWeight, w);
+    }
     if (env.overrideMusic && !env.music.empty() && w >= 0.5f) {
       out.music = env.music;
       out.musicPriority = env.priority;

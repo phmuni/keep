@@ -118,6 +118,28 @@ NLOHMANN_JSON_SERIALIZE_ENUM(FogMode, {{FogMode::Linear, "linear"}, {FogMode::Ex
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Fog, enabled, mode, matchSky, color, start, finish, density)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(VolumetricFog, enabled, color, density, height, falloff, anisotropy,
                                                 distance, ambient)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Exposure, automatic, compensation, minimum, maximum, toBright, toDark)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(ColorGrading, saturation, contrast, temperature, tint, shadows,
+                                                  midtones, highlights)
+inline void from_json(const nlohmann::json &j, ColorGrading &grading) {
+  const ColorGrading defaults;
+  // (as it is read, a color with fewer than three numbers would have anything in the others)
+  const auto color = [&j](const char *key, const glm::vec3 &otherwise) {
+    const auto found = j.find(key);
+    if (found == j.end())
+      return otherwise;
+    if (!found->is_array() || found->size() != 3)
+      throw nlohmann::json::type_error::create(302, std::string(key) + " must be three numbers", &*found);
+    return found->get<glm::vec3>();
+  };
+  grading.saturation = j.value("saturation", defaults.saturation);
+  grading.contrast = j.value("contrast", defaults.contrast);
+  grading.temperature = j.value("temperature", defaults.temperature);
+  grading.tint = j.value("tint", defaults.tint);
+  grading.shadows = color("shadows", defaults.shadows);
+  grading.midtones = color("midtones", defaults.midtones);
+  grading.highlights = color("highlights", defaults.highlights);
+}
 inline void to_json(nlohmann::json &j, const Skybox &sky) {
   const SsrSceneSettings ssr = sky.ssr.clamped();
   j = nlohmann::json{
@@ -138,6 +160,8 @@ inline void to_json(nlohmann::json &j, const Skybox &sky) {
         {"thickness", ssr.thickness},
         {"maxRoughness", ssr.maxRoughness},
         {"intensity", ssr.intensity}}},
+      {"exposure", sky.exposure.clamped()},
+      {"grading", sky.grading.clamped()},
   };
 }
 inline void from_json(const nlohmann::json &j, Skybox &sky) {
@@ -156,6 +180,15 @@ inline void from_json(const nlohmann::json &j, Skybox &sky) {
   sky.environmentIntensity = j.value("environmentIntensity", defaults.environmentIntensity);
   sky.ssaoRadius = j.value("ssaoRadius", defaults.ssaoRadius);
   sky.ssaoIntensity = j.value("ssaoIntensity", defaults.ssaoIntensity);
+  const auto readLook = [&j](const char *key, auto &look) {
+    try {
+      look = j.value(key, look).clamped();
+    } catch (const nlohmann::json::exception &error) {
+      LOG_W("[Scene] Skybox.%s is ignored: %s", key, error.what());
+    }
+  };
+  readLook("exposure", sky.exposure);
+  readLook("grading", sky.grading);
   if (const auto it = j.find("ssr"); it != j.end()) {
     if (!it->is_object()) {
       LOG_W("[Scene] Skybox.ssr must be an object; ignoring");

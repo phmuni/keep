@@ -642,6 +642,10 @@ TEST_CASE(scene_model_area_environment_round_trips) {
   expectedEnv->sunColor = glm::vec3(0.9f, 0.8f, 0.6f);
   expectedEnv->sunIntensity = 1.8f;
   expectedEnv->sunDirection = glm::vec3(0.2f, -1.0f, 0.1f);
+  expectedEnv->overrideExposure = true;
+  expectedEnv->exposure = {true, -0.5f, -1.0f, 3.5f, 4.0f, 0.5f};
+  expectedEnv->overrideGrading = true;
+  expectedEnv->grading = {0.6f, 1.2f, -0.4f, 0.1f, {0.8f, 0.9f, 1.2f}, glm::vec3(1.1f), {1.2f, 1.0f, 0.9f}};
   expectedEnv->overrideMusic = true;
   expectedEnv->music = "sounds/music.wav";
   expectedEnv->musicVolume = 0.6f;

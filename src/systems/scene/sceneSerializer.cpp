@@ -1063,6 +1063,10 @@ nlohmann::json environmentJson(const AreaEnvironment &env) {
       s["shadows"] = false;
     e["sun"] = std::move(s);
   }
+  if (env.overrideExposure)
+    e["exposure"] = env.exposure.clamped();
+  if (env.overrideGrading)
+    e["grading"] = env.grading.clamped();
   if (env.overrideMusic && !env.music.empty()) {
     e["music"] = {{"path", env.music}, {"volume", env.musicVolume}, {"fade", env.musicFade}};
   }
@@ -1376,7 +1380,7 @@ std::optional<SceneSerializer::json> SceneSerializer::readFile(const std::string
   if (version < 2) {
     try { // a value of the wrong type in an old file: the file is refused, not the engine stopped
       migrateLights(scene, resolved);
-    } catch (const json::exception &error) {
+    } catch (const nlohmann::json::exception &error) {
       if (log)
         LOG_E("[Scene] %s could not be brought up to date: %s", resolved.c_str(), error.what());
       return std::nullopt;
@@ -1749,6 +1753,19 @@ static SceneWorld worldOf(const SceneSerializer::json &scene) {
               LOG_W("[Scene] area %s: environment.sun.shadows must be a boolean", area.scene.c_str());
           }
         }
+        const auto readLook = [&](const char *key, bool &overrides, auto &look) {
+          const auto found = e.find(key);
+          if (found == e.end())
+            return;
+          try {
+            look = found->get<std::decay_t<decltype(look)>>().clamped();
+            overrides = true;
+          } catch (const nlohmann::json::exception &error) {
+            LOG_W("[Scene] area %s: environment.%s is ignored: %s", area.scene.c_str(), key, error.what());
+          }
+        };
+        readLook("exposure", env.overrideExposure, env.exposure);
+        readLook("grading", env.overrideGrading, env.grading);
         if (const auto mus = e.find("music"); mus != e.end() && mus->is_object()) {
           if (mus->contains("path") && (*mus)["path"].is_string()) {
             env.music = (*mus)["path"].get<std::string>();

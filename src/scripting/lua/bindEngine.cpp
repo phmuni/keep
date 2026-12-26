@@ -474,6 +474,68 @@ void LuaBindings::bindEngine() {
   api.set_function("volumetricFogQuality", [this]() {
     return std::string(volumetricFogQualityName(engine.graphics().volumetricFogQuality()));
   });
+  // How bright the scene's light is shown: engine.setExposure({ automatic = true }) follows what is seen as eyes do;
+  // only the fields given change, and false puts it all back. engine.exposure() reads it back.
+  api.set_function("setExposure", [this](sol::object settings) {
+    Exposure exposure = engine.graphics().exposure();
+    if (settings.is<sol::table>()) {
+      const sol::table o = settings.as<sol::table>();
+      exposure.automatic = fieldOr(o, "automatic", exposure.automatic);
+      exposure.compensation = fieldOr(o, "compensation", exposure.compensation);
+      exposure.minimum = fieldOr(o, "minimum", exposure.minimum);
+      exposure.maximum = fieldOr(o, "maximum", exposure.maximum);
+      exposure.toBright = fieldOr(o, "toBright", exposure.toBright);
+      exposure.toDark = fieldOr(o, "toDark", exposure.toDark);
+    } else if (settings.is<bool>() && !settings.as<bool>()) {
+      exposure = Exposure();
+    } else {
+      throw std::runtime_error("engine.setExposure: a table of settings, or false");
+    }
+    engine.graphics().setExposure(exposure);
+  });
+  api.set_function("exposure", [this]() {
+    const Exposure exposure = engine.graphics().exposure();
+    sol::table result = lua.create_table();
+    result["automatic"] = exposure.automatic;
+    result["compensation"] = exposure.compensation;
+    result["minimum"] = exposure.minimum;
+    result["maximum"] = exposure.maximum;
+    result["toBright"] = exposure.toBright;
+    result["toDark"] = exposure.toDark;
+    return result;
+  });
+  // The colors of the finished picture: engine.setColorGrading({ saturation = 0.6, temperature = -0.3 }); only the
+  // fields given change, and false puts it all back. engine.colorGrading() reads it back.
+  api.set_function("setColorGrading", [this](sol::object settings) {
+    ColorGrading grading = engine.graphics().colorGrading();
+    if (settings.is<sol::table>()) {
+      const sol::table o = settings.as<sol::table>();
+      grading.saturation = fieldOr(o, "saturation", grading.saturation);
+      grading.contrast = fieldOr(o, "contrast", grading.contrast);
+      grading.temperature = fieldOr(o, "temperature", grading.temperature);
+      grading.tint = fieldOr(o, "tint", grading.tint);
+      grading.shadows = fieldOr(o, "shadows", grading.shadows);
+      grading.midtones = fieldOr(o, "midtones", grading.midtones);
+      grading.highlights = fieldOr(o, "highlights", grading.highlights);
+    } else if (settings.is<bool>() && !settings.as<bool>()) {
+      grading = ColorGrading();
+    } else {
+      throw std::runtime_error("engine.setColorGrading: a table of settings, or false");
+    }
+    engine.graphics().setColorGrading(grading);
+  });
+  api.set_function("colorGrading", [this]() {
+    const ColorGrading grading = engine.graphics().colorGrading();
+    sol::table result = lua.create_table();
+    result["saturation"] = grading.saturation;
+    result["contrast"] = grading.contrast;
+    result["temperature"] = grading.temperature;
+    result["tint"] = grading.tint;
+    result["shadows"] = grading.shadows;
+    result["midtones"] = grading.midtones;
+    result["highlights"] = grading.highlights;
+    return result;
+  });
   // Light added to everything lit (lights have no ambient of their own): engine.setAmbient(vec3(0.5, 0.6, 0.8), 0.3)
   // (intensity 1 without one; engine.setAmbient(vec3(1), 0) is off). engine.ambient() returns the color and intensity.
   api.set_function("setAmbient", [this](const glm::vec3 &color, Optional<float> intensity) {

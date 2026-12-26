@@ -397,6 +397,11 @@ void RenderSystem::Frame::finish(const shaders::FrameData &data) {
     settings.fsr = false; // TAAU replaces FSR upscaling when TAA is on; sharpening uses m_taaSharpness
   settings.sharpening = taa ? system.m_taaSharpness : 0.0f;
   settings.drawnOver = shown || particlesSeen.display || trailsSeen;
+  if (!shown) { // those are to be read as they are
+    settings.exposure = exposure;
+    settings.grading = grading;
+  }
+  settings.seconds = system.m_frameSeconds;
 
   uint64_t pass = 0;
   ParticleSystem::View seenFrom;
@@ -416,6 +421,7 @@ void RenderSystem::Frame::finish(const shaders::FrameData &data) {
     systemManager.getSystem<ParticleSystem>().draw(renderer, seenFrom, ParticleSystem::Stage::Scene);
     gpu::endPass();
   }
+  post.expose(settings);
   {
     PROFILE_GPU("display");
     if (post.beginDisplay(settings)) {

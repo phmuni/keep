@@ -23,6 +23,30 @@ vec3 displayed(int gammaCorrect, vec3 color) {
   return clamp(color, 0.0, 1.0);
 }
 
+// What a scene or an area does to the colors of the finished picture (ColorGrading, ready to use)
+struct Grading {
+  int enabled;
+  float saturation;
+  float contrast;
+  vec3 balance; // the temperature and the tint
+  vec3 shadows;
+  vec3 midtones;
+  vec3 highlights;
+};
+
+vec3 graded(Grading grading, vec3 color) {
+  if (grading.enabled == 0)
+    return color;
+  const vec3 kLight = vec3(0.2126, 0.7152, 0.0722);
+  vec3 light = pow(color, vec3(2.2)) * grading.balance;
+  light = max(mix(vec3(dot(light, kLight)), light, grading.saturation), vec3(0.0));
+  color = max((pow(light, vec3(1.0 / 2.2)) - 0.46) * grading.contrast + 0.46, vec3(0.0)); // (0.46: the middle gray)
+  const float brightness = clamp(dot(color, kLight), 0.0, 1.0);
+  const float dark = 1.0 - smoothstep(0.0, 0.5, brightness), bright = smoothstep(0.5, 1.0, brightness);
+  color *= grading.shadows * dark + grading.midtones * (1.0 - dark - bright) + grading.highlights * bright;
+  return clamp(color, 0.0, 1.0);
+}
+
 // The bloom is linear light: added in linear space, then encoded again
 vec3 withBloom(int gammaCorrect, vec3 color, vec3 bloom) {
   return clamp(gammaCorrect == 1 ? pow(pow(color, vec3(2.2)) + bloom, vec3(1.0 / 2.2)) : color + bloom, 0.0, 1.0);

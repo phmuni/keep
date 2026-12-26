@@ -1,0 +1,253 @@
+{
+  "format": "keep-scene",
+  "version": 3,
+  "kind": "area",
+  "entities": [
+    {
+      "name": "Cave Left",
+      "components": {
+        "Transform": {
+          "position": [
+            -4,
+            3,
+            12
+          ],
+          "scale": [
+            1,
+            6,
+            20
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.42,
+                0.4,
+                0.38
+              ],
+              "roughness": 0.85,
+              "metallic": 0.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Cave Right",
+      "components": {
+        "Transform": {
+          "position": [
+            4,
+            3,
+            12
+          ],
+          "scale": [
+            1,
+            6,
+            20
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.42,
+                0.4,
+                0.38
+              ],
+              "roughness": 0.85,
+              "metallic": 0.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Cave Roof",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            6.5,
+            12
+          ],
+          "scale": [
+            9,
+            1,
+            20
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.42,
+                0.4,
+                0.38
+              ],
+              "roughness": 0.85,
+              "metallic": 0.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Cave End",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            3,
+            22.5
+          ],
+          "scale": [
+            9,
+            6,
+            1
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.42,
+                0.4,
+                0.38
+              ],
+              "roughness": 0.85,
+              "metallic": 0.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Pillar Left",
+      "components": {
+        "Transform": {
+          "position": [
+            -2.6,
+            3,
+            7
+          ],
+          "scale": [
+            0.9,
+            6,
+            0.9
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.42,
+                0.4,
+                0.38
+              ],
+              "roughness": 0.85,
+              "metallic": 0.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Pillar Right",
+      "components": {
+        "Transform": {
+          "position": [
+            2.6,
+            3,
+            7
+          ],
+          "scale": [
+            0.9,
+            6,
+            0.9
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.42,
+                0.4,
+                0.38
+              ],
+              "roughness": 0.85,
+              "metallic": 0.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Crate",
+      "components": {
+        "Transform": {
+          "position": [
+            -2.2,
+            0.6,
+            11
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.5,
+                0.32,
+                0.18
+              ],
+              "roughness": 0.85,
+              "metallic": 0.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Cave Lamp",
+      "components": {
+        "Transform": {
+          "position": [
+            2.6,
+            2.6,
+            14
+          ]
+        },
+        "Light": {
+          "type": "point",
+          "color": [
+            1.0,
+            0.6,
+            0.3
+          ],
+          "intensity": 1.2,
+          "range": 9
+        }
+      }
+    }
+  ]
+}

@@ -157,6 +157,10 @@ void ComponentSections::draw(Skybox &sky, Engine &engine, Entity entity, SDL_Win
     ImGui::SetTooltip("How far geometry shades a point (world units) and how dark; saved with the scene. "
                       "Whether it is on is the player's setting.");
   EditorUISystem::drawScreenReflections(sky);
+  ImGui::Text("Exposure");
+  EditorUISystem::drawExposure(sky.exposure);
+  ImGui::Text("Color grading");
+  EditorUISystem::drawColorGrading(sky.grading);
   ImGui::DragFloat("Sky lighting##environment", &sky.environmentIntensity, 0.01f, 0.0f, 10.0f, "%.2f");
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("How strongly the sky lights things: diffuse light and reflections from the panorama "
