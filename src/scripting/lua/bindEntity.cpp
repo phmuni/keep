@@ -293,11 +293,14 @@ void LuaBindings::bindEntity() {
       // Save games: the id in its scene file ("" for what the game made) and whether a bonfire rest brings it back
       "saveId", sol::readonly_property(&GameEntity::saveId),
       "respawns", sol::property(&GameEntity::respawns, &GameEntity::setRespawns),
+      "saved", sol::property(&GameEntity::saved, &GameEntity::setSaved),
+      "homePosition", sol::readonly_property(&GameEntity::homePosition),
+      "homeRotation", sol::readonly_property(&GameEntity::homeRotation),
       "setSavedState", [this](GameEntity &e, const std::string &key, sol::object value) {
         nlohmann::json json;
         if (value.get_type() != sol::type::lua_nil && !luaToJson(value, json)) {
           report("Entity.setSavedState", "entity:setSavedState(\"" + key +
-                                        "\"): only numbers, strings, booleans and tables of those can be saved");
+                                        "\"): only numbers, strings, booleans, vec3s and tables of those can be saved");
           return false;
         }
         return e.setSavedState(key, json);

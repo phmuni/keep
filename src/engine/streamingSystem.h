@@ -93,6 +93,8 @@ public:
   // Whether the area of this scene key must stay loaded right now (pinned, the active scene, the focus's scene, or
   // unsaved in the editor). Checked again when a queued unload is applied: any of these can change in between.
   bool keepsLoaded(const std::string &key);
+  // The scene key of the loaded area whose box holds the point, the smallest of several; empty when none does
+  std::string loadedAreaAt(const glm::vec3 &point) const;
 
 private:
   struct Area {

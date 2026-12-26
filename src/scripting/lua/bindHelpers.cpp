@@ -509,8 +509,15 @@ CameraRig LuaBindings::cameraRigOptions(const sol::optional<sol::table> &options
   return rig;
 }
 
-// Saved data holds JSON: numbers, strings, booleans and tables of those (a table of 1..n is an array, any other an
-// object with string keys). Returns false for anything else (functions, userdata, mixed keys, tables nested too deep).
+// Saved data holds JSON: numbers, strings, booleans, vec3s and tables of those (a table of 1..n is an array, any other
+// an object with string keys). Returns false for anything else (functions, userdata, mixed keys, tables nested too
+// deep).
+bool isJsonVec3(const nlohmann::json &value) {
+  const auto found = value.is_object() && value.size() == 1 ? value.find("$vec3") : value.end();
+  return found != value.end() && found->is_array() && found->size() == 3 && (*found)[0].is_number() &&
+         (*found)[1].is_number() && (*found)[2].is_number();
+}
+
 bool luaToJson(const sol::object &value, nlohmann::json &out, int depth) {
   switch (value.get_type()) {
   case sol::type::boolean:
@@ -561,6 +568,16 @@ bool luaToJson(const sol::object &value, nlohmann::json &out, int depth) {
     }
     return true;
   }
+  case sol::type::userdata: {
+    if (!value.is<glm::vec3>())
+      return false;
+    const glm::vec3 v = value.as<glm::vec3>();
+    if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z))
+      return false;
+    out = nlohmann::json::object();
+    out["$vec3"] = {v.x, v.y, v.z};
+    return true;
+  }
   default:
     return false;
   }
@@ -584,6 +601,10 @@ sol::object jsonToLua(sol::state_view lua, const nlohmann::json &value) {
     return table;
   }
   case nlohmann::json::value_t::object: {
+    if (isJsonVec3(value)) {
+      const nlohmann::json &v = value["$vec3"];
+      return sol::make_object(lua, glm::vec3(v[0].get<float>(), v[1].get<float>(), v[2].get<float>()));
+    }
     sol::table table = lua.create_table();
     for (const auto &[key, item] : value.items())
       table[key] = jsonToLua(lua, item);

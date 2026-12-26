@@ -77,11 +77,11 @@ GameEntity create(std::string_view name, const EntityDesc &desc = {});
 
 ### `spawn`
 
-A copy of a prefab file (an entity and its children, saved by the editor) at `position`, turned `rotation` degrees; an empty handle if the file cannot be read. Its models load on the spot: preloadModel them for a prefab spawned during play.
+A copy of a prefab file (an entity and its children, saved by the editor) at `position`, turned `rotation` degrees; an empty handle if the file cannot be read. Its models load on the spot: preloadModel them for a prefab spawned during play. With `saved`, or when the prefab's root is marked so, the save slot keeps it (GameEntity::setSaved): it is there again when the place is.
 
 ```cpp
 GameEntity spawn(std::string_view prefabPath, glm::vec3 position = glm::vec3(0.0f),
-                 glm::vec3 rotation = glm::vec3(0.0f));
+                 glm::vec3 rotation = glm::vec3(0.0f), const SpawnOptions &options = {});
 ```
 
 ### `ui`, `camera`, `time`

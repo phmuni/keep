@@ -8,9 +8,21 @@ The game script (assets/scripts/game.lua) has no `self`: `function onStart()`, `
 
 The numbers, booleans, strings and vec3s the Properties panel lets you edit per entity. The values here are the defaults; the entity's own values are `self.<name>`. Other kinds of value are ignored.
 
+### `saved`
+
+The fields of `self` that save slots keep, and what they begin as: `saved = { health = 100, opened = false }`. With a slot in use (save.useSlot) an entity of a scene file, or a prefab spawned with `{ saved = true }`, has them back before its onStart. Numbers, booleans, strings, vec3s and tables of those (keys 1..n or names). One that is also in `properties` begins as the entity's property.
+
 ### `onStart(self: Entity)`
 
 Entity script: once before its first onUpdate.
+
+### `onSave(self: Entity)`
+
+The slot is about to read the `saved` fields: bring up to date the ones whose value is kept elsewhere.
+
+### `onRespawn(self: Entity)`
+
+save.respawn() was called (a bonfire rest) and the entity respawns: its `saved` fields are as they begin; put the rest right here (its place: self.homePosition). Without this function it is only back when its scene loads again.
 
 ### `onUpdate(self: Entity, dt: number)`
 

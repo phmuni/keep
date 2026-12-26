@@ -63,6 +63,33 @@ void GameEntity::setRespawns(bool respawns) {
     m_engine->getComponentManager().addInPlace<SaveId>(m_id, SaveId{std::string(), true});
 }
 
+bool GameEntity::saved() const {
+  const SaveId *saveId = valid() ? m_engine->tryGet<SaveId>(m_id) : nullptr;
+  return saveId && saveId->saved;
+}
+
+bool GameEntity::setSaved(bool saved) {
+  if (!valid())
+    return false;
+  if (isRuntime())
+    return m_engine->save().setSpawnedSaved(m_id, saved);
+  if (SaveId *saveId = m_engine->tryGet<SaveId>(m_id))
+    saveId->saved = saved;
+  else if (saved)
+    m_engine->getComponentManager().addInPlace<SaveId>(m_id, SaveId{std::string(), false, true});
+  return true;
+}
+
+glm::vec3 GameEntity::homePosition() const {
+  const SaveId *saveId = valid() ? m_engine->tryGet<SaveId>(m_id) : nullptr;
+  return saveId && saveId->home ? saveId->home->position : position();
+}
+
+glm::vec3 GameEntity::homeRotation() const {
+  const SaveId *saveId = valid() ? m_engine->tryGet<SaveId>(m_id) : nullptr;
+  return saveId && saveId->home ? saveId->home->rotation : rotation();
+}
+
 bool GameEntity::setSavedState(const std::string &key, const nlohmann::json &value) {
   const std::string id = saveId();
   const std::string scene = valid() ? m_engine->save().sceneNameOf(m_id) : std::string();
@@ -304,8 +331,12 @@ void GameEntity::destroy() {
     std::vector<Entity> gone = system<TransformSystem>().getDescendants(m_engine->getComponentManager(), m_id);
     gone.push_back(m_id);
     for (Entity each : gone)
-      if (const SaveId *saveId = m_engine->getComponentManager().tryGet<SaveId>(each); saveId && !saveId->id.empty())
-        progress.markDestroyed(m_engine->save().sceneNameOf(each), saveId->id, saveId->respawns);
+      if (const SaveId *saveId = m_engine->getComponentManager().tryGet<SaveId>(each); saveId && !saveId->id.empty()) {
+        if (!m_engine->getEntityManager().isRuntime(each))
+          progress.markDestroyed(m_engine->save().sceneNameOf(each), saveId->id, saveId->respawns);
+        else if (saveId->playthrough == progress.playthrough()) // a spawned prefab: there is nothing to come back
+          progress.forgetEntity(saveId->scene, saveId->id);
+      }
   }
   system<SceneSystem>().destroyEntity(m_id);
 }

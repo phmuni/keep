@@ -5,7 +5,9 @@
 //  - values the game puts there (souls, the last bonfire, the player's position): set/get;
 //  - which scene entities the game destroyed (an enemy killed, an item picked up): GameEntity::destroy records it
 //    on its own while the game runs, for entities with a SaveId, and a scene loaded later comes without them;
-//  - a little state per entity that scripts keep (a door opened, a lever pulled): GameEntity::setSavedState, by SaveId.
+//  - a little state per entity that scripts keep (a door opened, a lever pulled): GameEntity::setSavedState, by SaveId;
+//  - what the engine keeps of an entity by itself (GameSave::collect): the place of the ones that are `saved`, the
+//    fields their scripts declare in `saved = {...}`, and the prefabs the game spawned to be saved.
 // respawn() (resting at a bonfire) forgets the destruction and state of the entities marked `respawns`; the game
 // loads the scene again to bring them back.
 //
@@ -65,7 +67,21 @@ public:
   void setState(const std::string &scene, const std::string &id, bool respawns, const std::string &key,
                 const nlohmann::json &value); // null forgets the key
   nlohmann::json state(const std::string &scene, const std::string &id, const std::string &key) const;
-  // Forgets the destruction and state of every entity marked `respawns`
+  // What the engine keeps of an entity by itself, an object with any of "place", "fields" and, for a prefab the game
+  // spawned, "prefab" (its path). An empty one forgets it. Only a difference counts as a change of the slot.
+  nlohmann::json kept(const std::string &scene, const std::string &id) const; // an empty object when there is none
+  void setKept(const std::string &scene, const std::string &id, bool respawns, const nlohmann::json &kept);
+  // The ids of the spawned prefabs kept under the scene, in the order they were spawned
+  std::vector<std::string> spawnedIn(const std::string &scene) const;
+  std::string newSpawnId();
+  // Everything about a spawned prefab, taken to another scene (carried from one area to the next) or forgotten
+  void moveEntity(const std::string &id, const std::string &from, const std::string &to);
+  void forgetEntity(const std::string &scene, const std::string &id);
+  // Another number each time the progress in use is replaced as a whole (another slot, one deleted or read again):
+  // what is in the open scenes since before belongs to the one that was
+  int playthrough() const;
+  // Forgets the destruction and state of every entity marked `respawns`. The game calls GameSave::respawn, which also
+  // tells the scripts of the ones that are in the open scenes.
   void respawn();
 
   // Time played, counted by the engine while the game runs; kept with the slot

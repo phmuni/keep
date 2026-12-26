@@ -50,7 +50,8 @@ void LuaBindings::bindSettings() {
   save.set_function("set", [this](const std::string &key, sol::object value) {
     nlohmann::json json;
     if (!luaToJson(value, json)) {
-      report("save.set", "save.set(\"" + key + "\"): only numbers, strings, booleans and tables of those can be saved");
+      report("save.set",
+             "save.set(\"" + key + "\"): only numbers, strings, booleans, vec3s and tables of those can be saved");
       return;
     }
     engine.save().values().setJson(key, json);
@@ -80,8 +81,8 @@ void LuaBindings::bindSettings() {
   save.set_function("setSlotValue", [this](const std::string &key, sol::object value) {
     nlohmann::json json;
     if (value.get_type() != sol::type::lua_nil && !luaToJson(value, json)) {
-      report("save.setSlotValue",
-             "save.setSlotValue(\"" + key + "\"): only numbers, strings, booleans and tables of those can be saved");
+      report("save.setSlotValue", "save.setSlotValue(\"" + key +
+                                      "\"): only numbers, strings, booleans, vec3s and tables of those can be saved");
       return;
     }
     engine.save().slots().set(key, json); // nil forgets it
@@ -90,7 +91,7 @@ void LuaBindings::bindSettings() {
     const nlohmann::json json = engine.save().slots().get(key);
     return json.is_null() ? fallback : jsonToLua(lua, json);
   });
-  save.set_function("respawn", [this]() { engine.save().slots().respawn(); });
+  save.set_function("respawn", [this]() { engine.save().respawn(); });
   save.set_function("playTime", [this]() { return engine.save().slots().playTime(); });
   save.set_function("setAutosave", [this](bool enabled) { engine.save().setAutosave(enabled); });
   save.set_function("autosave", [this]() { return engine.save().autosave(); });

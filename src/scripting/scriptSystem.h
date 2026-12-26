@@ -12,6 +12,7 @@
 #include "systems/ai/behaviorTree.h"
 #include "systems/animation/animationEvent.h"
 #include <memory>
+#include <nlohmann/json_fwd.hpp>
 #include <optional>
 #include <string>
 #include <vector>
@@ -83,6 +84,16 @@ public:
   void navLink(Entity entity, Entity link, bool started);
   // A pair the entity was in is over: onPairEnded(self, other, broken) on its script
   void pairEnded(Entity entity, Entity other, bool broken);
+
+  // The fields the script keeps in save slots, `saved = { health = 100 }` (see GameSave). savedFields: the ones that
+  // are not as they began, as JSON (null: it holds what cannot be saved); with `tellScript` its onSave(self) runs
+  // first, to bring them up to date. None for an entity whose script keeps nothing or has not started. restoreFields
+  // puts what a slot had on a script that has.
+  std::optional<nlohmann::json> savedFields(Entity entity, bool tellScript);
+  void restoreFields(Entity entity, const nlohmann::json &fields);
+  // A bonfire rest, for an entity that respawns: its saved fields begin again and its script gets onRespawn(self).
+  // False, and nothing done, when the script has no such function.
+  bool respawned(Entity entity);
 
   // Whether the entity's script ran its onStart
   bool hasStarted(Entity entity) const;

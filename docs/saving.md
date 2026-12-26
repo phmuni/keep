@@ -38,7 +38,7 @@ save.remove("player")
 save.write()                                       -- now, not just when the game closes
 ```
 
-Lua tables hold numbers, strings, booleans and other tables; anything else (functions, userdata) is refused with an
+Lua tables hold numbers, strings, booleans, `vec3`s and other tables, with keys 1..n or names; anything else (functions, entities) is refused with an
 error in the log. Whole numbers come back as integers (`12`, not `12.0`). The engine keeps its own settings (the pause
 player settings) under keys that start with `engine.`: avoid that prefix.
 
@@ -46,6 +46,7 @@ player settings) under keys that start with `engine.`: avoid that prefix.
 
 A game with playthroughs (Continue, Load, New Game) keeps each in a **save slot**: a file `slot_<n>.json` next to
 `save.json`. A slot holds its own values, the scene entities the game destroyed, and the state the entities kept.
+It can also [keep the world](#the-world-in-a-slot): where things are, fields of scripts, items the game spawned.
 Until a slot is picked nothing is recorded, and scenes load as their files have them.
 
 ```lua
@@ -60,7 +61,7 @@ save.respawn(); engine.loadScene(save.slotValue("bonfire", "scenes/level.json"))
 
 - **Ids.** Each entity of a scene file has a stable `"id"` (`entity.saveId`): from the file, or else made from its name
   and order. The editor writes one into every entity on the first Save of an older scene; copies get new ones.
-  Entities the game creates while it runs have none, and slots do not track them.
+  Entities the game creates while it runs have none, and slots do not track them (but see spawned prefabs, below).
 - **Destroyed stays destroyed.** With a slot picked and the game running, destroying an entity (`entity:destroy()`) records it, and scenes
   loaded later come without it. An entity with **Respawn** (`"respawn": true`, `entity.respawns`) comes back after
   `save.respawn()` and the next load, its state forgotten.
@@ -70,3 +71,52 @@ save.respawn(); engine.loadScene(save.slotValue("bonfire", "scenes/level.json"))
 - `save.deleteSlot(n)`, `save.slot()`, `save.playTime()` (seconds played in the slot). In C++: `engine.save()`
   ([`GameSave`](../src/engine/gameSave.h)), with `slots()` (`GameProgress`), and `GameEntity::setSavedState`. The `save.get` / `save.set` values belong to
   the whole game, not to slots.
+
+### The world in a slot
+
+What is marked is kept, and nothing else: a game that marks nothing has the slots it had before.
+
+```lua
+-- scripts/guard.lua
+saved = { health = 100, alerted = false }    -- fields of self the slot keeps, and what they begin as
+
+function onStart(self)                       -- the slot's values are already there
+  self.fighter = Fighter.new(self.health)
+end
+function onSave(self)                        -- optional: the slot is about to read the fields
+  self.health = self.fighter.health
+end
+function onRespawn(self)                     -- optional: save.respawn() was called, and this entity respawns
+  self.fighter:heal()                        -- the fields are as they begin; the rest is the script's
+  self:teleport(self.homePosition)
+end
+```
+
+- **Fields.** What `save.set` takes: numbers, booleans, strings, `vec3`s and tables. A field that holds anything else
+  keeps the last value that could be saved, with a warning in the log. One that is also in `properties` begins as the entity's
+  property. One set to `nil` is back at its beginning the next time.
+- **Place.** An entity with **Saved** in the Properties panel (`"saved": true` in the scene file, `entity.saved`,
+  `GameEntity::setSaved`) comes back where it was, position and rotation, once it has moved. Something on a parent is
+  kept relative to it. `entity.homePosition` and `homeRotation` are where the scene file has it: a guard's post, wherever
+  the guard is now. Setting `saved` while the game runs works too, such as for an enemy only once it is dead.
+- **Spawned prefabs.** One spawned with `engine.spawn(prefab, position, rotation, { saved = true })` (in C++,
+  `SpawnOptions`), or whose file has Saved on its root, is kept until it is destroyed: a dropped item is there the next
+  time, with its script's fields and its saved state. Spawn it when something happens, not in every `onStart`, or there
+  is one more each time. In a streamed world it goes and comes with the area it lies in, or with what it is attached to;
+  it comes back where it was in the world, attached to nothing. Its model loads on the spot then: `preloadModel` it if
+  that is during play.
+- **When.** The slot reads the world each time it is written, when an area unloads, when another scene replaces the open
+  ones, and when the game quits. A changed field makes the autosave write, as `setSavedState` does (one that `onSave`
+  sets does not, by itself); something that only moved waits for the next write, so a crash can lose its last place.
+- **The player** is an entity like the others: mark it to continue where the game was left, or keep a bonfire in a slot
+  value and place the player there.
+- **A rest** (`save.respawn()`) forgets all this for the entities that respawn, and nothing of the others. An entity that
+  is there now and has no `onRespawn` is as it was until its scene loads again, and the slot leaves it out until then.
+- **Pick the slot before the level loads.** An `onStart` that ran before that built its things from the first values: the
+  fields change under it, and its `onSave` may write the old ones back.
+- **Another slot.** After switching from one slot to another, or deleting the one in use, what is open belongs to the
+  other playthrough and is not kept: load the scene (and the Game layer) again.
+
+Not kept: velocities, the animation that was playing, ragdoll poses, what a behavior tree remembers, scale, and the
+children of a spawned prefab. What `engine.create` makes cannot be saved. A scene edited after the save puts a moved
+entity where the slot says, even if there is a wall there now.

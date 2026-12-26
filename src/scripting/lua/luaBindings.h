@@ -57,11 +57,13 @@ public:
   virtual ScriptOwnership &ownership() = 0;
 };
 
-// Saved values (save.*, entity:setState) are JSON: numbers, strings, booleans and tables of those (a table of 1..n is
-// an array, any other an object with string keys). luaToJson returns false for anything else (functions, userdata,
-// mixed keys, tables nested too deep). In bindHelpers.cpp.
+// Saved values (save.*, entity:setState) are JSON: numbers, strings, booleans, vec3s and tables of those (a table
+// of 1..n is an array, any other an object with string keys). luaToJson returns false for anything else (functions,
+// userdata, mixed keys, tables nested too deep). In bindHelpers.cpp.
 bool luaToJson(const sol::object &value, nlohmann::json &out, int depth = 0);
 sol::object jsonToLua(sol::state_view lua, const nlohmann::json &value);
+// A vec3 in saved values: {"$vec3": [x, y, z]}
+bool isJsonVec3(const nlohmann::json &value);
 
 class LuaBindings {
 public:

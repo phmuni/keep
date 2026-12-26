@@ -80,8 +80,12 @@ void LuaBindings::bindEngine() {
   api.set_function("findWithComponent",
                    [this](const std::string &component) { return sol::as_table(engine.findWithComponent(component)); });
   api.set_function("spawn", [this](const std::string &prefab, Optional<glm::vec3> position,
-                                   Optional<glm::vec3> rotation) {
-    return entityObject(engine.spawn(prefab, position.value_or(glm::vec3(0.0f)), rotation.value_or(glm::vec3(0.0f))));
+                                   Optional<glm::vec3> rotation, Optional<sol::table> options) {
+    SpawnOptions spawn;
+    if (options)
+      spawn.saved = fieldOr(*options, "saved", spawn.saved);
+    return entityObject(
+        engine.spawn(prefab, position.value_or(glm::vec3(0.0f)), rotation.value_or(glm::vec3(0.0f)), spawn));
   });
   // engine.create("Coin", { model = "models/coin.glb", position = vec3(0, 1, 0), scale = vec3(0.5),
   //                         color = vec3(1, 0.8, 0.2), body = "dynamic", shape = "sphere", script = "scripts/coin.lua"

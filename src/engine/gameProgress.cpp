@@ -7,6 +7,8 @@
 #include "systems/scene/saveData.h"
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -65,6 +67,7 @@ struct GameProgress::Impl {
   int slot = 0;
   nlohmann::json data = emptySlot();
   bool dirty = false;
+  int playthrough = 0;
   std::map<int, nlohmann::json> memory; // the slots written while there is no folder (deterministic runs)
 
   explicit Impl(SaveData &saveData) : saveData(saveData) {}
@@ -136,6 +139,7 @@ bool GameProgress::useSlot(int slot) {
   impl.slot = slot;
   impl.data = impl.read(slot);
   impl.dirty = false;
+  ++impl.playthrough;
   return true;
 }
 
@@ -213,6 +217,7 @@ bool GameProgress::deleteSlot(int slot) {
   if (slot == impl.slot) {
     impl.data = emptySlot();
     impl.dirty = false;
+    ++impl.playthrough;
   }
   return existed;
 }
@@ -226,6 +231,7 @@ void GameProgress::reload() {
   Impl &impl = *m_impl;
   impl.data = impl.read(impl.slot);
   impl.dirty = false;
+  ++impl.playthrough;
 }
 
 void GameProgress::set(const std::string &key, const nlohmann::json &value) {
@@ -255,6 +261,8 @@ void GameProgress::markDestroyed(const std::string &scene, const std::string &id
     return;
   nlohmann::json &entry = m_impl->sceneEntry(scene);
   addOnce(entry["destroyed"], id);
+  if (entry.contains("kept") && entry["kept"].is_object())
+    entry["kept"].erase(id);
   if (respawns)
     addOnce(entry["respawn"], id);
   m_impl->dirty = true;
@@ -312,6 +320,90 @@ nlohmann::json GameProgress::state(const std::string &scene, const std::string &
   return value == found->end() ? nlohmann::json() : *value;
 }
 
+nlohmann::json GameProgress::kept(const std::string &scene, const std::string &id) const {
+  const nlohmann::json *entry = m_impl->findScene(scene);
+  if (entry && entry->contains("kept") && (*entry)["kept"].is_object()) {
+    const nlohmann::json &all = (*entry)["kept"];
+    if (const auto found = all.find(id); found != all.end() && found->is_object())
+      return *found;
+  }
+  return nlohmann::json::object();
+}
+
+void GameProgress::setKept(const std::string &scene, const std::string &id, bool respawns, const nlohmann::json &kept) {
+  if (scene.empty() || id.empty())
+    return;
+  const nlohmann::json value = kept.is_object() ? kept : nlohmann::json::object();
+  if (value == this->kept(scene, id))
+    return;
+  nlohmann::json &entry = m_impl->sceneEntry(scene);
+  nlohmann::json &all = entry["kept"];
+  if (!all.is_object())
+    all = nlohmann::json::object();
+  if (value.empty()) {
+    all.erase(id);
+  } else {
+    all[id] = value;
+    if (respawns)
+      addOnce(entry["respawn"], id);
+  }
+  m_impl->dirty = true;
+}
+
+std::vector<std::string> GameProgress::spawnedIn(const std::string &scene) const {
+  std::vector<std::string> ids;
+  const nlohmann::json *entry = m_impl->findScene(scene);
+  if (entry && entry->contains("kept") && (*entry)["kept"].is_object())
+    for (const auto &[id, kept] : (*entry)["kept"].items())
+      if (kept.is_object() && kept.contains("prefab") && kept["prefab"].is_string())
+        ids.push_back(id);
+  return ids; // (the ids have their number at a fixed width, and the object is in the order of its keys)
+}
+
+std::string GameProgress::newSpawnId() {
+  nlohmann::json &count = m_impl->data["spawned"];
+  int64_t number = count.is_number_integer() ? count.get<int64_t>() : 0;
+  if (number < 0 || number > 999999999)
+    number = 0; // not a count this wrote
+  count = ++number;
+  m_impl->dirty = true;
+  char id[24];
+  std::snprintf(id, sizeof(id), "spawn-%09lld", static_cast<long long>(number));
+  return id;
+}
+
+void GameProgress::moveEntity(const std::string &id, const std::string &from, const std::string &to) {
+  const nlohmann::json *old = m_impl->findScene(from);
+  if (!old || from == to || to.empty())
+    return;
+  const nlohmann::json source = *old; // a copy: the new scene's entry may be made beside it
+  nlohmann::json &entry = m_impl->sceneEntry(to);
+  for (const char *part : {"kept", "state"}) {
+    if (!source.contains(part) || !source[part].is_object() || !source[part].contains(id))
+      continue;
+    if (!entry[part].is_object())
+      entry[part] = nlohmann::json::object();
+    entry[part][id] = source[part][id];
+  }
+  if (source.contains("respawn") && contains(source["respawn"], id))
+    addOnce(entry["respawn"], id);
+  forgetEntity(from, id);
+}
+
+void GameProgress::forgetEntity(const std::string &scene, const std::string &id) {
+  if (!m_impl->findScene(scene))
+    return;
+  nlohmann::json &entry = m_impl->sceneEntry(scene);
+  for (const char *part : {"kept", "state"})
+    if (entry.contains(part) && entry[part].is_object())
+      entry[part].erase(id);
+  if (entry.contains("respawn"))
+    eraseFrom(entry["respawn"], id);
+  m_impl->dirty = true;
+}
+
+int GameProgress::playthrough() const { return m_impl->playthrough; }
+
 void GameProgress::respawn() {
   for (auto &[scene, entry] : m_impl->data["scenes"].items()) {
     (void)scene;
@@ -325,6 +417,8 @@ void GameProgress::respawn() {
         eraseFrom(entry["destroyed"], id.get<std::string>());
       if (entry.contains("state") && entry["state"].is_object())
         entry["state"].erase(id.get<std::string>());
+      if (entry.contains("kept") && entry["kept"].is_object())
+        entry["kept"].erase(id.get<std::string>());
     }
     entry.erase("respawn");
     m_impl->dirty = true;

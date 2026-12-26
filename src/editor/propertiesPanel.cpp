@@ -100,6 +100,13 @@ void EditorUISystem::renderEntityHeader(Engine &engine, SystemManager &systemMan
                         "With Respawns it comes back when the game calls save.respawn()\n"
                         "(resting at a bonfire), and its saved state is forgotten.");
     ImGui::SameLine();
+    bool saved = saveId && saveId->saved;
+    if (ImGui::Checkbox("Saved", &saved))
+      engine.entity(selectedEntity).setSaved(saved);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Save games: the slot keeps where it is, once it has moved from here.\n"
+                        "What its script declares in saved = {...} is kept with or without this.");
+    ImGui::SameLine();
     ImGui::TextDisabled("save id: %s", saveId && !saveId->id.empty() ? saveId->id.c_str() : "(given on save)");
   }
   if (m_selection.size() > 1) {

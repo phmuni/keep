@@ -1,8 +1,9 @@
 -- Where the player comes back to, and what a rest does to the world. It is kept in a save slot, so it survives the game
 -- being closed. Whoever rests, dies or stays dead calls this; it knows nothing of bonfires or screens.
 --
--- An enemy that a rest brings back is tagged "enemy", has "respawn": true in its scene file (its saved state is
--- forgotten, also when its area is not loaded now) and, for when it is loaded, a `duelist.onPlayerReturned`.
+-- An enemy that a rest brings back has "respawn": true in its scene file (what the slot keeps of it is forgotten, also
+-- when its area is not loaded now) and, for when it is loaded, an onRespawn in its script. One that only goes back to its
+-- place, and stays dead once it is (the boss), is tagged "enemy" and has a `duelist.onPlayerReturned`.
 
 local Checkpoint = {}
 

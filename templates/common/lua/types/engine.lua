@@ -43,8 +43,22 @@
 ---@type table<string, number|boolean|string|vec3>
 properties = {}
 
+---The fields of `self` that save slots keep, and what they begin as: `saved = { health = 100, opened = false }`. With a
+---slot in use (save.useSlot) an entity of a scene file, or a prefab spawned with `{ saved = true }`, has them back
+---before its onStart. Numbers, booleans, strings, vec3s and tables of those (keys 1..n or names). One that is also
+---in `properties` begins as the entity's property.
+---@type table<string, number|boolean|string|vec3|table>
+saved = nil
+
 ---@type fun(self: Entity)
 onStart = nil
+---The slot is about to read the `saved` fields: bring up to date the ones whose value is kept elsewhere.
+---@type fun(self: Entity)
+onSave = nil
+---save.respawn() was called (a bonfire rest) and the entity respawns: its `saved` fields are as they begin; put the
+---rest right here (its place: self.homePosition). Without this function it is only back when its scene loads again.
+---@type fun(self: Entity)
+onRespawn = nil
 ---@type fun(self: Entity, dt: number)
 onUpdate = nil
 ---@type fun(self: Entity, other: Entity, point: vec3, normal: vec3)
@@ -254,8 +268,11 @@ local Trail = {}
 ---@field id integer (read-only)
 ---@field valid boolean (read-only) false once the entity was destroyed
 ---@field runtime boolean (read-only) true for entities the game created while it ran (create, spawn): they are not saved with the scene in the editor, and Stop discards them
+---@field saved boolean Whether the save slot keeps where it is, once it is not where its scene file puts it. For a prefab the game spawned the slot keeps the prefab too and spawns it again; nothing else the game creates can be saved (a warning). Saved in the scene; the Properties panel has it too
+---@field homePosition vec3 (read-only) where its scene file puts it, in the world, wherever the slot or the game moved it since; for what the game created, where it is
+---@field homeRotation vec3 (read-only) as homePosition, in degrees
 ---@field name string
----@field saveId string (read-only) its id in its scene file, what save slots know it by ("" for entities the game created while it ran: save games do not track those)
+---@field saveId string (read-only) its id in its scene file, what save slots know it by ("" for entities the game created while it ran, except the prefabs it spawned to be saved)
 ---@field respawns boolean Whether save.respawn() (a bonfire rest) brings it back after the game destroyed it, its state forgotten. Without it a destroyed scene entity stays gone in that save slot. Saved in the scene; the Properties panel has it too
 ---@field transform Transform|nil (read-only) a handle that looks the component up at each use: it is an error once the entity or its Transform is gone
 ---@field position vec3 Without a Transform, setting it does nothing
@@ -289,7 +306,7 @@ function Entity:destroy() end
 ---loads: read it back with savedState in the entity's start. nil forgets the key. Only for entities of a scene file,
 ---with a slot in use (false, with a warning, otherwise).
 ---@param key string
----@param value number|string|boolean|table|nil
+---@param value number|string|boolean|vec3|table|nil
 ---@return boolean
 function Entity:setSavedState(key, value) end
 
@@ -1164,8 +1181,9 @@ function engine.findWithComponent(component) end
 ---@param prefab string Path relative to assets/
 ---@param position? vec3
 ---@param rotation? vec3 Degrees
+---@param options? { saved?: boolean } saved: the save slot keeps it (see Entity.saved) until it is destroyed; also without this when the prefab's root is marked Saved
 ---@return Entity|nil
-function engine.spawn(prefab, position, rotation) end
+function engine.spawn(prefab, position, rotation, options) end
 
 ---Creates an entity.
 ---@param name string
@@ -2607,7 +2625,7 @@ function save.deleteSlot(slot) end
 
 ---Sets a value of the save slot in use (souls, the last bonfire, the player's place). nil forgets it.
 ---@param key string
----@param value number|string|boolean|table|nil
+---@param value number|string|boolean|vec3|table|nil
 function save.setSlotValue(key, value) end
 
 ---A value of the save slot in use, or `fallback`.
@@ -2617,7 +2635,8 @@ function save.setSlotValue(key, value) end
 function save.slotValue(key, fallback) end
 
 ---Forgets the destruction and state of the entities that respawn (Entity.respawns), as resting at a bonfire does.
----Load the scene again to bring them back: save.respawn(); engine.loadScene(...).
+---Load the scene again to bring them back: save.respawn(); engine.loadScene(...). The ones that are there now and have
+---an onRespawn(self) in their script come back at once.
 function save.respawn() end
 
 ---Autosave (on by default): the save slot writes itself about a second after something in it changes, and when the

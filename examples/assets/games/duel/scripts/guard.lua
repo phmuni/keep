@@ -44,6 +44,9 @@ properties = {
   tint = vec3(1, 1, 1),
 }
 
+-- What the save slot keeps of it; and, while it is dead, where it lies (self.saved)
+saved = { dead = false }
+
 local THINK = 0.15
 local REPATH = 0.3
 local WAIT_BACK = 0.8 -- how much farther out it circles while it is not its turn
@@ -70,8 +73,7 @@ local function beginDuel(self)
 end
 
 -- Dead since before it was loaded: a body on the ground, once the ground and the pose are there
-local function lieDead(self, place)
-  self.position, self.rotation = vec3(place.x, place.y, place.z), vec3(0, place.yaw, 0)
+local function lieDead(self)
   self.body.fighter.health = 0
   self:removeTag("lockable")
   self.model:setVisible(false)
@@ -79,8 +81,9 @@ local function lieDead(self, place)
   setState(self, "down")
 end
 
-local function comeBack(self)
-  self:setSavedState("dead", nil)
+-- The player rested, or came back from the dead (save.respawn): it is alive and at its post
+function onRespawn(self)
+  self.saved = false
   self.fallIn = nil
   self.model:setVisible(true)
   self.body:revive()
@@ -96,7 +99,7 @@ end
 
 function onStart(self)
   Checkpoint.open()
-  self.start, self.startRotation = self.position, self.rotation
+  self.start, self.startRotation = self.homePosition, self.homeRotation -- it may lie elsewhere
   self.pace = vec3(0)
   self.clock, self.lastSeen = 0, -1000
   self.think, self.repath, self.waiting, self.waypoint = 0, 0, 0, 0
@@ -113,8 +116,7 @@ function onStart(self)
       self.lastSeen = self.clock -- it knows where that came from
       if outcome == "killed" then
         setState(self, "down")
-        local place = self.position
-        self:setSavedState("dead", { x = place.x, y = place.y, z = place.z, yaw = self.rotation.y })
+        self.dead, self.saved = true, true
         self:stopMoving()
         self.model:lookAt(nil)
         self:removeTag("lockable")
@@ -125,7 +127,6 @@ function onStart(self)
   })
   self.model = self.body.model
   self.body.title = self.title
-  self.body.onPlayerReturned = function() comeBack(self) end
   self:addTag("lockable")
   setState(self, "patrol")
   self.apart, self.waitingTurn = vec3(0), false
@@ -145,9 +146,8 @@ function onStart(self)
     self.model:setColor(self.tint, "Knight_Cape")
     self.model:setColor(self.tint, "Knight_Body")
   end
-  local dead = self:savedState("dead")
-  if dead then
-    lieDead(self, dead)
+  if self.dead then
+    lieDead(self)
   end
 end
 

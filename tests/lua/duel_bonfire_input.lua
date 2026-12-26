@@ -35,6 +35,7 @@ test.run(function()
   wait(0.2)
   guard.duelist:receive({ damage = 1000 }, player)
   wait(1)
+  local lay = guard.position
   engine.loadScene("games/duel/scenes/arena.json")
   waitFor(function()
     guard, bonfire = engine.find("Guard"), engine.find("Bonfire")
@@ -44,7 +45,7 @@ test.run(function()
   test.eq(guard.state, "down")
   test.ok(guard.duelist.fighter:dead())
   test.ok(guard.duelist.model:isRagdoll() and guard.duelist.model.visible)
-  test.near(guard.position.x, 8, 1)
+  test.near(guard.position, lay, 0.5)
   test.ok(not guard:hasTag("lockable"))
   test.ok(bonfire.lit, "a lit bonfire stays lit")
 
@@ -58,7 +59,7 @@ test.run(function()
   waitFor(function() return not player.resting end, 2, "the rest to end")
   test.eq(player.duelist.fighter.health, 100)
   test.eq(guard.duelist.fighter.health, guard.duelist.fighter.maxHealth)
-  test.eq(guard:savedState("dead"), nil)
+  test.ok(not guard.dead and not guard.saved)
   test.near(guard.position, guard.start, 0.6)
   test.ok(guard:hasTag("lockable") and guard.state ~= "down")
   test.eq(player.duelist:receive({ damage = 1 }, guard), "hit", "it can be hurt again")
@@ -69,14 +70,14 @@ test.run(function()
   player.respawnTime = 0.3
   wait(0.2)
   -- (the others first: the engine waits for the areas around the last one to teleport, which has to be the player)
-  local returned, where = guard.duelist.onPlayerReturned, nil
-  guard.duelist.onPlayerReturned = function()
+  local where
+  guard.duelist.revive = function(self)
     where = player.position
-    returned()
+    self.revive = nil -- its own again
+    self:revive()
   end
   player.duelist:receive({ damage = 1000 }, guard)
   wait(1)
-  guard.duelist.onPlayerReturned = returned
   test.ok(where and where:distance(Checkpoint.get()) > 3, "the world rests before the player is moved")
   test.ok(not player.dead)
   test.near(player.position, Checkpoint.get(), 0.3)
@@ -98,7 +99,7 @@ test.run(function()
   wait(0.2)
   test.near(player.position, Checkpoint.get(), 0.1)
 
-  -- Forgotten by a rest while it is not loaded: alive when its scene comes back
+  -- Forgotten by a rest: alive when its scene comes back
   guard.duelist:receive({ damage = 1000 }, player)
   wait(0.1)
   save.respawn()

@@ -10,8 +10,11 @@ An entity. Any other key is the entity's own Lua field (`self.speed = 5`, `other
 | `id` | `integer` | (read-only) |
 | `valid` | `boolean` | (read-only) false once the entity was destroyed |
 | `runtime` | `boolean` | (read-only) true for entities the game created while it ran (create, spawn): they are not saved with the scene in the editor, and Stop discards them |
+| `saved` | `boolean` | Whether the save slot keeps where it is, once it is not where its scene file puts it. For a prefab the game spawned the slot keeps the prefab too and spawns it again; nothing else the game creates can be saved (a warning). Saved in the scene; the Properties panel has it too |
+| `homePosition` | `vec3` | (read-only) where its scene file puts it, in the world, wherever the slot or the game moved it since; for what the game created, where it is |
+| `homeRotation` | `vec3` | (read-only) as homePosition, in degrees |
 | `name` | `string` |  |
-| `saveId` | `string` | (read-only) its id in its scene file, what save slots know it by ("" for entities the game created while it ran: save games do not track those) |
+| `saveId` | `string` | (read-only) its id in its scene file, what save slots know it by ("" for entities the game created while it ran, except the prefabs it spawned to be saved) |
 | `respawns` | `boolean` | Whether save.respawn() (a bonfire rest) brings it back after the game destroyed it, its state forgotten. Without it a destroyed scene entity stays gone in that save slot. Saved in the scene; the Properties panel has it too |
 | `transform` | `Transform\|nil` | (read-only) a handle that looks the component up at each use: it is an error once the entity or its Transform is gone |
 | `position` | `vec3` | Without a Transform, setting it does nothing |
@@ -46,7 +49,7 @@ Keeps a value for this entity in the save slot in use (a door opened, a lever pu
 | Argument | Type | |
 | --- | --- | --- |
 | `key` | `string` |  |
-| `value` | `number\|string\|boolean\|table\|nil` |  |
+| `value` | `number\|string\|boolean\|vec3\|table\|nil` |  |
 
 Returns `boolean`.
 

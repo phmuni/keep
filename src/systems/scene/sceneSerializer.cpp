@@ -1007,6 +1007,8 @@ SceneSerializer::json SceneSerializer::entitiesToJson(const std::vector<Entity> 
         entry["id"] = saveId->id;
       if (saveId->respawns)
         entry["respawn"] = true;
+      if (saveId->saved)
+        entry["saved"] = true;
     }
     entry["components"] = std::move(components);
     saved.push_back(entity);
@@ -1484,6 +1486,8 @@ std::vector<Entity> SceneSerializer::createEntities(const json &entries, bool ke
       m_componentManager.addInPlace<Name>(entity, entryName);
     const auto respawnField = entry.find("respawn");
     const bool respawns = respawnField != entry.end() && respawnField->is_boolean() && respawnField->get<bool>();
+    const auto savedField = entry.find("saved");
+    const bool keepsPlace = savedField != entry.end() && savedField->is_boolean() && savedField->get<bool>();
     if (keepIds) {
       std::string id = entry.contains("id") && entry["id"].is_string() ? entry["id"].get<std::string>() : std::string();
       if (!id.empty() && !usedIds.insert(id).second) {
@@ -1496,9 +1500,9 @@ std::vector<Entity> SceneSerializer::createEntities(const json &entries, bool ke
           id = fallbackSaveId(entryName, occurrence++);
         while (takenIds.count(id) || !usedIds.insert(id).second);
       }
-      m_componentManager.addInPlace<SaveId>(entity, SaveId{std::move(id), respawns});
-    } else if (respawns) {
-      m_componentManager.addInPlace<SaveId>(entity, SaveId{std::string(), true});
+      m_componentManager.addInPlace<SaveId>(entity, SaveId{std::move(id), respawns, keepsPlace});
+    } else if (respawns || keepsPlace) {
+      m_componentManager.addInPlace<SaveId>(entity, SaveId{std::string(), respawns, keepsPlace});
     }
 
     static const json kNoComponents = json::object();

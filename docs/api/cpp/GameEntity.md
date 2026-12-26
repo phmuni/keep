@@ -63,6 +63,24 @@ bool respawns() const;
 void setRespawns(bool respawns);
 ```
 
+### `saved`, `setSaved`
+
+saved: the save slot keeps where it is, once it is not where its scene file puts it, and it is there when the scene comes again. For a prefab the game spawned the slot keeps the prefab too, and spawns it again; anything else the game created cannot be saved (false, with a warning).
+
+```cpp
+bool saved() const;
+bool setSaved(bool saved);
+```
+
+### `homePosition`, `homeRotation`
+
+Where its scene file puts it, in the world, wherever the slot or the game moved it since; where it is now for what the game created
+
+```cpp
+glm::vec3 homePosition() const;
+glm::vec3 homeRotation() const;
+```
+
 ### `setSavedState`
 
 A value kept for this entity in the save slot in use (a door opened, a lever pulled, a chest emptied), there the next time its scene loads. Numbers, strings, booleans, arrays and objects; null forgets the key. False (with a warning) for an entity save games do not track, or with no slot in use.

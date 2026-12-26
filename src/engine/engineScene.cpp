@@ -65,6 +65,7 @@ bool Engine::loadGameLayer(std::string_view path) {
     unloadGameLayer();
     return true;
   }
+  m_save.collect(true); // the layer that is there now goes
   auto &serializer = m_systemManager.getSystem<SceneSerializer>();
   const bool wasRuntime = m_entityManager.creatingRuntime();
   m_entityManager.setCreatingRuntime(false);
@@ -90,6 +91,7 @@ void Engine::unloadGameLayer() {
   const int gameId = m_entityManager.gameSceneId();
   if (gameId == -1)
     return;
+  m_save.collect(true);
   if (!m_editing.isTesting()) {
     m_editing.m_savedHash.erase(gameId);
     m_editing.m_unmarkedScenes.erase(gameId);
@@ -378,6 +380,7 @@ void Engine::releaseClosedScenes() {
 // The untitled scene of newScene
 void Engine::openNewScene() {
   m_lastLoadStreamed = false;
+  m_save.collect(true);
   m_pendingScenes.clear(); // the newer request wins
   m_systemManager.getSystem<StreamingSystem>().reset();
   m_systemManager.getSystem<ScriptSystem>().clearAreaOwnership();
@@ -466,6 +469,7 @@ void Engine::unloadPending(const PendingScene &request) {
     return;
   }
   noteSceneAssets(id);
+  m_save.closeArea(id);
   m_systemManager.getSystem<SceneSerializer>().unloadScene(id);
   resources.sceneClosed(id);
   if (!m_editing.isTesting()) { // a Stop brings the scene back, as clean as it was at Play
@@ -506,6 +510,8 @@ void Engine::openPending(PendingScene request) {
     return;
   std::optional<SceneSerializer::json> file = std::move(request.read->scene);
   request.read.reset();
+  if (!additive)
+    m_save.collect(true); // the scenes that close now, as the game leaves them
   m_entityManager.setCreatingRuntime(false);
   const std::vector<int> closing = additive ? std::vector<int>{} : noteOpenScenes();
   const bool loaded = additive ? serializer.loadAdditive(request.path, std::move(file))
@@ -600,7 +606,7 @@ void Engine::applyPendingScene() {
   }
 }
 
-void Engine::applySavedProgress(int sceneId) {
+void Engine::applySavedProgress(int sceneId, bool restore) {
   if (m_editing.m_playMode == EngineEditing::PlayMode::Editing)
     return; // the editor edits the scene as its file has it
   const GameProgress &progress = m_systemManager.getSystem<GameProgress>();
@@ -609,11 +615,9 @@ void Engine::applySavedProgress(int sceneId) {
     if ((sceneId != -1 && scene.id != sceneId) || scene.key.empty())
       return;
     const std::vector<std::string> destroyed = progress.destroyedIn(EngineConfig::relativePath(scene.key));
-    if (destroyed.empty())
-      return;
     const std::unordered_set<std::string> gone(destroyed.begin(), destroyed.end());
     size_t count = 0;
-    for (Entity entity : m_entityManager.entitiesOf(scene.id)) {
+    for (Entity entity : gone.empty() ? std::vector<Entity>{} : m_entityManager.entitiesOf(scene.id)) {
       if (!m_entityManager.isAlive(entity)) // went with a parent destroyed before it
         continue;
       const SaveId *saveId = m_componentManager.tryGet<SaveId>(entity);
@@ -626,7 +630,11 @@ void Engine::applySavedProgress(int sceneId) {
       m_systemManager.getSystem<NavigationSystem>().markDirty();
       LOG_I("[Save] %zu entities of %s stay destroyed (save slot %d)", count, scene.path.c_str(), progress.slot());
     }
+    if (restore)
+      m_save.restoreScene(scene.id);
   };
+  if (restore)
+    m_save.enterSpawned();
   if (const EntityManager::Scene *game = m_entityManager.gameScene())
     applyTo(*game);
   for (const EntityManager::Scene &scene : std::vector<EntityManager::Scene>(m_entityManager.scenes()))

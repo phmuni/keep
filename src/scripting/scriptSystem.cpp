@@ -46,6 +46,7 @@
 #include <stdexcept>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -66,7 +67,8 @@ struct ScriptSystem::Impl : LuaHost {
     std::string written; // Script::path as given, to notice when it changes
     sol::environment environment;
     std::filesystem::file_time_type loadedTime{};
-    std::vector<ScriptProperty> properties; // from the file's `properties` table, by name
+    std::vector<ScriptProperty> properties;      // from the file's `properties` table, by name
+    std::map<std::string, nlohmann::json> saved; // from its `saved` table: the fields slots keep, as they begin
     bool started = false;
     bool broken = false; // failed to load or run: waits for the file to change
     Entity owner = -1;   // the entity it is the script of; -1 for the game's, the side script and declared-only ones
@@ -76,6 +78,8 @@ struct ScriptSystem::Impl : LuaHost {
   std::unordered_map<std::string, Instance> declared;
   // What was last put on each entity's `self` for its properties, so only changes are written again
   std::unordered_map<Entity, std::map<std::string, ScriptValue>> appliedProperties;
+  // What each entity's `saved` fields began as: a property of the same name gives it, else the script's `saved` table
+  std::unordered_map<Entity, std::map<std::string, nlohmann::json>> firstFields;
   Instance gameScript;
   bool hasGameScript = false;
   // A second script beside the game's (the --script option): same globals and `game` table, its own onStart and
@@ -105,6 +109,8 @@ struct ScriptSystem::Impl : LuaHost {
   int nextRoutine = 1;
   // The ones that behavior trees run, until the tree hears how they ended
   std::unordered_map<int, std::shared_ptr<Routine>> actions;
+
+  std::unordered_set<std::string> unsavable; // fields that held what cannot be saved, told once
 
   std::string lastError;
   std::string lastErrorPath;
@@ -183,6 +189,7 @@ struct ScriptSystem::Impl : LuaHost {
     sol::set_environment(instance.environment, body);
     // The environment outlives a reload: a `properties` table the file no longer has must not linger
     instance.environment.raw_set("properties", sol::lua_nil);
+    instance.environment.raw_set("saved", sol::lua_nil);
     sol::protected_function_result result = body();
     if (!result.valid()) {
       const sol::error error = result;
@@ -192,6 +199,7 @@ struct ScriptSystem::Impl : LuaHost {
     }
     instance.broken = false;
     readProperties(instance);
+    readSaved(instance);
     if (lastErrorPath == instance.path)
       lastError.clear(); // this file is fine again
     return true;
@@ -222,6 +230,104 @@ struct ScriptSystem::Impl : LuaHost {
     // Lua tables have no order; by name is at least stable
     std::sort(instance.properties.begin(), instance.properties.end(),
               [](const ScriptProperty &a, const ScriptProperty &b) { return a.name < b.name; });
+  }
+
+  // --- Fields kept in save slots --------------------------------------------------------------------------------
+
+  // Whether what a slot has can stand for what the script declares: the file may be of an older version of the game
+  static bool sameKind(const nlohmann::json &a, const nlohmann::json &b) {
+    if (isJsonVec3(a) || isJsonVec3(b))
+      return isJsonVec3(a) && isJsonVec3(b);
+    return (a.is_number() && b.is_number()) || (a.is_structured() && b.is_structured()) || a.type() == b.type();
+  }
+
+  void readSaved(Instance &instance) {
+    instance.saved.clear();
+    const sol::object table = instance.environment.raw_get<sol::object>("saved");
+    if (!table.is<sol::table>())
+      return;
+    for (const auto &[key, value] : table.as<sol::table>()) {
+      if (key.get_type() != sol::type::string)
+        continue;
+      nlohmann::json first;
+      if (luaToJson(value, first))
+        instance.saved[key.as<std::string>()] = std::move(first);
+      else
+        LOG_W("[Script] %s: saved.%s cannot be saved (numbers, strings, booleans, vec3s and tables can)",
+              displayName(instance.path).c_str(), key.as<std::string>().c_str());
+    }
+  }
+
+  // Gives `self` the fields it does not have yet, as they begin
+  void giveSaved(Entity entity, const Instance &instance) {
+    if (instance.saved.empty())
+      return;
+    std::map<std::string, nlohmann::json> &first = firstFields[entity];
+    sol::table &self = fieldsOf(entity);
+    const std::map<std::string, ScriptValue> &properties = appliedProperties[entity];
+    for (const auto &[name, value] : instance.saved) {
+      if (first.count(name))
+        continue;
+      const sol::object now = self[name];
+      nlohmann::json begins = value;
+      if (properties.count(name))
+        luaToJson(now, begins); // the entity's own, from the Properties panel
+      if (now == sol::lua_nil)
+        self[name] = jsonToLua(lua, begins);
+      first[name] = std::move(begins);
+    }
+  }
+
+  void restoreFields(Entity entity, const nlohmann::json &had) {
+    const auto first = firstFields.find(entity);
+    if (first == firstFields.end() || !had.is_object())
+      return;
+    for (const auto &[name, begins] : first->second)
+      if (const auto found = had.find(name); found != had.end() && sameKind(*found, begins))
+        fieldsOf(entity)[name] = jsonToLua(lua, *found);
+  }
+
+  std::optional<nlohmann::json> savedFields(Entity entity, bool tellScript) {
+    Instance *instance = startedInstance(entity);
+    if (!instance || instance->saved.empty())
+      return std::nullopt;
+    if (tellScript) {
+      call(*instance, "onSave", engine.entity(entity));
+      instance = startedInstance(entity); // it may have destroyed itself
+      if (!instance)
+        return std::nullopt;
+    }
+    nlohmann::json kept = nlohmann::json::object();
+    sol::table &self = fieldsOf(entity);
+    for (const auto &[name, begins] : firstFields[entity]) {
+      if (!instance->saved.count(name)) // the script no longer keeps it
+        continue;
+      const sol::object value = self[name];
+      if (value == sol::lua_nil)
+        continue;
+      nlohmann::json now;
+      if (!luaToJson(value, now)) {
+        kept[name] = nullptr;
+        if (unsavable.insert(instance->path + ":" + name).second)
+          LOG_W("[Script] %s: self.%s holds what cannot be saved (numbers, strings, booleans, vec3s and tables can)",
+                displayName(instance->path).c_str(), name.c_str());
+      } else if (now != begins) {
+        kept[name] = std::move(now);
+      }
+    }
+    return kept;
+  }
+
+  bool respawned(Entity entity) {
+    Instance *instance = startedInstance(entity);
+    if (!instance || instance->broken ||
+        !instance->environment.raw_get<sol::object>("onRespawn").is<sol::protected_function>())
+      return false;
+    if (const auto first = firstFields.find(entity); first != firstFields.end())
+      for (const auto &[name, begins] : first->second)
+        fieldsOf(entity)[name] = jsonToLua(lua, begins);
+    call(*instance, "onRespawn", engine.entity(entity));
+    return true;
   }
 
   // Puts the properties on the entity's `self`: its own value where it has one of the right kind, else the script's.
@@ -291,8 +397,11 @@ struct ScriptSystem::Impl : LuaHost {
       if (modifiedTime(instance.path) == instance.loadedTime)
         return;
       LOG_I("[Script] Reloaded %s", displayName(instance.path).c_str());
-      if (load(instance) && instance.started)
+      if (load(instance) && instance.started) {
+        if (instance.owner != -1)
+          giveSaved(instance.owner, instance); // what it keeps since this change
         call(instance, "onReload", self);
+      }
     };
     for (auto &[entity, instance] : instances)
       reload(instance, sol::make_object(lua, engine.entity(entity)));
@@ -327,6 +436,8 @@ struct ScriptSystem::Impl : LuaHost {
       it = engine.entity(it->first).valid() ? std::next(it) : fields.erase(it);
     for (auto it = appliedProperties.begin(); it != appliedProperties.end();)
       it = instances.count(it->first) ? std::next(it) : appliedProperties.erase(it);
+    for (auto it = firstFields.begin(); it != firstFields.end();)
+      it = instances.count(it->first) ? std::next(it) : firstFields.erase(it);
 
     engine.getComponentManager().forEachComponent<Script>([&](Entity entity, Script &script) {
       if (script.path.empty() || instances.count(entity))
@@ -372,6 +483,8 @@ struct ScriptSystem::Impl : LuaHost {
       applyProperties(entity, it->second);
       if (!it->second.started) {
         it->second.started = true;
+        giveSaved(entity, it->second);
+        restoreFields(entity, engine.save().fieldsOf(entity)); // before onStart, which reads them
         call(it->second, "onStart", engine.entity(entity));
       }
     }
@@ -604,6 +717,7 @@ void ScriptSystem::reset() {
   impl.actions.clear();
   impl.fields.clear();
   impl.appliedProperties.clear();
+  impl.firstFields.clear();
   impl.gameTable = impl.lua.create_named_table("game"); // shared state starts over too
   impl.lua.collect_garbage();
   if (impl.hasGameScript) {
@@ -631,6 +745,12 @@ bool ScriptSystem::runSideScript(const std::string &path) {
 }
 
 std::vector<ScriptProperty> ScriptSystem::getProperties(Entity entity) { return m_impl->propertiesOf(entity); }
+
+std::optional<nlohmann::json> ScriptSystem::savedFields(Entity entity, bool tellScript) {
+  return m_impl->savedFields(entity, tellScript);
+}
+void ScriptSystem::restoreFields(Entity entity, const nlohmann::json &fields) { m_impl->restoreFields(entity, fields); }
+bool ScriptSystem::respawned(Entity entity) { return m_impl->respawned(entity); }
 
 bool ScriptSystem::hasStarted(Entity entity) const { return m_impl->startedInstance(entity) != nullptr; }
 std::optional<BehaviorStatus> ScriptSystem::runAction(Entity entity, BehaviorCall &call) {

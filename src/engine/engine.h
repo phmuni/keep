@@ -238,9 +238,10 @@ public:
   GameEntity create(std::string_view name, const EntityDesc &desc = {});
   // A copy of a prefab file (an entity and its children, saved by the editor) at `position`, turned `rotation` degrees;
   // an empty handle if the file cannot be read. Its models load on the spot: preloadModel them for a prefab spawned
-  // during play.
+  // during play. With `saved`, or when the prefab's root is marked so, the save slot keeps it (GameEntity::setSaved):
+  // it is there again when the place is.
   GameEntity spawn(std::string_view prefabPath, glm::vec3 position = glm::vec3(0.0f),
-                   glm::vec3 rotation = glm::vec3(0.0f));
+                   glm::vec3 rotation = glm::vec3(0.0f), const SpawnOptions &options = {});
   // Changing a game's UI, the active camera and time (the Lua ui, camera and time tables)
   GameUI &ui() { return m_ui; }
   GameCamera &camera() { return m_camera; }
@@ -741,9 +742,10 @@ private:
   // Frees what the scenes that closed used and nothing does now, when nothing could bring it back or is about to need
   // it
   void releaseClosedScenes();
-  // Destroys the open scene's entities the save slot says the game destroyed (-1: every open scene); only while the
-  // game runs, never in the editor's Editing
-  void applySavedProgress(int scene = -1);
+  // Destroys the open scene's entities the save slot says the game destroyed (-1: every open scene) and, with
+  // `restore`, gives the others back what the slot keeps of them (GameSave::restoreScene); only while the game runs,
+  // never in the editor's Editing
+  void applySavedProgress(int scene = -1, bool restore = true);
   bool m_screenshotKeyDown = false;
   bool m_quitRequested = false;
   uint64_t m_frameStartNs = 0;

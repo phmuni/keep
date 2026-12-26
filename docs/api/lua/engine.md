@@ -170,7 +170,7 @@ Every entity with a component, by entity number ("Model", "Script", or a game co
 
 Returns `Entity[]`.
 
-### `engine.spawn(prefab, position, rotation)`
+### `engine.spawn(prefab, position, rotation, options)`
 
 Puts a copy of a prefab in the scene (its root at `position`, turned `rotation`).
 
@@ -179,6 +179,7 @@ Puts a copy of a prefab in the scene (its root at `position`, turned `rotation`)
 | `prefab` | `string` | Path relative to assets/ |
 | `position` | `vec3` (optional) |  |
 | `rotation` | `vec3` (optional) | Degrees |
+| `options` | `{ saved?: boolean }` (optional) | saved: the save slot keeps it (see Entity.saved) until it is destroyed; also without this when the prefab's root is marked Saved |
 
 Returns `Entity|nil`.
 

@@ -296,9 +296,10 @@ The rules are Lua modules in [`scripts/combat/`](../examples/assets/games/duel/s
 | `feedback.lua` | Hit stop, camera and gamepad shake, sparks, dust, sounds |
 
 What outlives a fight is in `scripts/world/checkpoint.lua`: where the player comes back to, and what a rest brings back. The
-last bonfire used is kept in save slot 1, also when its area is not loaded. A dead guard writes `dead` in its saved state, so
-it is still lying there after its area is streamed out and in; the guards have `"respawn": true` in the scene, and
-`save.respawn()`, called when the player rests or dies, forgets it for all of them, loaded or not. The boss has no `"respawn"`: beaten, it is gone from the slot for good.
+last bonfire used is kept in save slot 1, also when its area is not loaded. A guard keeps `dead` in
+its `saved` fields and turns `self.saved` on when it dies ([the world in a slot](saving.md#the-world-in-a-slot)), so it is still lying where it fell
+after its area is streamed out and in; the guards have `"respawn": true` in the scene, and
+`save.respawn()`, called when the player rests or dies, forgets it for all of them, loaded or not, and calls the `onRespawn` of those that are there. The boss has no `"respawn"`: beaten, it is gone from the slot for good.
 
 What the player can use with E is any entity tagged `usable` with a `prompt` and a `use` function: a bonfire
 (`bonfire.lua`), the fog in a boss's doorway (`world/fog_gate.lua`), which wakes the boss, closes behind the player and lifts

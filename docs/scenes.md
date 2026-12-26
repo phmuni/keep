@@ -160,6 +160,8 @@ farthest first, one a frame, not in a frame that started a load). States are `un
   with unsaved changes (warned of once in the log).
 - **Sky and sun come from the active scene.** The Environment (Skybox and the sun) of an area is not used; to change
   the light as the player walks in, give the area an `environment` (below).
+- **What changed in an area** comes back with it only if a save slot is in use: what the game destroyed, and what is marked
+  to be kept ([the world in a slot](saving.md#the-world-in-a-slot)). The rest is as the file has it.
 - **While the editor has the game frozen** (editing, paused) streaming starts nothing; what was asked for finishes.
   Stop puts the scenes back as they were at Play.
 - **Navigation:** with a navigation map built (`nav.build` over the whole place), the tiles under an area's bounds are

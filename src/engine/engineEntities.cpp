@@ -335,7 +335,8 @@ GameEntity Engine::create(std::string_view name, const EntityDesc &desc) {
   return created;
 }
 
-GameEntity Engine::spawn(std::string_view prefabPath, glm::vec3 position, glm::vec3 rotation) {
+GameEntity Engine::spawn(std::string_view prefabPath, glm::vec3 position, glm::vec3 rotation,
+                         const SpawnOptions &options) {
   const std::vector<Entity> created =
       getSceneSerializer().instantiate(EngineConfig::resolveAsset(std::string(prefabPath)));
   // The file's roots (a prefab has one) move to `position`; their children follow below
@@ -351,5 +352,10 @@ GameEntity Engine::spawn(std::string_view prefabPath, glm::vec3 position, glm::v
       first = entity;
   }
   m_systemManager.getSystem<TransformSystem>().updateHierarchy(m_componentManager);
-  return first == -1 ? GameEntity() : GameEntity(*this, first);
+  if (first == -1)
+    return GameEntity();
+  GameEntity entity(*this, first);
+  if (options.saved || entity.saved()) // asked for here, or marked in the prefab
+    entity.setSaved(true);
+  return entity;
 }

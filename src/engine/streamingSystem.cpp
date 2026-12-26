@@ -588,6 +588,23 @@ void StreamingSystem::update(bool frozen) {
   }
 }
 
+std::string StreamingSystem::loadedAreaAt(const glm::vec3 &point) const {
+  const EntityManager &entities = m_engine.getEntityManager();
+  const Area *smallest = nullptr;
+  float volume = 0.0f;
+  for (const Area &area : m_areas) {
+    if (!area.info.hasBounds || distanceToBox(point, area.info.min, area.info.max) > 0.0f ||
+        entities.findSceneByKey(area.key) == -1)
+      continue;
+    const glm::vec3 size = area.info.max - area.info.min;
+    if (!smallest || size.x * size.y * size.z < volume) {
+      smallest = &area;
+      volume = size.x * size.y * size.z;
+    }
+  }
+  return smallest ? smallest->key : std::string();
+}
+
 void StreamingSystem::hold(const glm::vec3 &point) {
   m_hold = point;
   m_holding = true;

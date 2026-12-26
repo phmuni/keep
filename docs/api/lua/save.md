@@ -96,7 +96,7 @@ Sets a value of the save slot in use (souls, the last bonfire, the player's plac
 | Argument | Type | |
 | --- | --- | --- |
 | `key` | `string` |  |
-| `value` | `number\|string\|boolean\|table\|nil` |  |
+| `value` | `number\|string\|boolean\|vec3\|table\|nil` |  |
 
 ### `save.slotValue(key, fallback)`
 
@@ -111,7 +111,7 @@ Returns `any`.
 
 ### `save.respawn()`
 
-Forgets the destruction and state of the entities that respawn (Entity.respawns), as resting at a bonfire does. Load the scene again to bring them back: save.respawn(); engine.loadScene(...).
+Forgets the destruction and state of the entities that respawn (Entity.respawns), as resting at a bonfire does. Load the scene again to bring them back: save.respawn(); engine.loadScene(...). The ones that are there now and have an onRespawn(self) in their script come back at once.
 
 ### `save.setAutosave(enabled)`
 

@@ -2,6 +2,7 @@
 // A Lua script that gives the entity its behavior (see ScriptSystem). The file defines any of:
 //
 //   properties = { speed = 6, color = vec3(1, 0.8, 0.2), label = "coin", enabled = true } -- tunable values
+//   saved = { health = 100, opened = false }  -- fields that save slots keep, and what they begin as
 //   function onStart(self) end                         -- once, before its first update
 //   function onUpdate(self, dt) end                    -- every frame
 //   function onContact(self, other, point, normal) end -- a physics body started touching it

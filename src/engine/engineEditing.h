@@ -241,7 +241,8 @@ public:
   bool lightHeatMap();
 
 private:
-  friend class Engine;        // applies what was asked for between frames, and tells when a scene comes or goes
+  friend class Engine;
+  friend class GameSave;      // applies what was asked for between frames, and tells when a scene comes or goes
   friend class GameStreaming; // the active scene's world waits for the open checkpoint
   friend class StreamingSystem;
 

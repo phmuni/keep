@@ -82,6 +82,15 @@ public:
   std::string saveId() const;
   bool respawns() const;
   void setRespawns(bool respawns);
+  // saved: the save slot keeps where it is, once it is not where its scene file puts it, and it is there when the
+  // scene comes again. For a prefab the game spawned the slot keeps the prefab too, and spawns it again; anything else
+  // the game created cannot be saved (false, with a warning).
+  bool saved() const;
+  bool setSaved(bool saved);
+  // Where its scene file puts it, in the world, wherever the slot or the game moved it since; where it is now for what
+  // the game created
+  glm::vec3 homePosition() const;
+  glm::vec3 homeRotation() const;
   // A value kept for this entity in the save slot in use (a door opened, a lever pulled, a chest emptied), there the
   // next time its scene loads. Numbers, strings, booleans, arrays and objects; null forgets the key. False (with a
   // warning) for an entity save games do not track, or with no slot in use.
@@ -478,6 +487,11 @@ struct SweepHit {
 struct SocketDesc {
   Entity target = -1;
   std::string bone;
+};
+
+// Options of Engine::spawn
+struct SpawnOptions {
+  bool saved = false; // save slots keep it (GameEntity::setSaved)
 };
 
 // What Engine::create builds an entity from; every field is optional.

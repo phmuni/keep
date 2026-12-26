@@ -24,7 +24,7 @@ GameProgress &slots();
 
 ### `useSlot`
 
-Picks the slot (from 1) and reads it; with autosave the one in use is written first if it changed, without it its unsaved changes are dropped. With the game running, the entities the slot says were destroyed leave the open scenes too (pick the slot before loading the level: the ones another slot destroyed do not come back). False for a slot below 1.
+Picks the slot (from 1) and reads it; with autosave the one in use is written first if it changed, without it its unsaved changes are dropped. With the game running, the entities the slot says were destroyed leave the open scenes too (pick the slot before loading the level: the ones another slot destroyed do not come back). False for a slot below 1. The slot also keeps the world by itself: the place of the entities that are `saved` (GameEntity::setSaved) and have moved, the fields their scripts declare in `saved = {...}`, and the prefabs spawned to be saved. It is read from the game whenever the slot is written, a scene or area closes and the game quits, and given back when the scene or area comes. After a switch from one slot to another, or once the slot in use is deleted, that starts with the next scene loaded: what is open belongs to the other playthrough.
 
 ```cpp
 bool useSlot(int slot);
@@ -46,4 +46,12 @@ Writes the saved data (save.json) and the slot in use, noting the active scene i
 
 ```cpp
 bool write();
+```
+
+### `respawn`
+
+A rest at a bonfire: forgets that the entities marked `respawns` were destroyed, their state and what the slot keeps of them. Loading the scene brings them back. The ones that are there now and whose script has an onRespawn(self) come back at once: their `saved` fields start over and the script does the rest. The others are left out of the slot until their scene is loaded again, or resting would keep the wounds it heals.
+
+```cpp
+void respawn();
 ```
