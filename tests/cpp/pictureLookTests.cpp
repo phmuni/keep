@@ -251,6 +251,56 @@ TEST_CASE(grading_changes_the_colors_of_the_picture) {
   with("back", ColorGrading(), [plain](glm::vec3 c) { CHECK_NEAR(glm::distance(c, *plain), 0.0f, 0.01f); });
 }
 
+// What glows is graded with the light around it: with no saturation both are gray, on every way to the screen
+TEST_CASE(grading_goes_over_the_bloom) {
+  const std::string dir = testing::tempDir("grading_bloom");
+  const glm::vec2 beside(0.5f, 0.5f), halo(0.57f, 0.5f), away(0.03f, 0.03f);
+  steps.step(3, [&engine] {
+    engine.graphics().setSkyColor(glm::vec3(0.02f));
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0, 0, 8), glm::vec3(0));
+    GameEntity ball = engine.create("Ball", Desc("sphere").size(1.2f));
+    ball.setColor(glm::vec3(0.0f));
+    ball.setEmission(glm::vec3(1.0f, 0.4f, 0.1f), 8.0f);
+  });
+  for (const bool gamma : {true, false}) {
+    steps.step(2, [&engine, gamma] {
+      engine.setToggle(Toggle::GammaCorrect, gamma);
+      engine.graphics().setColorGrading(ColorGrading());
+    });
+    look(engine, steps, dir + "/colored.bmp", [=](const Picture &p) {
+      CHECK(p.at(halo.x, halo.y).r > p.at(halo.x, halo.y).b + 10.0f);
+      CHECK(p.at(halo.x, halo.y).r > p.at(away.x, away.y).r + 10.0f);
+    });
+    steps.step(2, [&engine] {
+      ColorGrading grading;
+      grading.saturation = 0.0f;
+      engine.graphics().setColorGrading(grading);
+    });
+    auto straight = std::make_shared<glm::vec3>(0.0f);
+    const auto gray = [=](const Picture &p) {
+      for (const glm::vec2 &at : {beside, halo})
+        CHECK_NEAR(p.at(at.x, at.y).r, p.at(at.x, at.y).b, 1.0f);
+      CHECK(p.at(halo.x, halo.y).r > p.at(away.x, away.y).r + 5.0f);
+    };
+    look(engine, steps, dir + "/straight.bmp", [=](const Picture &p) {
+      gray(p);
+      *straight = p.at(halo.x, halo.y);
+    });
+    // FXAA is by way of the display target, where the last pass is another one
+    steps.step(2, [&engine] { engine.graphics().setFxaa(true); });
+    look(engine, steps, dir + "/composite.bmp", [=](const Picture &p) {
+      gray(p);
+      CHECK_NEAR(glm::distance(p.at(halo.x, halo.y), *straight), 0.0f, 2.5f);
+    });
+    steps.step(2, [&engine] { // sharpened, before it is graded
+      engine.graphics().setFxaa(false);
+      engine.graphics().setTaa(true);
+    });
+    look(engine, steps, dir + "/sharpened.bmp", gray);
+    steps.step(2, [&engine] { engine.graphics().setTaa(false); });
+  }
+}
+
 // It is the last thing done, whatever the frame goes through before: FXAA, a scaled picture, particles over it
 TEST_CASE(grading_is_the_same_on_every_way_to_the_screen) {
   const std::string dir = testing::tempDir("grading_ways");

@@ -28,13 +28,16 @@ void main() {
 #endif
   if (vTexture != 0u) {
     const vec2 across = clamp(vCorner * 0.5 + 0.5, vRead.yz, 1.0 - vRead.yz);
-    color *= textureLod(Texture(vTexture), vFrame.xy + across * vFrame.zw, vRead.x);
+    vec4 picture = textureLod(Texture(vTexture), vFrame.xy + across * vFrame.zw, vRead.x);
+#ifdef SCENE
+    picture.rgb = toLinear(frame.gammaCorrect, picture.rgb);
+#endif
+    color *= picture;
   } else {
     color.a *= smoothstep(1.0, 0.4, length(vCorner));
   }
 #ifdef SCENE
-  // (what a script gave may be below 0, or past what the scene can hold: either would spread with the bloom)
-  color.rgb = min(toLinear(frame.gammaCorrect, clamp(color.rgb, 0.0, 1000.0)) * vLight, 60000.0);
+  color.rgb = min(color.rgb * vLight, 60000.0); // (more than the scene can hold would spread with the bloom)
   color.rgb = mix(color.rgb, frame.fog.color * vCovers, vFogged);
 #endif
   color.a = clamp(color.a, 0.0, 1.0);

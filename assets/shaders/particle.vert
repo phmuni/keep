@@ -26,24 +26,32 @@ struct Particle {
 layout(buffer_reference, scalar) readonly buffer Particles { Particle at[]; };
 struct ParticlePicture {
   float angle; // radians
+  uint cell; // of the texture's sheet, from the top left
+  uint look; // that of its emitter
+};
+layout(buffer_reference, scalar) readonly buffer Pictures { ParticlePicture at[]; };
+struct ParticleLook {
   Texture texture;
-  uint cell;  // of the texture's sheet, from the top left
   uint sheet; // its columns, its rows in the next byte, and the flags in the one after
   float softness;
   float glow;
   uint probes;
 };
-layout(buffer_reference, scalar) readonly buffer Pictures { ParticlePicture at[]; };
+layout(buffer_reference, scalar) readonly buffer Looks { ParticleLook at[]; };
+layout(buffer_reference, scalar) readonly buffer Order { uint at[]; };
 
 layout(push_constant, scalar) uniform Push {
   Frame pass;
   Particles particles;
   Pictures pictures;
+  Looks looks;
+  Order order; // with `ordered`: the numbers of the particles as they are drawn
   float scale;      // the render scale: sizes are in pixels of a picture that is not scaled
   float lensRadius; // Schwarzschild radius, 0: no lens
   vec3 lensPosition;
   float lensMaxMagnification;
   int count; // of particles
+  int ordered;
 } push;
 #define frame push.pass.data
 #ifdef SCENE
@@ -58,7 +66,8 @@ const uint PARTICLE_ADDS = 1u, PARTICLE_LIT = 2u; // kParticleAdds, kParticleLit
 
 void main() {
 #ifdef PICTURES // both images of one before the next, which may be nearer and cover them
-  const int images = push.lensRadius > 0.0 ? 2 : 1, number = gl_InstanceIndex / images;
+  const int images = push.lensRadius > 0.0 ? 2 : 1, place = gl_InstanceIndex / images;
+  const int number = push.ordered == 1 ? int(push.order.at[place]) : place;
   const bool secondary = gl_InstanceIndex % images == 1;
 #else
   const int number = gl_InstanceIndex % push.count;
@@ -69,13 +78,14 @@ void main() {
   vColor = vec4(0.0);
 #ifdef PICTURES
   const ParticlePicture picture = push.pictures.at[number];
-  const uint flags = picture.sheet >> 16;
-  vTexture = picture.texture.id;
+  const ParticleLook look = push.looks.at[picture.look];
+  const uint flags = look.sheet >> 16;
+  vTexture = look.texture.id;
   vFrame = vec4(0.0, 0.0, 1.0, 1.0);
   vRead = vec3(0.0);
   vCovers = (flags & PARTICLE_ADDS) != 0u ? 0.0 : 1.0;
   vDepth = 0.0;
-  vSoftness = picture.softness;
+  vSoftness = look.softness;
   vLight = vec3(0.0);
   vFogged = 0.0;
 #endif
@@ -113,7 +123,13 @@ void main() {
 #else
   fade *= throughFog(frame.fog, length(seen.xyz));
 #endif
-  vColor = vec4(particle.color.rgb, particle.color.a * min(magnification, 1.0) * fade);
+  vec3 color = particle.color.rgb;
+#ifdef SCENE
+  // In light already, as the picture's own is to be (a power of a product is that of each): it is the same all over the
+  // particle, and the pixels are many. (What a script gave may be below 0, or past what the scene can hold.)
+  color = toLinear(frame.gammaCorrect, clamp(color, 0.0, 1000.0));
+#endif
+  vColor = vec4(color, particle.color.a * min(magnification, 1.0) * fade);
   const float size =
       clamp(particle.size * sqrt(max(magnification, 1.0)) * (300.0 / -seen.z) * push.scale, 1.0, LARGEST);
   gl_Position = frame.projection * seen;
@@ -121,14 +137,14 @@ void main() {
 #ifdef PICTURES
   vDepth = -seen.z;
   if (vTexture != 0u) {
-    const uvec2 sheet = uvec2(picture.sheet & 0xffu, (picture.sheet >> 8) & 0xffu);
+    const uvec2 sheet = uvec2(look.sheet & 0xffu, (look.sheet >> 8) & 0xffu);
     const uvec2 at = uvec2(picture.cell % sheet.x, picture.cell / sheet.x);
     vFrame.zw = 1.0 / vec2(sheet);
     vFrame.xy = vec2(at.x, sheet.y - 1u - at.y) * vFrame.zw; // pictures are kept bottom row first
     // The level whose texels are about a pixel, but none where a frame is under 4 texels across: compressed textures
     // keep blocks of 4 x 4, which would mix it with the next. The filter reads half a texel around, which at the frame's
     // edge would be the next frame's too (or, of one picture, its other side's).
-    const vec2 texels = vec2(textureSize(picture.texture, 0)) * vFrame.zw;
+    const vec2 texels = vec2(textureSize(look.texture, 0)) * vFrame.zw;
     const float longer = max(texels.x, texels.y);
     const float most = floor(max(log2(min(texels.x, texels.y) / 4.0), 0.0));
     vRead.x = clamp(log2(longer / size), 0.0, most);
@@ -138,12 +154,12 @@ void main() {
   const float c = cos(picture.angle), s = sin(picture.angle);
   corner = vec2(c * corner.x - s * corner.y, s * corner.x + c * corner.y);
 #ifdef SCENE
-  vLight = vec3(picture.glow);
+  vLight = vec3(look.glow);
   if ((flags & PARTICLE_LIT) != 0u) {
     // As round as a ball, so a puff is brighter on the side a light is; the light and its shadow are those at its middle
     const vec3 facing = normalize(vec3(corner, 1.0)) * mat3(frame.view); // (the inverse of a rotation)
     const vec2 across = gl_Position.xy / gl_Position.w * 0.5 + 0.5;
-    vLight += particleLight(particle.position, facing, across, vDepth, picture.probes);
+    vLight += particleLight(particle.position, facing, across, vDepth, look.probes);
   }
 #endif
 #endif

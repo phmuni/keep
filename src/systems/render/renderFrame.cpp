@@ -329,7 +329,8 @@ void RenderSystem::Frame::drawView() {
   showsSsr = !showsAo && ssrActive && system.m_ssrDebugView;
   if (!showsAo && !showsSsr) {
     if (systemManager.hasSystem<ParticleSystem>())
-      particlesSeen = systemManager.getSystem<ParticleSystem>().seen();
+      particlesSeen = systemManager.getSystem<ParticleSystem>().look(
+          unjitteredProjection * view, glm::vec2(size), system.m_taaUpscaling ? 1.0f : renderer.getDrawScale());
     trailsSeen = systemManager.hasSystem<TrailSystem>() && systemManager.getSystem<TrailSystem>().anyVisible();
   }
   if (wireframe)

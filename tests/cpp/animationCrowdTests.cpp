@@ -35,8 +35,9 @@ GameEntity knight(Engine &engine, int number, const glm::vec3 &at) {
 
 TEST_CASE(worker_pool_does_every_item_once) {
   (void)engine;
-  auto check = []() {
-    WorkerPool pool;
+  auto check = [](unsigned mostThreads) {
+    WorkerPool pool(mostThreads);
+    CHECK(pool.size() <= mostThreads + 1);
     for (size_t count : {0, 1, 3, 4, 5, 100, 1000})
       for (int again = 0; again < 200; ++again) {
         std::vector<int> done(count, 0);
@@ -50,7 +51,10 @@ TEST_CASE(worker_pool_does_every_item_once) {
         CHECK(std::all_of(done.begin(), done.end(), [](int times) { return times == 1; }));
       }
   };
-  steps.step(0, check);
+  steps.step(0, [check] {
+    for (const unsigned threads : {0u, WorkerPool::kForFrames, WorkerPool::kForLongWork})
+      check(threads);
+  });
 }
 
 TEST_CASE(animation_threads_pose_as_one_does) {

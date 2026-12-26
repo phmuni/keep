@@ -250,10 +250,13 @@ struct Particle {
 constexpr uint8_t kParticleAdds = 1, kParticleLit = 2;
 struct ParticlePicture { // the rest of a Particle, when it is more than a disc that adds its color
   float angle;           // radians
-  gpu::Texture texture;  // none: a soft disc
-  uint32_t cell;         // the frame shown, of `sheet` columns and rows of them, from the top left
-  glm::u8vec2 sheet;
-  uint8_t flags; // kParticleAdds, kParticleLit
+  uint32_t cell;         // the frame shown, of its emitter's sheet, from the top left
+  uint32_t look;         // the ParticleLook of its emitter
+};
+struct ParticleLook {   // what the particles of an emitter have in common
+  gpu::Texture texture; // none: a soft disc
+  glm::u8vec2 sheet;    // its columns and rows of frames
+  uint8_t flags;        // kParticleAdds, kParticleLit
   uint8_t unused;
   float softness, glow;
   uint32_t probes; // the cubemaps around, as Instance::probes
@@ -266,12 +269,15 @@ struct TrailVertex {
 struct ParticlePush {
   uint64_t pass = 0;      // FrameData
   uint64_t particles = 0; // Particle
-  uint64_t pictures = 0;  // ParticlePicture, one for each (PICTURES)
+  uint64_t pictures = 0;  // ParticlePicture, one for each (PICTURES, as what follows)
+  uint64_t looks = 0;     // ParticleLook
+  uint64_t order = 0;     // which to draw first, second...: the number of each, when `ordered`
   float scale = 1.0f;
   float lensRadius = 0.0f;
   glm::vec3 lensPosition{0.0f};
   float lensMaxMagnification = 1.0f;
   int count = 1;
+  int ordered = 0;
 };
 struct TrailPush {
   uint64_t pass = 0;     // FrameData
@@ -452,7 +458,6 @@ struct ExposurePush {
   int gammaCorrect = 1;
 };
 struct Grading {
-  int enabled = 0;
   float saturation = 1.0f;
   float contrast = 1.0f;
   glm::vec3 balance{1.0f};

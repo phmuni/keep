@@ -1,5 +1,5 @@
 #pragma once
-// Pathfinding: a navigation mesh (Recast and Detour, kept inside navigationSystem.cpp) built from the physics world,
+// Pathfinding: a navigation mesh (Recast and Detour, kept inside navigationMap.h) built from the physics world,
 // and paths over it that go around obstacles.
 //
 // build() takes the triangles of the static and kinematic bodies in the bounds (dynamic bodies, sensors and characters

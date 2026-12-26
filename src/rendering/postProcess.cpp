@@ -38,11 +38,11 @@ gpu::OwnedTexture makeMetered() {
   return gpu::createTexture(desc);
 }
 
+// Untouched, the shaders that know no grading are used: the picture is the same to the last bit
+bool grades(const ColorGrading &settings) { return !(settings == ColorGrading()); }
+
 shaders::Grading gradingOf(const ColorGrading &settings) {
   shaders::Grading grading;
-  if (settings == ColorGrading())
-    return grading; // untouched, to the last bit
-  grading.enabled = 1;
   grading.saturation = settings.saturation;
   grading.contrast = settings.contrast;
   // As much light as before, in other colors
@@ -77,6 +77,11 @@ void PostProcess::init() {
   display.depth = gpu::Format::Depth; // with particles over it
   m_tonemap.prepare(display);
   m_composite = fullscreenShader("composite.frag", {gpu::Format::Screen});
+  // Ready before they are first needed, which is in the middle of a game, as one comes near an area
+  m_gradedTonemap = fullscreenShader("tonemap.frag", {gpu::Format::Screen}, gpu::Blend::None, "#define GRADED\n");
+  m_gradedComposite = fullscreenShader("composite.frag", {gpu::Format::Screen}, gpu::Blend::None, "#define GRADED\n");
+  m_exposure = Shader("exposure.comp");
+  m_exposure.prepareCompute();
   m_bloomDownsample = Shader("bloomDownsample.comp");
   m_bloomUpsample = Shader("bloomUpsample.comp");
   m_bloomDownsample.prepareCompute();
@@ -200,8 +205,6 @@ void PostProcess::expose(const Settings &settings) {
     return;
   }
   PROFILE_GPU("exposure");
-  if (!m_exposure.isValid())
-    m_exposure = Shader("exposure.comp");
   std::swap(m_metered, m_meteredBefore);
   if (!m_metered)
     m_metered = makeMetered();
@@ -230,9 +233,10 @@ void PostProcess::drawTonemap(const Settings &settings, gpu::Texture bloom) cons
   push.gammaCorrect = settings.gammaCorrect;
   push.metered = m_metered;
   push.fixedExposure = m_fixedExposure;
-  if (straightToScreen(settings))
+  const bool graded = straightToScreen(settings) && grades(settings.grading);
+  if (graded)
     push.grading = gradingOf(settings.grading);
-  drawFullscreen(m_tonemap, push);
+  drawFullscreen(graded ? m_gradedTonemap : m_tonemap, push);
 }
 
 bool PostProcess::beginDisplay(const Settings &settings) {
@@ -383,8 +387,9 @@ void PostProcess::finish(const Settings &settings, const gpu::Target &screen, bo
   if (straight)
     drawTonemap(settings, bloom);
   else
-    drawFullscreen(m_composite, shaders::CompositePush{image, bloom, settings.bloomStrength,
-                                                       settings.gammaCorrect ? 1 : 0, gradingOf(settings.grading)});
+    drawFullscreen(grades(settings.grading) ? m_gradedComposite : m_composite,
+                   shaders::CompositePush{image, bloom, settings.bloomStrength, settings.gammaCorrect ? 1 : 0,
+                                          gradingOf(settings.grading)});
   if (!staysOpen)
     gpu::endPass();
 }

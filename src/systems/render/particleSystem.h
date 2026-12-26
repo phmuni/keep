@@ -14,6 +14,8 @@
 #include <vector>
 
 class Cubemaps;
+struct GravityLens;
+struct Transform;
 class ResourceSystem;
 
 class ParticleSystem : public BaseSystem {
@@ -35,8 +37,10 @@ public:
     bool lit = false;     // some of the scene's are lit
     bool any() const { return scene || display; }
   };
-  Seen seen();
-  bool anyVisible() { return seen().any(); }
+  // Finds the emitters with a particle in the picture, for the frame's draws: the passes of the others are never begun.
+  // `pixels`: the picture's size; `scale` as View's.
+  Seen look(const glm::mat4 &viewProjection, glm::vec2 pixels, float scale);
+  const Seen &seen() const { return m_seen; } // what `look` found last
   // Loads the pictures the emitters name that are not loaded yet. Outside a pass, before draw.
   void loadTextures(ResourceSystem &resources);
   // Lets go of those no emitter names any more, and tells `resources` so
@@ -58,8 +62,9 @@ public:
   // The passes they are drawn in: over the scene, without a depth attached; over the tone mapped picture, with the
   // scene's; and over that, without one again, for those that fade out near what is behind them
   enum class Stage { Scene, Display, SoftDisplay };
-  // In the open pass. Where any of a stage covers what is behind it (no additiveBlending), all of the scene's or of the
-  // display's particles are drawn together, the farthest first; those that only add need no order.
+  // In the open pass, those `look` found. Where any of a stage covers what is behind it (no additiveBlending), all of
+  // the scene's or of the display's particles are drawn together, the farthest first; those that only add need no
+  // order.
   void draw(Renderer &renderer, const View &view, Stage stage);
 
 private:
@@ -71,30 +76,33 @@ private:
     bool used = false;
   };
   std::unordered_map<std::string, Picture> m_pictures; // by ParticleEmitter::texture
+  // The emitters to draw, by whether they are in the scene
+  struct Shown {
+    std::vector<std::pair<Entity, const ParticleEmitter *>> emitters;
+    bool sorted = false; // something covers what is behind it
+  };
+  Shown m_shown[2];
+  Seen m_seen;
   struct Placed {
     uint32_t nearness; // sorts the farthest first
-    uint32_t place;    // in m_unsorted
+    uint32_t place;    // the particle's
   };
   // Kept, so that steady-state drawing does not allocate
   std::vector<Placed> m_order, m_orderScratch;
-  std::vector<std::pair<shaders::Particle, shaders::ParticlePicture>> m_unsorted;
 
-  // How the emitters of the scene, or of the display, are drawn
-  struct Plan {
-    bool any = false;
-    bool sorted = false; // something covers what is behind it
-    bool soft = false;
-    bool lit = false;
-  };
-  Plan plan(bool inScene);
+  // The first visible GravityLens, which bends every particle behind it, and where it is; null without one
+  std::pair<const Transform *, const GravityLens *> lens() const;
+  // Whether any of its particles is in the picture
+  static bool inPicture(const ParticleEmitter &emitter, const glm::mat4 &viewProjection, glm::vec2 pixels, float scale);
   // Without a picture of its own nor anything else the simplest shader lacks
-  bool isPlain(const ParticleEmitter &emitter) const;
+  static bool isPlain(const ParticleEmitter &emitter);
   void drawPlain(Renderer &renderer, shaders::ParticlePush push, uint32_t images);
-  void drawPictures(Renderer &renderer, const View &view, shaders::ParticlePush push, uint32_t images, Stage stage,
-                    bool sorted);
+  void drawPictures(Renderer &renderer, const View &view, shaders::ParticlePush push, uint32_t images, Stage stage);
+  shaders::ParticleLook lookOf(Entity entity, const ParticleEmitter &emitter, const Cubemaps *cubemaps) const;
   void sortFarthestFirst();
   void emitParticles(ParticleEmitter &emitter, Entity entity, const glm::vec3 &origin, float deltaTime);
   // Makes `count` particles (fewer when the emitter is full)
   int spawnParticles(ParticleEmitter &emitter, Entity entity, const glm::vec3 &origin, int count);
   void updateParticles(ParticleEmitter &emitter, Entity entity, float deltaTime);
+  static void recycle(const ParticleEmitter &emitter, Particle &particle, const glm::vec3 &center);
 };

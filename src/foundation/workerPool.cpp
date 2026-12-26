@@ -5,12 +5,9 @@
 #include <pthread.h>
 #endif
 
-WorkerPool::WorkerPool() {
-  // More are slower (measured posing 400 characters): what is split is small, and the cores past the first four are
-  // often the slow ones
-  constexpr unsigned kMostThreads = 3;
+WorkerPool::WorkerPool(unsigned mostThreads) {
   const unsigned cores = std::thread::hardware_concurrency();
-  const unsigned threads = cores > 1 ? std::min(cores - 1, kMostThreads) : 0;
+  const unsigned threads = cores > 1 ? std::min(cores - 1, mostThreads) : 0;
   for (unsigned i = 0; i < threads; ++i)
     m_threads.emplace_back([this, i] { loop(i + 1); });
 }
@@ -56,7 +53,7 @@ void WorkerPool::takeItems(const std::function<void(size_t, size_t)> &work, size
 
 void WorkerPool::loop(size_t worker) {
 #ifdef __APPLE__
-  pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0); // the fast cores: a frame waits for this
+  pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0); // the fast cores: somebody waits for this
 #endif
   size_t last = 0;
   std::unique_lock<std::mutex> lock(m_mutex);

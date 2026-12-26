@@ -23,9 +23,9 @@ vec3 displayed(int gammaCorrect, vec3 color) {
   return clamp(color, 0.0, 1.0);
 }
 
-// What a scene or an area does to the colors of the finished picture (ColorGrading, ready to use)
+// What a scene or an area does to the colors of the finished picture (ColorGrading, ready to use). The passes that may
+// come last have a variant that does it, GRADED: no other scene pays for it.
 struct Grading {
-  int enabled;
   float saturation;
   float contrast;
   vec3 balance; // the temperature and the tint
@@ -34,18 +34,19 @@ struct Grading {
   vec3 highlights;
 };
 
-vec3 graded(Grading grading, vec3 color) {
-  if (grading.enabled == 0)
-    return color;
+#ifdef GRADED
+// To display values, from the light they stand for (linear, 0 to 1): the caller has that, or decodes the picture once
+vec3 graded(Grading grading, vec3 light) {
   const vec3 kLight = vec3(0.2126, 0.7152, 0.0722);
-  vec3 light = pow(color, vec3(2.2)) * grading.balance;
+  light *= grading.balance;
   light = max(mix(vec3(dot(light, kLight)), light, grading.saturation), vec3(0.0));
-  color = max((pow(light, vec3(1.0 / 2.2)) - 0.46) * grading.contrast + 0.46, vec3(0.0)); // (0.46: the middle gray)
+  vec3 color = max((pow(light, vec3(1.0 / 2.2)) - 0.46) * grading.contrast + 0.46, vec3(0.0)); // (0.46: middle gray)
   const float brightness = clamp(dot(color, kLight), 0.0, 1.0);
   const float dark = 1.0 - smoothstep(0.0, 0.5, brightness), bright = smoothstep(0.5, 1.0, brightness);
   color *= grading.shadows * dark + grading.midtones * (1.0 - dark - bright) + grading.highlights * bright;
   return clamp(color, 0.0, 1.0);
 }
+#endif
 
 // The bloom is linear light: added in linear space, then encoded again
 vec3 withBloom(int gammaCorrect, vec3 color, vec3 bloom) {

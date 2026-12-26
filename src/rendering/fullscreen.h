@@ -30,8 +30,8 @@ inline glm::ivec2 sizeOf(gpu::Texture texture) {
 // The shader of such passes, `fragment` over all of a picture. Its pipeline, for targets of these formats, is begun on
 // another thread: ready, or nearly, when the pass is drawn.
 inline Shader fullscreenShader(std::string_view fragment, std::initializer_list<gpu::Format> targets,
-                               gpu::Blend blend = gpu::Blend::None) {
-  Shader shader("fullscreen.vert", fragment);
+                               gpu::Blend blend = gpu::Blend::None, std::string_view defines = {}) {
+  Shader shader("fullscreen.vert", fragment, defines);
   gpu::PipelineDesc desc;
   std::copy(targets.begin(), targets.end(), desc.colors.begin());
   desc.blends.fill(blend);

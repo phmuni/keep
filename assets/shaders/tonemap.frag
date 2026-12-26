@@ -1,7 +1,7 @@
 #version 460
 // The HDR scene, tone mapped and converted for display. Particles then draw on top in display space, where their
 // colors were tuned, and composite.frag adds the bloom; with nothing to draw on top, this pass goes straight onto the
-// screen and adds the bloom itself.
+// screen and adds the bloom itself, and grades the colors (GRADED).
 
 #include "exposure.glsl"
 #include "display.glsl"
@@ -17,7 +17,7 @@ layout(push_constant, scalar) uniform Push {
   int gammaCorrect;
   Texture metered; // see exposureOf
   float fixedExposure;
-  Grading grading; // only when this pass is the last one
+  Grading grading; // GRADED
 } push;
 
 // The same in every pixel
@@ -45,10 +45,23 @@ vec3 sharpened(vec3 color) {
 
 void main() {
   exposure = exposureOf(push.metered, push.fixedExposure, push.gammaCorrect);
-  vec3 color = displayed(push.gammaCorrect, textureLod(sampler2DOf(push.scene), uv, 0.0).rgb * exposure);
+  const vec3 seen = textureLod(sampler2DOf(push.scene), uv, 0.0).rgb * exposure;
+  const bool blooms = push.bloom.id != 0u;
+  const vec3 bloom = blooms ? textureLod(sampler2DOf(push.bloom), uv, 0.0).rgb * push.bloomStrength : vec3(0.0);
+#ifdef GRADED
+  if (push.gammaCorrect == 1 && push.sharpening <= 0.0) { // it is light until the end, encoded once
+    const vec3 light = min(neutralTonemap(max(seen, vec3(0.0))), 1.0);
+    outColor = vec4(graded(push.grading, min(light + bloom, 1.0)), 1.0);
+    return;
+  }
+#endif
+  vec3 color = displayed(push.gammaCorrect, seen);
   if (push.sharpening > 0.0)
     color = sharpened(color);
-  if (push.bloom.id != 0u)
-    color = withBloom(push.gammaCorrect, color, textureLod(sampler2DOf(push.bloom), uv, 0.0).rgb * push.bloomStrength);
-  outColor = vec4(graded(push.grading, color), 1.0);
+  if (blooms)
+    color = withBloom(push.gammaCorrect, color, bloom);
+#ifdef GRADED
+  color = graded(push.grading, pow(color, vec3(2.2)));
+#endif
+  outColor = vec4(color, 1.0);
 }

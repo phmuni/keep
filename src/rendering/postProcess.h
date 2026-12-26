@@ -127,8 +127,9 @@ private:
   int m_exposureStarts = kExposureStarts;                // frames left in which it does not take its time
   float m_fixedExposure = 1.0f;                          // when nothing is metered
 
-  Shader m_tonemap, m_composite, m_bloomDownsample, m_bloomUpsample, m_fxaaShader, m_easu, m_rcas, m_depthCopy,
-      m_exposure;
+  Shader m_tonemap, m_composite;
+  Shader m_gradedTonemap, m_gradedComposite; // the same, for a scene with a ColorGrading
+  Shader m_bloomDownsample, m_bloomUpsample, m_fxaaShader, m_easu, m_rcas, m_depthCopy, m_exposure;
 
   glm::ivec2 shownSize() const;
   void beginScenePass(gpu::Load load, const glm::vec3 &clearColor, bool last);

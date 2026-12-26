@@ -153,6 +153,36 @@ TEST_CASE(particles_die_after_their_lifetime) {
   CHECK_EQ(count(emitter), 0);
 }
 
+// Those that live on stay in the order they were made in, each as it would be without the others
+TEST_CASE(particles_that_live_on_keep_their_order) {
+  GameEntity fx = engine.create("Fx");
+  ParticleEmitter &emitter = still(fx);
+  emitter.gravity = glm::vec3(0.0f, -2.0f, 0.0f);
+  emitter.spinVariance = 1.0f; // (their spin is set below)
+  fx.burst(30);
+  for (int i = 0; i < 30; ++i) {
+    Particle &particle = emitter.particles[static_cast<size_t>(i)];
+    particle.position = glm::vec3(static_cast<float>(i), 0.0f, 0.0f);
+    particle.velocity = glm::vec3(0.0f, static_cast<float>(i), 0.0f);
+    particle.life = particle.maxLife = i % 3 == 0 ? 0.05f : 10.0f;
+    particle.angle = 3.0f;
+    particle.spin = 1.0f;
+  }
+  particles(engine).update(0.1f); // a third of them die, all over the list
+  particles(engine).update(0.1f);
+  CHECK_EQ(count(emitter), 20);
+  int number = 0;
+  for (const Particle &particle : emitter.particles) {
+    while (number % 3 == 0)
+      ++number;
+    const float up = static_cast<float>(number); // the speed it began with
+    CHECK_NEAR(particle.position, glm::vec3(up, (up - 0.2f) * 0.1f + (up - 0.4f) * 0.1f, 0.0f), 1e-4f);
+    CHECK_NEAR(particle.life, 9.8f, 1e-4f);
+    CHECK_NEAR(particle.angle, 3.2f - glm::two_pi<float>(), 1e-4f); // a turn is taken off past the half
+    ++number;
+  }
+}
+
 TEST_CASE(particles_no_lifetime_never_lives) {
   GameEntity fx = engine.create("Fx");
   ParticleEmitter &emitter = still(fx);
@@ -708,15 +738,15 @@ TEST_CASE(particles_change_nothing_in_the_picture_around_them) {
   });
   steps.step(4, [&engine, dir]() { engine.captureScreenshot(dir + "/alone.bmp", 0.0f, false); });
   steps.step(2, [&engine, emitter]() {
-    CHECK(!particles(engine).anyVisible());
+    CHECK(!particles(engine).seen().any());
     Particle particle;
     particle.position = glm::vec3(0.0f, 0.0f, -20.0f); // behind the ball
     particle.life = particle.maxLife = 1000.0f;
     particle.size = 0.5f;
     engine.get<ParticleEmitter>(emitter->id()).particles.push_back(particle);
-    CHECK(particles(engine).anyVisible());
   });
   steps.step(3, [&engine, dir]() {
+    CHECK(particles(engine).seen().any());
     CHECK_EQ(drawn(engine), 1);
     engine.captureScreenshot(dir + "/particle.bmp", 0.0f, false);
   });
@@ -1194,6 +1224,98 @@ TEST_CASE(particles_many_are_drawn_in_order) {
   look(engine, steps, dir + "/many.bmp", [](glm::vec3 color) {
     CHECK_NEAR(color, glm::vec3(255.0f / 30.0f, 255.0f * 29.0f / 30.0f, 0.0f), 4.0f); // the nearest, a unit from it
   });
+}
+
+// From right before the camera to a thousand times as far, which is more than two rounds of the sort tell apart
+TEST_CASE(particles_near_and_very_far_are_drawn_in_order) {
+  const std::string dir = testing::tempDir("particles_far");
+  aim(engine); // from z = 8
+  dark(engine);
+  GameEntity fx = puff(engine, glm::vec3(0.0f), glm::vec4(1.0f));
+  ParticleEmitter &emitter = *fx.particles();
+  emitter.distBasedColor = true; // green right at the nearest one, red from a unit away
+  emitter.attractPoint = glm::vec3(0.0f, 0.0f, 7.5f);
+  emitter.colorRadius = 1.0f;
+  emitter.startColor = glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
+  emitter.endColor = glm::vec4(0.0f, 1.0f, 0.0f, 1.0f);
+  emitter.particles.resize(200, emitter.particles[0]);
+  for (size_t i = 0; i < emitter.particles.size(); ++i)
+    emitter.particles[i].position.z = 8.0f - 0.5f * std::pow(1000.0f, static_cast<float>((i * 77) % 200) / 199.0f);
+  look(engine, steps, dir + "/far.bmp", [](glm::vec3 color) { CHECK_NEAR(color, glm::vec3(0, 255, 0), 4.0f); });
+}
+
+// An emitter none of whose particles is in the picture is not drawn, nor begins a pass; one that only reaches into it
+// is
+TEST_CASE(particles_out_of_the_picture_are_not_drawn) {
+  const std::string dir = testing::tempDir("particles_out");
+  aim(engine); // from z = 8 to the origin
+  dark(engine);
+  const auto set = [](GameEntity fx, const glm::vec3 &place) { fx.particles()->particles[0].position = place; };
+  GameEntity fx = puff(engine, glm::vec3(0.0f, 0.0f, 20.0f), glm::vec4(1.0f)); // behind the camera
+  fx.particles()->lit = true;
+  Engine *game = &engine;
+  steps.step(3, [=] {
+    CHECK_EQ(drawn(*game), 0);
+    CHECK(!particles(*game).seen().any());
+    set(fx, glm::vec3(100.0f, 0.0f, 0.0f)); // far to the side
+  });
+  steps.step(3, [=] {
+    CHECK_EQ(drawn(*game), 0);
+    fx.particles()->particles.push_back(fx.particles()->particles[0]);
+    set(fx, glm::vec3(0.0f)); // one of the two is seen
+  });
+  steps.step(3, [=] {
+    CHECK_EQ(drawn(*game), 2);
+    CHECK(particles(*game).seen().scene && particles(*game).seen().lit);
+    fx.particles()->particles.pop_back();
+    fx.particles()->lit = false;
+    fx.particles()->texture = writeSheet(dir + "/sheet.bmp"); // a square, turned: its corner reaches the farthest
+    // Its middle is past the picture's right edge, by less than its corner reaches
+    const Camera &camera = game->get<Camera>(game->find("TestCamera").id());
+    Particle &particle = fx.particles()->particles[0];
+    particle.angle = glm::radians(45.0f);
+    const float half = 8.0f * std::tan(glm::radians(camera.fov * 0.5f)) * camera.aspectRatio;
+    const glm::ivec2 pixels = game->getSystemManager().getSystem<RenderSystem>().getRenderer().renderSize();
+    const float unit = 0.5f * static_cast<float>(pixels.x) / half; // pixels
+    const float reach = std::sqrt(2.0f) * 0.5f * std::min(particle.size * 300.0f / 8.0f, 511.0f) / unit;
+    set(fx, glm::vec3(half + 0.8f * reach, 0.0f, 0.0f));
+  });
+  steps.step(3, [=] {
+    CHECK_EQ(drawn(*game), 1);
+    game->captureScreenshot(dir + "/edge.bmp", 0.0f, false);
+  });
+  steps.step(2, [=] {
+    SDL_Surface *loaded = SDL_LoadBMP((dir + "/edge.bmp").c_str());
+    Uint8 r = 0, g = 0, b = 0;
+    CHECK(loaded && SDL_ReadSurfacePixel(loaded, loaded->w - 1, loaded->h / 2, &r, &g, &b, nullptr));
+    SDL_DestroySurface(loaded);
+    CHECK(r + g + b > 60);
+    // A lens may bend into the picture what is out of it
+    set(fx, glm::vec3(300.0f, 0.0f, -50.0f));
+  });
+  steps.step(3, [=] {
+    CHECK_EQ(drawn(*game), 0);
+    game->entities().create("Lens").withTransform(glm::vec3(0.0f)).withComponent<GravityLens>(1.0f).build();
+  });
+  steps.step(3, [=] {
+    CHECK_EQ(drawn(*game), 1);
+    game->find("Lens").setVisible(false); // and then it bends nothing
+  });
+  steps.step(3, [=] { CHECK_EQ(drawn(*game), 0); });
+}
+
+// Those as far as each other: the last one made covers the others
+TEST_CASE(particles_as_far_as_each_other_keep_their_order) {
+  const std::string dir = testing::tempDir("particles_ties");
+  aim(engine);
+  dark(engine);
+  puff(engine, glm::vec3(0.0f), glm::vec4(1.0f, 0.0f, 0.0f, 1.0f));
+  puff(engine, glm::vec3(0.0f), glm::vec4(0.0f, 0.0f, 1.0f, 1.0f));
+  look(engine, steps, dir + "/alone.bmp", [&engine](glm::vec3 color) {
+    CHECK_NEAR(color, glm::vec3(0, 0, 255), 3.0f);
+    puff(engine, glm::vec3(0.0f, 0.0f, -30.0f), glm::vec4(0.0f, 1.0f, 0.0f, 1.0f)); // one far behind changes nothing
+  });
+  look(engine, steps, dir + "/three.bmp", [](glm::vec3 color) { CHECK_NEAR(color, glm::vec3(0, 0, 255), 3.0f); });
 }
 
 TEST_CASE(particles_soft_fade_where_they_meet_a_surface) {

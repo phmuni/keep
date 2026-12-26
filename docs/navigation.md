@@ -27,10 +27,10 @@ units, and the bounds are rounded out to whole tiles). `rebuild(min, max)` makes
 units (8 by default) that nothing leads to is dropped: the top of a tall box or wall has no step up to it. A larger one
 (a floor reached by a lift, a closed room) is walkable ground that no path from outside leads to. `findPath` gives the
 shortest way as points on the ground, wherever the way turns or the ground changes its slope, and nothing when there
-is none (never a part of the way). Cell size is the main cost: a 200 x 200 level with 300 boxes builds in about 140 ms
-at 0.2 (and 30 ms at 0.5); heights are quantized to a voxel (0.05 units at the default), a path on a ramp stays within about 0.15 units of it, and
-one on stairs of 0.25 steps within about a step of their edges. The map is built when asked: call `build` once the level
-exists.
+is none (never a part of the way). Cell size is the main cost: a 200 x 200 level with 300 boxes builds in about 22 ms at
+0.2 on an M5 (its tiles are shared out among the cores: 140 ms on one); heights are quantized to a voxel (0.05 units at
+the default), a path on a ramp stays within about 0.15 units of it, and one on stairs of 0.25 steps within about a step
+of their edges. The map is built when asked: call `build` once the level exists.
 
 ```cpp
 NavigationSettings settings;   // cellSize, agentRadius, agentHeight, maxSlope, stepHeight, minRegionArea, sizes
