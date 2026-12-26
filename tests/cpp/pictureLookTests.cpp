@@ -8,6 +8,7 @@
 #include "picture.h"
 #include "systems/render/renderSystem.h"
 #include "testing.h"
+#include <SDL3/SDL.h>
 #include <cmath>
 #include <fstream>
 #include <functional>
@@ -356,6 +357,337 @@ TEST_CASE(grading_is_the_same_on_every_way_to_the_screen) {
   });
 }
 
+// The corners go to its color and the middle stays, on every way to the screen
+TEST_CASE(grading_vignette_colors_the_corners) {
+  const std::string dir = testing::tempDir("grading_vignette");
+  steps.step(3, [&engine] {
+    engine.graphics().setSkyColor(glm::vec3(0.6f, 0.4f, 0.2f));
+    ColorGrading grading;
+    grading.vignetteColor = glm::vec3(0.0f, 0.0f, 1.0f); // of none: nothing changes
+    engine.graphics().setColorGrading(grading);
+  });
+  look(engine, steps, dir + "/none.bmp",
+       [](const Picture &p) { CHECK_NEAR(glm::distance(p.at(0.01f, 0.01f), middle(p)), 0.0f, 0.01f); });
+  steps.step(1, [&engine] {
+    ColorGrading grading;
+    grading.vignette = 1.0f;
+    grading.vignetteColor = glm::vec3(0.0f, 0.0f, 1.0f);
+    engine.graphics().setColorGrading(grading);
+  });
+  const auto check = [](const Picture &p) {
+    CHECK_NEAR(middle(p).r, 153.0f, 2.0f);
+    CHECK_NEAR(middle(p).b, 51.0f, 2.0f);
+    for (const glm::vec2 &at : {glm::vec2(0.01f, 0.01f), glm::vec2(0.99f, 0.01f), glm::vec2(0.01f, 0.99f)}) {
+      CHECK(p.at(at.x, at.y).r < 6.0f);
+      CHECK(p.at(at.x, at.y).b > 249.0f);
+    }
+    CHECK_NEAR(p.at(0.002f, 0.5f).r, 76.5f,
+               5.0f); // half way in the middle of an edge, whatever the shape of the window
+    CHECK_NEAR(p.at(0.5f, 0.002f).r, 76.5f, 5.0f);
+  };
+  look(engine, steps, dir + "/straight.bmp", check);
+  steps.step(2, [&engine] { engine.graphics().setFxaa(true); });
+  look(engine, steps, dir + "/fxaa.bmp", check);
+  steps.step(2, [&engine] {
+    engine.graphics().setFxaa(false);
+    engine.graphics().setTaa(true);
+    engine.graphics().setRenderScale(0.6f);
+  });
+  look(engine, steps, dir + "/taau.bmp", check);
+  steps.step(2, [&engine] {
+    engine.graphics().setTaa(false);
+    engine.graphics().setRenderScale(1.0f);
+    engine.setToggle(Toggle::GammaCorrect, false);
+  });
+  look(engine, steps, dir + "/linear.bmp", check);
+}
+
+TEST_CASE(grading_layers_and_mixes) {
+  steps.step(0, [&engine] {
+    (void)engine;
+    ColorGrading scene;
+    scene.saturation = 0.5f;
+    scene.temperature = 0.8f;
+    scene.shadows = glm::vec3(0.5f, 1.0f, 2.0f);
+    scene.vignette = 0.5f;
+    scene.vignetteColor = glm::vec3(0.0f, 0.0f, 1.0f);
+    CHECK(layered(scene, ColorGrading()) == scene);
+    CHECK(layered(ColorGrading(), scene) == scene);
+    ColorGrading effect;
+    effect.saturation = 0.5f;
+    effect.temperature = 0.8f;
+    effect.shadows = glm::vec3(3.0f);
+    effect.vignette = 0.5f;
+    effect.vignetteColor = glm::vec3(1.0f, 0.0f, 0.0f);
+    const ColorGrading both = layered(scene, effect);
+    CHECK_NEAR(both.saturation, 0.25f, 1e-6f);
+    CHECK_NEAR(both.shadows.r, 1.5f, 1e-6f);
+    CHECK_NEAR(both.clamped().temperature, 1.0f, 1e-6f); // within the limits, once all of them are in
+    CHECK_NEAR(both.clamped().shadows.b, 4.0f, 1e-6f);
+    ColorGrading colder;
+    colder.temperature = -0.8f;
+    CHECK_NEAR(layered(both, colder).clamped().temperature, 0.8f, 1e-6f);
+    CHECK_NEAR(both.vignette, 0.75f, 1e-6f);
+    CHECK_NEAR(both.vignetteColor.r, 2.0f / 3.0f, 1e-5f); // the one over it shows more
+    CHECK_NEAR(both.vignetteColor.b, 1.0f / 3.0f, 1e-5f);
+    // One that comes in has its own color from the start, not a darker one
+    const ColorGrading coming = mix(ColorGrading(), effect, 0.25f);
+    CHECK_NEAR(coming.vignette, 0.125f, 1e-6f);
+    CHECK_NEAR(coming.vignetteColor.r, 1.0f, 1e-5f);
+    CHECK(mix(scene, effect, 0.0f) == scene);
+    CHECK(mix(scene, effect, 1.0f) == effect);
+  });
+}
+
+// Over the grading of the scene, coming in and going away in its own time, whatever the game's
+TEST_CASE(screen_effect_comes_in_over_the_grading) {
+  const std::string dir = testing::tempDir("screen_effect");
+  const auto gray = [] {
+    ColorGrading effect;
+    effect.saturation = 0.0f;
+    return effect;
+  };
+  const auto spread = [](const Picture &p) { return middle(p).r - middle(p).b; }; // 102 with all of its color
+  auto first = std::make_shared<Picture>();
+  steps.step(3, [&engine] {
+    engine.graphics().setSkyColor(glm::vec3(0.6f, 0.4f, 0.2f));
+    ColorGrading grading;
+    grading.vignette = 1.0f;
+    engine.graphics().setColorGrading(grading);
+  });
+  look(engine, steps, dir + "/before.bmp", [=](const Picture &p) {
+    *first = p;
+    CHECK_NEAR(spread(p), 102.0f, 2.0f);
+  });
+  steps.step(0, [&engine, gray] {
+    engine.time().setScale(0.05f);
+    engine.graphics().setScreenEffect("hurt", gray(), 1.0f);
+  });
+  // Asked for again and again, as a script does every frame: it goes on
+  for (int i = 0; i < 30; ++i)
+    steps.step(1, [&engine, gray] { engine.graphics().setScreenEffect("hurt", gray(), 1.0f); });
+  look(engine, steps, dir + "/half.bmp", [spread](const Picture &p) {
+    CHECK(spread(p) > 25.0f && spread(p) < 70.0f);
+    CHECK(p.at(0.01f, 0.01f).r < 6.0f); // the scene's is there too
+  });
+  // Paused, it waits
+  auto paused = std::make_shared<float>(0.0f);
+  steps.step(0, [&engine] { engine.time().setPaused(true); });
+  look(engine, steps, dir + "/paused.bmp", [=](const Picture &p) { *paused = spread(p); });
+  steps.step(60, [] {});
+  look(engine, steps, dir + "/still.bmp", [=](const Picture &p) { CHECK_NEAR(spread(p), *paused, 0.01f); });
+  steps.step(0, [&engine] { engine.time().setPaused(false); });
+  steps.step(45, [] {});
+  look(engine, steps, dir + "/all.bmp", [=](const Picture &p) { CHECK_NEAR(spread(p), 0.0f, 1.0f); });
+  // The scene's own settings are what they were
+  steps.step(0, [&engine] {
+    CHECK_NEAR(engine.graphics().colorGrading().saturation, 1.0f, 1e-6f);
+    CHECK_NEAR(engine.graphics().screenEffect("hurt").saturation, 0.0f, 1e-6f);
+    engine.graphics().setScreenEffect("hurt", ColorGrading(), 0.5f);
+  });
+  steps.step(12, [] {});
+  look(engine, steps, dir + "/leaving.bmp", [=](const Picture &p) { CHECK(spread(p) > 15.0f && spread(p) < 80.0f); });
+  steps.step(30, [] {});
+  look(engine, steps, dir + "/after.bmp", [=](const Picture &p) {
+    CHECK_NEAR(glm::distance(middle(p), middle(*first)), 0.0f, 0.01f);
+    CHECK_NEAR(glm::distance(p.at(0.1f, 0.1f), first->at(0.1f, 0.1f)), 0.0f, 0.01f);
+  });
+  // Turned back half way: from what is shown, with no jump
+  auto turned = std::make_shared<float>(0.0f);
+  steps.step(0, [&engine, gray] { engine.graphics().setScreenEffect("hurt", gray(), 1.0f); });
+  steps.step(30, [&engine] { engine.time().setPaused(true); });
+  look(engine, steps, dir + "/middle.bmp", [=](const Picture &p) {
+    *turned = spread(p);
+    CHECK(*turned > 25.0f && *turned < 85.0f);
+  });
+  steps.step(0, [&engine] { engine.graphics().setScreenEffect("hurt", ColorGrading(), 1.0f); });
+  steps.step(20, [] {}); // asked for in a pause, it waits for the end of it
+  look(engine, steps, dir + "/turned.bmp", [=](const Picture &p) { CHECK_NEAR(spread(p), *turned, 0.01f); });
+  steps.step(0, [&engine] { engine.time().setPaused(false); });
+  steps.step(20, [] {});
+  look(engine, steps, dir + "/back.bmp",
+       [=](const Picture &p) { CHECK(spread(p) > *turned + 3.0f && spread(p) < 100.0f); });
+  // And asked for again while it leaves: from there too
+  auto leaving = std::make_shared<float>(0.0f);
+  steps.step(0, [&engine] { engine.time().setPaused(true); });
+  look(engine, steps, dir + "/leaving_again.bmp", [=](const Picture &p) { *leaving = spread(p); });
+  steps.step(0, [&engine, gray] {
+    engine.graphics().setScreenEffect("hurt", gray(), 1.0f);
+    engine.time().setPaused(false);
+  });
+  look(engine, steps, dir + "/asked_again.bmp",
+       [=](const Picture &p) { CHECK(spread(p) < *leaving + 0.01f && spread(p) > *leaving - 15.0f); });
+  // At once in a pause as well
+  steps.step(0, [&engine, gray] {
+    engine.time().setPaused(true);
+    engine.graphics().setScreenEffect("hurt", gray());
+  });
+  look(engine, steps, dir + "/at_once.bmp", [=](const Picture &p) { CHECK_NEAR(spread(p), 0.0f, 1.0f); });
+  steps.step(0, [&engine] {
+    engine.graphics().setScreenEffect("hurt", ColorGrading());
+    engine.time().setPaused(false);
+  });
+  // From the middle of a change too
+  steps.step(0, [&engine, gray] {
+    engine.graphics().setScreenEffect("hurt", gray(), 10.0f);
+    engine.graphics().setScreenEffect("hurt", gray(), std::numeric_limits<float>::quiet_NaN());
+  });
+  look(engine, steps, dir + "/once.bmp", [=](const Picture &p) { CHECK_NEAR(spread(p), 0.0f, 1.0f); });
+}
+
+// Each by its name, in its own time: all that there are show, and one that goes leaves the others
+TEST_CASE(screen_effects_show_together) {
+  const std::string dir = testing::tempDir("screen_effects");
+  const auto spread = [](const Picture &p) { return middle(p).r - middle(p).b; };
+  const auto corner = [](const Picture &p) { return p.at(0.01f, 0.01f); };
+  ColorGrading gray, poison;
+  gray.saturation = 0.0f;
+  poison.vignette = 1.0f;
+  poison.vignetteColor = glm::vec3(0.0f, 1.0f, 0.0f);
+  steps.step(3, [&engine, gray, poison] {
+    engine.graphics().setSkyColor(glm::vec3(0.6f, 0.4f, 0.2f));
+    engine.graphics().setScreenEffect("hurt", gray);
+    engine.graphics().setScreenEffect("poison", poison);
+  });
+  auto both = std::make_shared<Picture>();
+  look(engine, steps, dir + "/both.bmp", [=](const Picture &p) {
+    *both = p;
+    CHECK_NEAR(spread(p), 0.0f, 1.0f);
+    CHECK(corner(p).g > 249.0f && corner(p).r < 6.0f);
+  });
+  // The other way around it is the same picture
+  steps.step(0, [&engine, gray, poison] {
+    for (const char *name : {"hurt", "poison"})
+      engine.graphics().setScreenEffect(name, ColorGrading());
+    engine.graphics().setScreenEffect("poison", poison);
+    engine.graphics().setScreenEffect("hurt", gray);
+  });
+  look(engine, steps, dir + "/other_way.bmp", [=](const Picture &p) {
+    CHECK_NEAR(glm::distance(middle(p), middle(*both)), 0.0f, 0.01f);
+    CHECK_NEAR(glm::distance(p.at(0.1f, 0.1f), both->at(0.1f, 0.1f)), 0.0f, 0.01f);
+  });
+  // One goes slowly while the other is asked for every frame, and stays
+  steps.step(0, [&engine] { engine.graphics().setScreenEffect("poison", ColorGrading(), 0.5f); });
+  for (int i = 0; i < 12; ++i)
+    steps.step(1, [&engine, gray] { engine.graphics().setScreenEffect("hurt", gray, 0.5f); });
+  look(engine, steps, dir + "/going.bmp", [=](const Picture &p) {
+    CHECK_NEAR(spread(p), 0.0f, 1.0f);
+    CHECK(corner(p).g - corner(p).r > 30.0f && corner(p).r > 20.0f);
+  });
+  steps.step(30, [&engine, gray] {
+    CHECK(engine.graphics().screenEffect("poison") == ColorGrading());
+    CHECK(engine.graphics().screenEffect("hurt") == gray);
+    CHECK(engine.graphics().screenEffect("nobody") == ColorGrading());
+  });
+  look(engine, steps, dir + "/one.bmp", [=](const Picture &p) {
+    CHECK_NEAR(spread(p), 0.0f, 1.0f);
+    CHECK_NEAR(glm::distance(corner(p), middle(p)), 0.0f, 1.0f);
+  });
+  steps.step(0, [&engine] { engine.graphics().setScreenEffect("hurt", ColorGrading()); });
+  look(engine, steps, dir + "/none.bmp", [=](const Picture &p) { CHECK_NEAR(spread(p), 102.0f, 2.0f); });
+  // Two vignettes as strong as each other: half of each color, whatever their names
+  for (const bool swapped : {false, true}) {
+    steps.step(0, [&engine, poison, swapped] {
+      ColorGrading blood = poison;
+      blood.vignetteColor = glm::vec3(1.0f, 0.0f, 0.0f);
+      engine.graphics().setScreenEffect("a", swapped ? blood : poison);
+      engine.graphics().setScreenEffect("b", swapped ? poison : blood);
+    });
+    look(engine, steps, dir + "/vignettes.bmp", [=](const Picture &p) {
+      CHECK_NEAR(corner(p).r, 127.5f, 3.0f);
+      CHECK_NEAR(corner(p).g, 127.5f, 3.0f);
+    });
+  }
+}
+
+// A live game frozen by the editor is seen in the scene's own colors, and with its effects again when it goes on
+TEST_CASE(screen_effect_is_not_shown_while_editing) {
+  const std::string dir = testing::tempDir("screen_effect_editing");
+  const auto spread = [](const std::string &file) {
+    const Picture picture = readPicture(file);
+    return middle(picture).r - middle(picture).b;
+  };
+  steps.step(3, [&engine, dir] {
+    engine.graphics().setSkyColor(glm::vec3(0.6f, 0.4f, 0.2f));
+    ColorGrading gray;
+    gray.saturation = 0.0f;
+    engine.graphics().setScreenEffect("hurt", gray);
+    // No step runs while it is frozen: the picture is taken some frames from now, and a timer goes on
+    engine.captureScreenshot(dir + "/editing.bmp", 0.1f, false);
+    engine.editing().pause();
+    SDL_AddTimer(
+        1000,
+        [](void *game, SDL_TimerID, Uint32) -> Uint32 {
+          static_cast<Engine *>(game)->editing().resume();
+          return 0;
+        },
+        &engine);
+  });
+  steps.step(2, [&engine, dir, spread] {
+    CHECK_NEAR(spread(dir + "/editing.bmp"), 102.0f, 2.0f);
+    engine.captureScreenshot(dir + "/live.bmp", 0.0f, false);
+  });
+  steps.step(2, [dir, spread] { CHECK_NEAR(spread(dir + "/live.bmp"), 0.0f, 1.0f); });
+}
+
+// Stop puts the game back as it was before Play, and a new scene is as one loaded
+TEST_CASE(screen_effect_ends_at_stop_and_in_a_new_scene) {
+  const auto gray = [&engine] {
+    ColorGrading effect;
+    effect.saturation = 0.0f;
+    engine.graphics().setScreenEffect("hurt", effect, 1.0f);
+  };
+  steps.step(2, [&engine] { engine.editing().play(); });
+  steps.step(2, gray);
+  steps.step(10, [&engine] {
+    CHECK_NEAR(engine.graphics().screenEffect("hurt").saturation, 0.0f, 1e-6f);
+    engine.editing().stop(); // the test host resumes at once
+  });
+  steps.step(3, [&engine, gray] {
+    CHECK(engine.graphics().screenEffect("hurt") == ColorGrading());
+    gray();
+    engine.editing().newScene();
+  });
+  steps.step(3, [&engine] { CHECK(engine.graphics().screenEffect("hurt") == ColorGrading()); });
+}
+
+// It shows inside an area with a grading of its own, and another scene ends it; one more beside it does not
+TEST_CASE(screen_effect_in_an_area_and_through_scenes) {
+  const std::string dir = testing::tempDir("screen_effect_scenes");
+  const auto write = [&dir](const std::string &name, const std::string &text) {
+    std::ofstream(dir + "/" + name) << text;
+    return dir + "/" + name;
+  };
+  const std::string area = write("area.json", R"({"format":"keep-scene","version":3,"kind":"area","entities":[]})");
+  const std::string scene =
+      write("main.json", R"({"format":"keep-scene","version":3,"areas":[{"scene":")" + area +
+                             R"(","load":"always","bounds":{"min":[-5,-5,-5],"max":[5,5,5]},"environment":)" +
+                             R"({"grading":{"contrast":1.2,"vignette":1,"vignetteColor":[0,1,0]}}}],)" +
+                             R"("entities":[{"name":"Sky","components":{"Skybox":{"color":[0.6,0.4,0.2]}}},)" +
+                             R"({"name":"Camera","components":{"Transform":{},"Camera":{"active":true}}}]})");
+  const std::string beside = write("beside.json", R"({"format":"keep-scene","version":3,"entities":[]})");
+  const auto loaded = [&engine] { return !engine.isLoadingScene(); };
+  engine.loadScene(scene);
+  steps.until(loaded, "the scene", 300);
+  steps.step(3, [&engine, beside] {
+    const SceneWorld &world = engine.getEntityManager().findScene(engine.getEntityManager().activeScene())->world;
+    CHECK_NEAR(world.areas[0].environment.grading.vignetteColor.g, 1.0f, 1e-6f);
+    ColorGrading effect;
+    effect.saturation = 0.0f;
+    engine.graphics().setScreenEffect("hurt", effect);
+    engine.loadSceneAdditive(beside);
+  });
+  steps.until(loaded, "the scene beside it", 300);
+  look(engine, steps, dir + "/area.bmp", [](const Picture &p) {
+    CHECK_NEAR(middle(p).r, middle(p).b, 1.0f);
+    CHECK(p.at(0.01f, 0.01f).g > 249.0f && p.at(0.01f, 0.01f).r < 6.0f); // the area's vignette, under it
+  });
+  steps.step(0, [&engine, scene] { engine.loadScene(scene); });
+  steps.until(loaded, "the scene again", 300);
+  steps.step(2, [&engine] { CHECK(engine.graphics().screenEffect("hurt") == ColorGrading()); });
+  look(engine, steps, dir + "/again.bmp", [](const Picture &p) { CHECK(middle(p).r > middle(p).b + 50.0f); });
+}
+
 // An area's own come in over its border, automatic or not on either side
 TEST_CASE(picture_look_of_an_area_blends_in) {
   steps.step(0, [&engine] {
@@ -449,9 +781,11 @@ TEST_CASE(picture_look_is_kept_in_the_scene_and_clamped) {
     engine.graphics().setExposure({true, nan, 5.0f, -5.0f, infinite, -1.0f});
     const Exposure exposure = engine.graphics().exposure();
     CHECK(exposure == (Exposure{true, 0.0f, 5.0f, 5.0f, 3.0f, 0.0f}));
-    engine.graphics().setColorGrading({-1.0f, nan, 9.0f, -9.0f, glm::vec3(nan), glm::vec3(99.0f), glm::vec3(-1.0f)});
+    engine.graphics().setColorGrading({-1.0f, nan, 9.0f, -9.0f, glm::vec3(nan), glm::vec3(99.0f), glm::vec3(-1.0f),
+                                       7.0f, glm::vec3(nan, 2.0f, 0.5f)});
     const ColorGrading grading = engine.graphics().colorGrading();
-    CHECK(grading == (ColorGrading{0.0f, 1.0f, 1.0f, -1.0f, glm::vec3(1.0f), glm::vec3(4.0f), glm::vec3(0.0f)}));
+    CHECK(grading == (ColorGrading{0.0f, 1.0f, 1.0f, -1.0f, glm::vec3(1.0f), glm::vec3(4.0f), glm::vec3(0.0f), 1.0f,
+                                   glm::vec3(0.0f, 1.0f, 0.5f)}));
     // Written to by hand (the editor, a script's component): drawn and saved within the limits all the same
     engine.get<Skybox>(engine.find("Sky").id()).grading.contrast = nan;
     CHECK(testing::saveWholeScene(engine, file));
@@ -462,5 +796,7 @@ TEST_CASE(picture_look_is_kept_in_the_scene_and_clamped) {
     CHECK(engine.graphics().exposure() == (Exposure{true, 0.0f, 5.0f, 5.0f, 3.0f, 0.0f}));
     CHECK_NEAR(engine.graphics().colorGrading().tint, -1.0f, 1e-6f);
     CHECK_NEAR(engine.graphics().colorGrading().contrast, 1.0f, 1e-6f);
+    CHECK_NEAR(engine.graphics().colorGrading().vignette, 1.0f, 1e-6f);
+    CHECK_NEAR(engine.graphics().colorGrading().vignetteColor.b, 0.5f, 1e-6f);
   });
 }

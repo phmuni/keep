@@ -36,12 +36,15 @@ struct ColorGrading {
   glm::vec3 shadows{1.0f};  // what the dark, the middle and the bright parts are multiplied by
   glm::vec3 midtones{1.0f};
   glm::vec3 highlights{1.0f};
+  float vignette = 0.0f;         // the corners, and what is near them, go to `vignetteColor`: 1 all the way
+  glm::vec3 vignetteColor{0.0f}; // as the screen shows it
 
   // The same with every value within what can be shown
   ColorGrading clamped() const;
   friend bool operator==(const ColorGrading &a, const ColorGrading &b) {
     return a.saturation == b.saturation && a.contrast == b.contrast && a.temperature == b.temperature &&
-           a.tint == b.tint && a.shadows == b.shadows && a.midtones == b.midtones && a.highlights == b.highlights;
+           a.tint == b.tint && a.shadows == b.shadows && a.midtones == b.midtones && a.highlights == b.highlights &&
+           a.vignette == b.vignette && a.vignetteColor == b.vignetteColor;
   }
   friend bool operator!=(const ColorGrading &a, const ColorGrading &b) { return !(a == b); }
 };
@@ -73,16 +76,46 @@ inline ColorGrading ColorGrading::clamped() const {
     result.shadows[i] = within(shadows[i], 0.0f, 4.0f, 1.0f);
     result.midtones[i] = within(midtones[i], 0.0f, 4.0f, 1.0f);
     result.highlights[i] = within(highlights[i], 0.0f, 4.0f, 1.0f);
+    result.vignetteColor[i] = within(vignetteColor[i], 0.0f, 1.0f, 0.0f);
   }
+  result.vignette = within(vignette, 0.0f, 1.0f, 0.0f);
   return result;
 }
 
 // From `a` (0) to `b` (1)
 inline ColorGrading mix(const ColorGrading &a, const ColorGrading &b, float share) {
-  return {glm::mix(a.saturation, b.saturation, share),   glm::mix(a.contrast, b.contrast, share),
-          glm::mix(a.temperature, b.temperature, share), glm::mix(a.tint, b.tint, share),
-          glm::mix(a.shadows, b.shadows, share),         glm::mix(a.midtones, b.midtones, share),
-          glm::mix(a.highlights, b.highlights, share)};
+  // The color of the one that shows: nothing goes through black because the other side has no vignette
+  const float ofA = a.vignette * (1.0f - share), ofB = b.vignette * share;
+  const glm::vec3 vignetteColor = ofA + ofB > 0.0f ? (a.vignetteColor * ofA + b.vignetteColor * ofB) / (ofA + ofB)
+                                                   : glm::mix(a.vignetteColor, b.vignetteColor, share);
+  return {glm::mix(a.saturation, b.saturation, share),
+          glm::mix(a.contrast, b.contrast, share),
+          glm::mix(a.temperature, b.temperature, share),
+          glm::mix(a.tint, b.tint, share),
+          glm::mix(a.shadows, b.shadows, share),
+          glm::mix(a.midtones, b.midtones, share),
+          glm::mix(a.highlights, b.highlights, share),
+          ofA + ofB,
+          vignetteColor};
+}
+
+// `over` done to a picture that already has `under`: neither takes the place of the other. Of several, only the whole
+// is to be kept within what can be shown (clamped()): one may take back what another added.
+inline ColorGrading layered(const ColorGrading &under, const ColorGrading &over) {
+  ColorGrading result;
+  result.saturation = under.saturation * over.saturation;
+  result.contrast = under.contrast * over.contrast;
+  result.temperature = under.temperature + over.temperature;
+  result.tint = under.tint + over.tint;
+  result.shadows = under.shadows * over.shadows;
+  result.midtones = under.midtones * over.midtones;
+  result.highlights = under.highlights * over.highlights;
+  const float left = under.vignette * (1.0f - over.vignette); // of the one beneath, seen through the other
+  result.vignette = left + over.vignette;
+  result.vignetteColor = result.vignette > 0.0f
+                             ? (under.vignetteColor * left + over.vignetteColor * over.vignette) / result.vignette
+                             : under.vignetteColor;
+  return result;
 }
 
 // An exposure between two, of which only one may be automatic: `automatic` is how much of the automatic one shows

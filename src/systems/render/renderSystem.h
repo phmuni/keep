@@ -144,6 +144,8 @@ public:
   bool ssrDebugView() const { return m_ssrDebugView; }
   gpu::Texture ssrTexture() const { return m_ssr.texture(); }
   bool ssrHasHistory() const { return m_ssr.hasHistory(); }
+  // Done to the colors of the picture over the scene's and the areas' grading (all of GameGraphics::setScreenEffect's)
+  void setScreenEffect(const ColorGrading &effect) { m_screenEffect = effect; }
   void invalidateTemporalHistory() {
     m_ssr.invalidateHistory();
     m_taa.invalidateHistory();
@@ -317,6 +319,7 @@ private:
   bool m_ssaoEnabled = true;
   bool m_ssaoDebugView = false;
   Ssr m_ssr;
+  ColorGrading m_screenEffect;
   SsrSettings m_ssrSettings;
   bool m_ssrEnabled = true;
   bool m_ssrDebugView = false;

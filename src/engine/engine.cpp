@@ -595,6 +595,8 @@ void Engine::update(bool &isRunning, bool pollInput) {
     m_systemManager.getSystem<TrailSystem>().update(timeSystem.getDeltaTime());
   }
   updateCameraRigs();
+  if (!timeSystem.isPaused())
+    m_graphics.updateScreenEffects(timeSystem.getUnscaledDeltaTime());
   updateSceneSave();
 
   // After the app had its chance to destroy entities this frame
@@ -657,6 +659,9 @@ void Engine::render() {
 
     renderSystem.setShaderTime(m_editing.m_playMode == EngineEditing::PlayMode::Editing ? m_previewTime
                                                                                         : m_time.elapsed());
+    // As the game's UI: what is edited is seen in the scene's own colors, and it is there again when the game goes on
+    renderSystem.setScreenEffect(m_editing.m_playMode == EngineEditing::PlayMode::Editing ? ColorGrading()
+                                                                                          : m_graphics.shownEffects());
     renderSystem.setEditorGridEnabled(m_editing.m_playMode == EngineEditing::PlayMode::Editing &&
                                       editorUI.editorGridShown());
     renderSystem.setFrameSeconds(m_systemManager.getSystem<TimeSystem>().getUnscaledDeltaTime());

@@ -464,6 +464,8 @@ struct Grading {
   glm::vec3 shadows{1.0f};
   glm::vec3 midtones{1.0f};
   glm::vec3 highlights{1.0f};
+  float vignette = 0.0f;
+  glm::vec3 vignetteColor{0.0f};
 };
 struct TonemapPush {
   gpu::Texture scene;

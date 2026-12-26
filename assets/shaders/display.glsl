@@ -32,11 +32,14 @@ struct Grading {
   vec3 shadows;
   vec3 midtones;
   vec3 highlights;
+  float vignette;
+  vec3 vignetteColor;
 };
 
 #ifdef GRADED
-// To display values, from the light they stand for (linear, 0 to 1): the caller has that, or decodes the picture once
-vec3 graded(Grading grading, vec3 light) {
+// To display values, from the light they stand for (linear, 0 to 1): the caller has that, or decodes the picture once.
+// `uv` is where on the screen, for the vignette.
+vec3 graded(Grading grading, vec3 light, vec2 uv) {
   const vec3 kLight = vec3(0.2126, 0.7152, 0.0722);
   light *= grading.balance;
   light = max(mix(vec3(dot(light, kLight)), light, grading.saturation), vec3(0.0));
@@ -44,7 +47,10 @@ vec3 graded(Grading grading, vec3 light) {
   const float brightness = clamp(dot(color, kLight), 0.0, 1.0);
   const float dark = 1.0 - smoothstep(0.0, 0.5, brightness), bright = smoothstep(0.5, 1.0, brightness);
   color *= grading.shadows * dark + grading.midtones * (1.0 - dark - bright) + grading.highlights * bright;
-  return clamp(color, 0.0, 1.0);
+  color = clamp(color, 0.0, 1.0);
+  // Nothing around the middle, half of it in the middle of the edges, all of it in the corners; oval, as the screen is
+  const vec2 off = uv * 2.0 - 1.0;
+  return mix(color, grading.vignetteColor, grading.vignette * smoothstep(0.1, 1.9, dot(off, off)));
 }
 #endif
 

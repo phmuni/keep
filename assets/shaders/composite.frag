@@ -22,7 +22,7 @@ void main() {
   const vec3 bloom = blooms ? textureLod(sampler2DOf(push.bloom), uv, 0.0).rgb * push.bloomStrength : vec3(0.0);
 #ifdef GRADED
   if (push.gammaCorrect == 1) {
-    outColor = vec4(graded(push.grading, min(pow(color, vec3(2.2)) + bloom, 1.0)), 1.0);
+    outColor = vec4(graded(push.grading, min(pow(color, vec3(2.2)) + bloom, 1.0), uv), 1.0);
     return;
   }
 #endif
@@ -30,7 +30,7 @@ void main() {
     color = withBloom(push.gammaCorrect, color, bloom);
   color = clamp(color, 0.0, 1.0);
 #ifdef GRADED
-  color = graded(push.grading, pow(color, vec3(2.2)));
+  color = graded(push.grading, pow(color, vec3(2.2)), uv);
 #endif
   outColor = vec4(color, 1.0);
 }

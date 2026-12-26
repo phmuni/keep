@@ -41,6 +41,14 @@ local HUD = "games/duel/ui/hud.rml"
 local REACH = 1.9        -- of what it can use, unless that says another
 local FADE = 0.4         -- seconds the screen takes to go dark at a rest, and to come back
 local MESSAGE_TIME = 2.5
+local HURT = 0.35        -- the share of its health under which the screen shows it
+
+-- What the screen looks like, over the colors of the place it is in
+local LOOKS = {
+  well = { time = 0.6 },
+  hurt = { saturation = 0.55, vignette = 0.55, vignetteColor = vec3(0.3, 0, 0), time = 0.4 },
+  dead = { saturation = 0, contrast = 1.15, vignette = 0.85, time = 1.5 },
+}
 
 local function percent(fraction)
   return string.format("%.1f%%", 100 * math.max(0, math.min(1, fraction)))
@@ -191,8 +199,11 @@ local function climb(self, dt)
   self:move(vec3(0))
 end
 
--- What goes on whatever the player does: the dark screen and the message
+-- What goes on whatever the player does: the look of its health, the dark screen and the message
 local function updateScreen(self, dt)
+  local fighter = self.body.fighter
+  local look = fighter:dead() and LOOKS.dead or fighter:healthFraction() < HURT and LOOKS.hurt or LOOKS.well
+  engine.setScreenEffect("health", look)
   self.dark = math.max(0, math.min(1, self.dark + (self.resting and dt or -dt) / FADE))
   self.hud.dark = string.format("%.2f", self.dark)
   if self.messageLeft > 0 then

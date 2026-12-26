@@ -48,6 +48,15 @@ void setColorGrading(const ColorGrading &grading);
 ColorGrading colorGrading();
 ```
 
+### `setScreenEffect`, `screenEffect`
+
+What happens to the player, shown on the whole picture but the UI: little health, a death, a poison. Each has a name, and those there are show together, over the color grading of the scene and of the areas and not in its place. `effect` is all of that one (what is as in ColorGrading() changes nothing, and ColorGrading() takes it away), coming in over that many seconds from what is shown of it now; real ones, whatever the time scale, but not while the game is paused or waiting for a teleport's area. Asked again for what is already on its way, it goes on. They are not kept in the scene file, and another scene in place of the open ones ends them all.
+
+```cpp
+void setScreenEffect(const std::string &name, const ColorGrading &effect, float seconds = 0.0f);
+ColorGrading screenEffect(const std::string &name) const; // what was asked for; ColorGrading() if there is none
+```
+
 ### `setAmbient`, `ambientColor`, `ambientIntensity`
 
 Light added to everything lit, from nowhere: color times intensity (0 adds nothing). Lights have no ambient of their own; this and the sky's image-based lighting (setEnvironmentIntensity) are the fill.
@@ -242,6 +251,8 @@ float tint = 0.0f; // -1 green to 1 magenta
 glm::vec3 shadows{1.0f}; // what the dark, the middle and the bright parts are multiplied by
 glm::vec3 midtones{1.0f};
 glm::vec3 highlights{1.0f};
+float vignette = 0.0f; // the corners, and what is near them, go to `vignetteColor`: 1 all the way
+glm::vec3 vignetteColor{0.0f}; // as the screen shows it
 // The same with every value within what can be shown
 ColorGrading clamped() const;
 ```

@@ -922,6 +922,8 @@ Settings for engine.setColorGrading. Everything is optional.
 | `shadows` | `vec3` (optional) | What the dark parts are multiplied by. Defaults to vec3(1) |
 | `midtones` | `vec3` (optional) | The same for the middle ones |
 | `highlights` | `vec3` (optional) | The same for the bright ones |
+| `vignette` | `number` (optional) | How far the corners go to `vignetteColor`, 0 to 1. Defaults to 0 |
+| `vignetteColor` | `vec3` (optional) | 0-1 per channel. Defaults to black |
 
 ### `engine.setColorGrading(settings)`
 
@@ -934,6 +936,33 @@ The colors of the finished picture (the scene, its bloom and its particles, not 
 ### `engine.colorGrading()`
 
 The scene's color grading.
+
+Returns `ColorGradingOptions`.
+
+### ScreenEffectOptions
+
+Settings for engine.setScreenEffect: the ones of the color grading, and how long it takes to come in.
+
+| Field | Type | |
+| --- | --- | --- |
+| `time` | `number` (optional) | Seconds from what is shown now to this: real ones, whatever the time scale, but not while the game is paused or waiting for a teleport's area. Defaults to 0, at once |
+
+### `engine.setScreenEffect(name, settings)`
+
+What happens to the player, shown on the whole picture but the UI: little health, a death, a poison. Each has a name, and all that there are show together, over the color grading of the scene and of its areas and not in its place. They are not kept in the scene file, and another scene in place of the open ones ends them. The table is all of that effect: a field left out changes nothing, `{ time = 0.5 }` takes it away in half a second and `false` at once. It may be called every frame: asked again for what is already coming in, it goes on.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `name` | `string` | Which one, such as "poison"; the same name again changes it |
+| `settings` | `ScreenEffectOptions\|false` |  |
+
+### `engine.screenEffect(name)`
+
+The screen effect of that name as asked for, all of it even while it is still coming in; one that changes nothing if there is none.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `name` | `string` |  |
 
 Returns `ColorGradingOptions`.
 

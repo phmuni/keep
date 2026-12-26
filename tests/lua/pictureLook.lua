@@ -1,5 +1,6 @@
 -- engine.setExposure and engine.setColorGrading: only the fields given change, false puts it all back, values are
--- clamped and wrong ones are errors (the pixels are checked by cpp/exposure_* and cpp/grading_*).
+-- clamped and wrong ones are errors. engine.setScreenEffect: each by its name, the table is all of it (the pixels are checked by
+-- cpp/exposure_*, cpp/grading_* and cpp/screen_effect_*).
 
 test.run(function()
   wait()
@@ -32,6 +33,35 @@ test.run(function()
   engine.setColorGrading(false)
   test.near(engine.colorGrading().saturation, 1, 1e-6)
   test.near(engine.colorGrading().shadows.z, 1, 1e-6)
+
+  engine.setColorGrading { vignette = 0.4, vignetteColor = vec3(0.1, 0, 0) }
+  test.near(engine.colorGrading().vignette, 0.4, 1e-6)
+  test.near(engine.colorGrading().vignetteColor.x, 0.1, 1e-6)
+  engine.setScreenEffect("hurt", { saturation = 0.3, vignette = 9, vignetteColor = vec3(0.4, 0, 0), time = 0.5 })
+  local effect = engine.screenEffect("hurt")
+  test.near(effect.saturation, 0.3, 1e-6, "what was asked for, not how far it is")
+  test.near(effect.vignette, 1, 1e-6, "clamped")
+  test.near(engine.colorGrading().vignette, 0.4, 1e-6, "the scene's is another")
+  engine.setScreenEffect("poison", { tint = -0.5 })
+  engine.setScreenEffect("hurt", { contrast = 1.5 })
+  test.near(engine.screenEffect("poison").tint, -0.5, 1e-6, "each by its name")
+  test.near(engine.screenEffect("nobody").tint, 0, 1e-6)
+  test.near(engine.screenEffect("hurt").saturation, 1, 1e-6, "the table is all of it")
+  test.near(engine.screenEffect("hurt").contrast, 1.5, 1e-6)
+  engine.setScreenEffect("hurt", { time = 0.5 })
+  test.near(engine.screenEffect("hurt").contrast, 1, 1e-6, "back to none, in half a second")
+  engine.setScreenEffect("hurt", { saturation = 0 })
+  engine.setScreenEffect("hurt", false)
+  test.near(engine.screenEffect("hurt").saturation, 1, 1e-6)
+  engine.setColorGrading(false)
+  test.near(engine.colorGrading().vignette, 0, 1e-6)
+  test.near(engine.screenEffect("poison").tint, -0.5, 1e-6, "the other one stays")
+  engine.setScreenEffect("poison", false)
+  test.ok(not pcall(engine.setScreenEffect, "hurt", true), "true says nothing")
+  test.ok(not pcall(engine.setScreenEffect, "hurt"))
+  test.ok(not pcall(engine.setScreenEffect, { saturation = 0 }), "it has to have a name")
+  test.ok(not pcall(engine.setScreenEffect, "hurt", { time = "soon" }))
+  test.ok(not pcall(engine.setScreenEffect, "hurt", { vignetteColor = 1 }))
 
   test.ok(not pcall(engine.setExposure, true), "true says nothing")
   test.ok(not pcall(engine.setExposure, { compensation = "much" }))

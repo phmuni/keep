@@ -14,6 +14,8 @@
 #include "rendering/ssao.h"
 #include "rendering/volumetricFog.h"
 #include <glm/glm.hpp>
+#include <map>
+#include <string>
 
 class Engine;
 class Renderer;
@@ -50,6 +52,15 @@ public:
   Exposure exposure();
   void setColorGrading(const ColorGrading &grading);
   ColorGrading colorGrading();
+
+  // What happens to the player, shown on the whole picture but the UI: little health, a death, a poison. Each has a
+  // name, and those there are show together, over the color grading of the scene and of the areas and not in its place.
+  // `effect` is all of that one (what is as in ColorGrading() changes nothing, and ColorGrading() takes it away),
+  // coming in over that many seconds from what is shown of it now; real ones, whatever the time scale, but not while
+  // the game is paused or waiting for a teleport's area. Asked again for what is already on its way, it goes on. They
+  // are not kept in the scene file, and another scene in place of the open ones ends them all.
+  void setScreenEffect(const std::string &name, const ColorGrading &effect, float seconds = 0.0f);
+  ColorGrading screenEffect(const std::string &name) const; // what was asked for; ColorGrading() if there is none
 
   // Light added to everything lit, from nowhere: color times intensity (0 adds nothing). Lights have no ambient of
   // their own; this and the sky's image-based lighting (setEnvironmentIntensity) are the fill.
@@ -164,6 +175,7 @@ public:
 
 private:
   friend class Engine; // starts it, and times each frame's GPU work for the dynamic resolution
+  friend class EngineEditing;
 
   RenderSystem &renderSystem() const;
   Renderer &renderer() const;
@@ -175,6 +187,9 @@ private:
   void start() { apply(m_config); }
   void beginFrame(); // before the frame is drawn: picks its draw scale and starts timing it
   void endFrame();
+  void updateScreenEffects(float seconds);
+  void clearScreenEffects() { m_effects.clear(); }
+  ColorGrading shownEffects() const; // all of them, as far as each is
 
   Engine &m_engine;
   AntialiasingSettings m_config; // from configure() before the engine started
@@ -182,4 +197,10 @@ private:
   DynamicResolution m_dynamicResolution;
   GpuFrameTimer m_frameTimer;
   bool m_timingFrame = false;
+  struct ScreenEffect {
+    ColorGrading wanted, before, shown;  // what was asked for, what was shown then, and what is now
+    float length = 0.0f, elapsed = 0.0f; // of the change, in seconds
+    void advance(float seconds);
+  };
+  std::map<std::string, ScreenEffect> m_effects; // by name
 };

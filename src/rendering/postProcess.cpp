@@ -39,7 +39,11 @@ gpu::OwnedTexture makeMetered() {
 }
 
 // Untouched, the shaders that know no grading are used: the picture is the same to the last bit
-bool grades(const ColorGrading &settings) { return !(settings == ColorGrading()); }
+bool grades(ColorGrading settings) {
+  if (settings.vignette <= 0.0f)
+    settings.vignetteColor = ColorGrading().vignetteColor; // of nothing
+  return !(settings == ColorGrading());
+}
 
 shaders::Grading gradingOf(const ColorGrading &settings) {
   shaders::Grading grading;
@@ -52,6 +56,8 @@ shaders::Grading gradingOf(const ColorGrading &settings) {
   grading.shadows = settings.shadows;
   grading.midtones = settings.midtones;
   grading.highlights = settings.highlights;
+  grading.vignette = settings.vignette;
+  grading.vignetteColor = settings.vignetteColor;
   return grading;
 }
 

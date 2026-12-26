@@ -708,6 +708,10 @@ void EditorUISystem::drawColorGrading(ColorGrading &grading) {
     ImGui::SetTooltip("What the dark parts are multiplied by: white leaves them");
   ImGui::ColorEdit3("Midtones", &grading.midtones.x, kFlags);
   ImGui::ColorEdit3("Highlights", &grading.highlights.x, kFlags);
+  ImGui::SliderFloat("Vignette", &grading.vignette, 0.0f, 1.0f, "%.2f");
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("How far the corners of the picture go to the color below");
+  ImGui::ColorEdit3("Vignette color", &grading.vignetteColor.x);
   if (ImGui::Button("Reset"))
     grading = ColorGrading();
   ImGui::PopID();

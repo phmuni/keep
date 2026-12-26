@@ -42,6 +42,36 @@
 #include <variant>
 #include <vector>
 
+namespace {
+// The fields given, over `grading`
+ColorGrading readGrading(const sol::table &o, ColorGrading grading) {
+  grading.saturation = fieldOr(o, "saturation", grading.saturation);
+  grading.contrast = fieldOr(o, "contrast", grading.contrast);
+  grading.temperature = fieldOr(o, "temperature", grading.temperature);
+  grading.tint = fieldOr(o, "tint", grading.tint);
+  grading.shadows = fieldOr(o, "shadows", grading.shadows);
+  grading.midtones = fieldOr(o, "midtones", grading.midtones);
+  grading.highlights = fieldOr(o, "highlights", grading.highlights);
+  grading.vignette = fieldOr(o, "vignette", grading.vignette);
+  grading.vignetteColor = fieldOr(o, "vignetteColor", grading.vignetteColor);
+  return grading;
+}
+
+sol::table gradingTable(sol::state &lua, const ColorGrading &grading) {
+  sol::table result = lua.create_table();
+  result["saturation"] = grading.saturation;
+  result["contrast"] = grading.contrast;
+  result["temperature"] = grading.temperature;
+  result["tint"] = grading.tint;
+  result["shadows"] = grading.shadows;
+  result["midtones"] = grading.midtones;
+  result["highlights"] = grading.highlights;
+  result["vignette"] = grading.vignette;
+  result["vignetteColor"] = grading.vignetteColor;
+  return result;
+}
+} // namespace
+
 void LuaBindings::bindEngine() {
   // print goes to the engine's log
   lua.set_function("print", [](sol::variadic_args args, sol::this_state state) {
@@ -512,34 +542,30 @@ void LuaBindings::bindEngine() {
   // fields given change, and false puts it all back. engine.colorGrading() reads it back.
   api.set_function("setColorGrading", [this](sol::object settings) {
     ColorGrading grading = engine.graphics().colorGrading();
-    if (settings.is<sol::table>()) {
-      const sol::table o = settings.as<sol::table>();
-      grading.saturation = fieldOr(o, "saturation", grading.saturation);
-      grading.contrast = fieldOr(o, "contrast", grading.contrast);
-      grading.temperature = fieldOr(o, "temperature", grading.temperature);
-      grading.tint = fieldOr(o, "tint", grading.tint);
-      grading.shadows = fieldOr(o, "shadows", grading.shadows);
-      grading.midtones = fieldOr(o, "midtones", grading.midtones);
-      grading.highlights = fieldOr(o, "highlights", grading.highlights);
-    } else if (settings.is<bool>() && !settings.as<bool>()) {
+    if (settings.is<sol::table>())
+      grading = readGrading(settings.as<sol::table>(), grading);
+    else if (settings.is<bool>() && !settings.as<bool>())
       grading = ColorGrading();
-    } else {
+    else
       throw std::runtime_error("engine.setColorGrading: a table of settings, or false");
-    }
     engine.graphics().setColorGrading(grading);
   });
-  api.set_function("colorGrading", [this]() {
-    const ColorGrading grading = engine.graphics().colorGrading();
-    sol::table result = lua.create_table();
-    result["saturation"] = grading.saturation;
-    result["contrast"] = grading.contrast;
-    result["temperature"] = grading.temperature;
-    result["tint"] = grading.tint;
-    result["shadows"] = grading.shadows;
-    result["midtones"] = grading.midtones;
-    result["highlights"] = grading.highlights;
-    return result;
+  api.set_function("colorGrading", [this]() { return gradingTable(lua, engine.graphics().colorGrading()); });
+  // The same done over the scene's and the areas', for what happens to the player, each by its name:
+  // engine.setScreenEffect("hurt", { saturation = 0.3, vignette = 0.6, time = 0.5 }); the table is all of that effect,
+  // and false takes it away
+  api.set_function("setScreenEffect", [this](const std::string &name, sol::object settings) {
+    if (settings.is<sol::table>()) {
+      const sol::table o = settings.as<sol::table>();
+      engine.graphics().setScreenEffect(name, readGrading(o, ColorGrading()), fieldOr(o, "time", 0.0f));
+    } else if (settings.is<bool>() && !settings.as<bool>()) {
+      engine.graphics().setScreenEffect(name, ColorGrading());
+    } else {
+      throw std::runtime_error("engine.setScreenEffect: a name, and a table of settings or false");
+    }
   });
+  api.set_function("screenEffect",
+                   [this](const std::string &name) { return gradingTable(lua, engine.graphics().screenEffect(name)); });
   // Light added to everything lit (lights have no ambient of their own): engine.setAmbient(vec3(0.5, 0.6, 0.8), 0.3)
   // (intensity 1 without one; engine.setAmbient(vec3(1), 0) is off). engine.ambient() returns the color and intensity.
   api.set_function("setAmbient", [this](const glm::vec3 &color, Optional<float> intensity) {

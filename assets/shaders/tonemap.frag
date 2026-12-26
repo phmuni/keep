@@ -51,7 +51,7 @@ void main() {
 #ifdef GRADED
   if (push.gammaCorrect == 1 && push.sharpening <= 0.0) { // it is light until the end, encoded once
     const vec3 light = min(neutralTonemap(max(seen, vec3(0.0))), 1.0);
-    outColor = vec4(graded(push.grading, min(light + bloom, 1.0)), 1.0);
+    outColor = vec4(graded(push.grading, min(light + bloom, 1.0), uv), 1.0);
     return;
   }
 #endif
@@ -61,7 +61,7 @@ void main() {
   if (blooms)
     color = withBloom(push.gammaCorrect, color, bloom);
 #ifdef GRADED
-  color = graded(push.grading, pow(color, vec3(2.2)));
+  color = graded(push.grading, pow(color, vec3(2.2)), uv);
 #endif
   outColor = vec4(color, 1.0);
 }

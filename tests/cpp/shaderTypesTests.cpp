@@ -127,7 +127,7 @@ std::vector<Layout> layouts() {
              MEMBER(maximum), MEMBER(compensation), MEMBER(automatic), MEMBER(toBright), MEMBER(toDark), MEMBER(starts),
              MEMBER(gammaCorrect)),
       LAYOUT(Grading, "tonemap.frag", "Grading", "", MEMBER(saturation), MEMBER(contrast), MEMBER(balance),
-             MEMBER(shadows), MEMBER(midtones), MEMBER(highlights)),
+             MEMBER(shadows), MEMBER(midtones), MEMBER(highlights), MEMBER(vignette), MEMBER(vignetteColor)),
       LAYOUT(BloomUpsamplePush, "bloomUpsample.comp", "Push", "", MEMBER(source), MEMBER(larger), MEMBER(target),
              MEMBER(texel), MEMBER(pixel)),
       LAYOUT(TonemapPush, "tonemap.frag", "Push", "", MEMBER(scene), MEMBER(bloom), MEMBER(bloomStrength),

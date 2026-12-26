@@ -1698,6 +1698,8 @@ function engine.exposure() end
 ---@field shadows? vec3 What the dark parts are multiplied by. Defaults to vec3(1)
 ---@field midtones? vec3 The same for the middle ones
 ---@field highlights? vec3 The same for the bright ones
+---@field vignette? number How far the corners go to `vignetteColor`, 0 to 1. Defaults to 0
+---@field vignetteColor? vec3 0-1 per channel. Defaults to black
 
 ---The colors of the finished picture (the scene, its bloom and its particles, not the UI). Kept in the scene file with the
 ---sky; an area with a grading of its own is shown with that one. Only the fields given change; `false` puts it all back.
@@ -1707,6 +1709,25 @@ function engine.setColorGrading(settings) end
 ---The scene's color grading.
 ---@return ColorGradingOptions
 function engine.colorGrading() end
+
+---Settings for engine.setScreenEffect: the ones of the color grading, and how long it takes to come in.
+---@class ScreenEffectOptions : ColorGradingOptions
+---@field time? number Seconds from what is shown now to this: real ones, whatever the time scale, but not while the game is paused or waiting for a teleport's area. Defaults to 0, at once
+
+---What happens to the player, shown on the whole picture but the UI: little health, a death, a poison. Each has a name,
+---and all that there are show together, over the color grading of the scene and of its areas and not in its place. They
+---are not kept in the scene file, and another scene in place of the open ones ends them. The table is all of that effect:
+---a field left out changes nothing, `{ time = 0.5 }` takes it away in half a second and `false` at once. It may be called
+---every frame: asked again for what is already coming in, it goes on.
+---@param name string Which one, such as "poison"; the same name again changes it
+---@param settings ScreenEffectOptions|false
+function engine.setScreenEffect(name, settings) end
+
+---The screen effect of that name as asked for, all of it even while it is still coming in; one that changes nothing if
+---there is none.
+---@param name string
+---@return ColorGradingOptions
+function engine.screenEffect(name) end
 
 ---Light added to everything lit, from nowhere: color times intensity (an intensity of 0 adds nothing, which is how scenes
 ---start). Lights have no ambient of their own; this and the sky's lighting are the fill. Kept in the scene file with the sky.

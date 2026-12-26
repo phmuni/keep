@@ -120,7 +120,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(VolumetricFog, enabled, color, d
                                                 distance, ambient)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Exposure, automatic, compensation, minimum, maximum, toBright, toDark)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_ONLY_SERIALIZE(ColorGrading, saturation, contrast, temperature, tint, shadows,
-                                                  midtones, highlights)
+                                                  midtones, highlights, vignette, vignetteColor)
 inline void from_json(const nlohmann::json &j, ColorGrading &grading) {
   const ColorGrading defaults;
   // (as it is read, a color with fewer than three numbers would have anything in the others)
@@ -139,6 +139,8 @@ inline void from_json(const nlohmann::json &j, ColorGrading &grading) {
   grading.shadows = color("shadows", defaults.shadows);
   grading.midtones = color("midtones", defaults.midtones);
   grading.highlights = color("highlights", defaults.highlights);
+  grading.vignette = j.value("vignette", defaults.vignette);
+  grading.vignetteColor = color("vignetteColor", defaults.vignetteColor);
 }
 inline void to_json(nlohmann::json &j, const Skybox &sky) {
   const SsrSceneSettings ssr = sky.ssr.clamped();

@@ -343,6 +343,32 @@ place with a fixed one shows it from the first frame.
 | `temperature` | 0 | -1 cold (blue) to 1 warm (orange) |
 | `tint` | 0 | -1 green to 1 magenta |
 | `shadows`, `midtones`, `highlights` | white | what the dark, the middle and the bright parts are multiplied by |
+| `vignette` | 0 | how far the corners go to `vignetteColor`: 1 all the way, and half of it in the middle of an edge |
+| `vignetteColor` | black | |
+
+A **screen effect** is for what happens to the player: little health, a death, a poison. It has the fields of the color
+grading and is done over the scene's and the areas', not in their place, so it shows everywhere and what they set stays as
+it was. The UI does not change. Each has a name, and all that there are show together, so the script of the poison and the
+one of the health need not know of each other.
+
+```lua
+engine.setScreenEffect("hurt", { saturation = 0.3, time = 0.5 })
+engine.setScreenEffect("poison", { vignette = 0.6, vignetteColor = vec3(0, 0.4, 0), time = 1 })
+engine.setScreenEffect("poison", { time = 1 })   -- away, in a second; false takes it away at once
+```
+
+```cpp
+ColorGrading hurt;
+hurt.saturation = 0.3f;
+engine.graphics().setScreenEffect("hurt", hurt, 0.5f);
+```
+
+The table is all of that effect: a field left out changes nothing. Together, saturation, contrast and the colors of the
+parts are multiplied, temperature and tint are added, and vignettes add up, their colors
+mixed by how strong each is. `time` is in real seconds, so a
+slow motion does not hold it, but a paused game does, and so does a teleport while its area loads. A script may set one
+every frame: asked again for what is already coming in, it goes on. The editor does not show them while a scene is edited.
+Another scene in place of the open ones ends them all, and they are not kept in the scene file or in a save.
 
 The automatic exposure is found on the GPU ([`exposure.comp`](../assets/shaders/exposure.comp)): a histogram of the
 picture, of which the darkest and the brightest tenth are left out, so a lamp in a corner does not darken the room; what
@@ -354,4 +380,4 @@ it is shown, so the same lamp glows more in the dark.
 
 Limits: trails, and particles that are neither `lit` nor `glow`, keep their brightness whatever the exposure, as their
 colors are the screen's (the grading does change them); an area's settings replace the scene's, so what a script sets with
-`engine.setColorGrading` does not show inside an area with a grading of its own; there are no lookup tables (LUT).
+`engine.setColorGrading` does not show inside an area with a grading of its own (a screen effect does); there are no lookup tables (LUT).

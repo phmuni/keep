@@ -66,6 +66,55 @@ ColorGrading GameGraphics::colorGrading() {
   return sky ? sky->grading : ColorGrading();
 }
 
+void GameGraphics::setScreenEffect(const std::string &name, const ColorGrading &effect, float seconds) {
+  const ColorGrading wanted = effect.clamped();
+  const bool atOnce = !std::isfinite(seconds) || seconds <= 0.0f;
+  if (atOnce && wanted == ColorGrading()) {
+    m_effects.erase(name);
+    return;
+  }
+  if (!atOnce && wanted == screenEffect(name))
+    return;
+  ScreenEffect &one = m_effects[name];
+  one.wanted = wanted;
+  one.before = one.shown;
+  one.length = atOnce ? 0.0f : seconds;
+  one.elapsed = 0.0f;
+  one.advance(0.0f);
+}
+
+ColorGrading GameGraphics::screenEffect(const std::string &name) const {
+  const auto found = m_effects.find(name);
+  return found != m_effects.end() ? found->second.wanted : ColorGrading();
+}
+
+void GameGraphics::ScreenEffect::advance(float seconds) {
+  elapsed += std::max(seconds, 0.0f);
+  shown = elapsed < length ? mix(before, wanted, elapsed / length) : wanted;
+}
+
+void GameGraphics::updateScreenEffects(float seconds) {
+  for (auto it = m_effects.begin(); it != m_effects.end();) {
+    it->second.advance(seconds);
+    it =
+        it->second.shown == ColorGrading() && it->second.wanted == ColorGrading() ? m_effects.erase(it) : std::next(it);
+  }
+}
+
+ColorGrading GameGraphics::shownEffects() const {
+  ColorGrading all;
+  glm::vec3 color(0.0f); // of the vignettes: each as much as its strength, so none is over another
+  float strength = 0.0f;
+  for (const auto &[name, effect] : m_effects) {
+    all = layered(all, effect.shown);
+    color += effect.shown.vignetteColor * effect.shown.vignette;
+    strength += effect.shown.vignette;
+  }
+  if (strength > 0.0f)
+    all.vignetteColor = color / strength;
+  return all;
+}
+
 void GameGraphics::setAmbient(const glm::vec3 &color, float intensity) {
   Skybox &sky = sceneSky();
   sky.ambientColor = color;

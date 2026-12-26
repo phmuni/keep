@@ -76,6 +76,7 @@ void RenderSystem::Frame::blendAreas() {
     exposure = mix(exposure, areas.exposure, areas.exposureWeight);
   if (areas.gradingWeight > 0.0f)
     grading = mix(grading, areas.grading, areas.gradingWeight);
+  grading = layered(grading, system.m_screenEffect).clamped();
   if (areas.fogWeight > 0.0f)
     blendAreaFog();
 }
