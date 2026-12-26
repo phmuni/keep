@@ -93,4 +93,16 @@ test.run(function()
   test.ok(nav.rebuild(vec3(8, -1, -2), vec3(12, 4, 2)), "rebuilt after the gate went")
   test.ok(nav.walkable(vec3(10, 0, 0)), "the gate's place is ground again")
   test.ok(not nav.walkable(vec3(10, 0, 4)), "the fence still stands")
+
+  -- For agents of several sizes: the big one's way is another
+  local big = { radius = 1.2, height = 2.5 }
+  local box = { min = vec3(-14, -1, -14), max = vec3(14, 3, 14), agentRadius = 0.3, sizes = { big } }
+  test.ok(nav.build(box), "built for two sizes")
+  test.ok(nav.walkable(vec3(-1.2, 0, 0)), "beside the wall, for the small one")
+  test.ok(not nav.walkable(vec3(-1.2, 0, 0), big), "too near to it for the big one")
+  local aside = nav.nearest(vec3(-1.2, 0, 0), 2, big)
+  test.ok(aside ~= nil and aside.x < -1.5, "its ground begins farther away")
+  test.ok(nav.path(from, to, big) ~= nil, "it has a way around too")
+  test.ok(not pcall(nav.build, { sizes = { 1.2 } }), "a size is a table")
+  test.ok(not pcall(nav.build, { sizes = { { radius = "wide" } } }), "with numbers")
 end)

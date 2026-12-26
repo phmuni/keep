@@ -42,6 +42,19 @@
 #include <variant>
 #include <vector>
 
+namespace {
+// { radius = 1.2, height = 3.5 }, each optional
+NavigationAgentSize agentSize(const sol::table &table) {
+  NavigationAgentSize size;
+  size.radius = fieldOr(table, "radius", size.radius);
+  size.height = fieldOr(table, "height", size.height);
+  return size;
+}
+std::optional<NavigationAgentSize> agentSize(const Optional<sol::table> &table) {
+  return table ? std::optional(agentSize(*table)) : std::nullopt;
+}
+} // namespace
+
 void LuaBindings::bindPhysics() {
   // physics
   sol::table physics = lua.create_named_table("physics");
@@ -119,8 +132,8 @@ void LuaBindings::bindPhysics() {
 
   // navigation
   // nav.build({ min = vec3, max = vec3, cellSize = 0.5, agentRadius = 0.35, agentHeight = 1.8, maxSlope = 45,
-  //             stepHeight = 0.35, minRegionArea = 8 }): every field is optional; without min and max the map covers
-  //             the static bodies
+  //             stepHeight = 0.35, minRegionArea = 8, sizes = { { radius = 1.2, height = 3.5 } } }): every field is
+  //             optional; without min and max the map covers the static bodies
   sol::table nav = lua.create_named_table("nav");
   nav.set_function("build", [this](Optional<sol::table> options) {
     NavigationSettings settings;
@@ -133,27 +146,39 @@ void LuaBindings::bindPhysics() {
       settings.maxSlope = fieldOr(o, "maxSlope", settings.maxSlope);
       settings.stepHeight = fieldOr(o, "stepHeight", settings.stepHeight);
       settings.minRegionArea = fieldOr(o, "minRegionArea", settings.minRegionArea);
+      if (const sol::optional<sol::table> sizes = optionalField<sol::table>(o, "sizes"))
+        for (size_t i = 1; i <= sizes->size(); ++i) {
+          const sol::object size = (*sizes)[i];
+          if (!size.is<sol::table>())
+            throw std::runtime_error("nav.build: sizes is a list of { radius = ..., height = ... }");
+          settings.sizes.push_back(agentSize(size.as<sol::table>()));
+        }
       min = vectorField(o, "min");
       max = vectorField(o, "max");
     }
     return min && max ? engine.navigation().build(*min, *max, settings) : engine.navigation().build(settings);
   });
   // The points to walk, on the ground, or nil when there is no way (or no map)
-  nav.set_function("path", [this](const glm::vec3 &from, const glm::vec3 &to) -> sol::object {
-    const std::vector<glm::vec3> points = engine.navigation().findPath(from, to);
-    if (points.empty())
-      return sol::lua_nil;
-    return sol::make_object(lua, sol::as_table(points));
+  nav.set_function("path",
+                   [this](const glm::vec3 &from, const glm::vec3 &to, Optional<sol::table> size) -> sol::object {
+                     const std::vector<glm::vec3> points = engine.navigation().findPath(from, to, agentSize(size));
+                     if (points.empty())
+                       return sol::lua_nil;
+                     return sol::make_object(lua, sol::as_table(points));
+                   });
+  nav.set_function("walkable", [this](const glm::vec3 &point, Optional<sol::table> size) {
+    return engine.navigation().isWalkable(point, agentSize(size));
   });
-  nav.set_function("walkable", [this](const glm::vec3 &point) { return engine.navigation().isWalkable(point); });
   // Builds again only the tiles the box touches (after a door opened or a wall fell); whether it did
   nav.set_function(
       "rebuild", [this](const glm::vec3 &min, const glm::vec3 &max) { return engine.navigation().rebuild(min, max); });
   // The nearest walkable ground within maxDistance (1 by default) of the point, or nil
-  nav.set_function("nearest", [this](const glm::vec3 &point, Optional<float> maxDistance) -> sol::object {
-    const std::optional<glm::vec3> found = engine.navigation().nearestWalkable(point, maxDistance.value_or(1.0f));
-    if (!found)
-      return sol::lua_nil;
-    return sol::make_object(lua, *found);
-  });
+  nav.set_function(
+      "nearest", [this](const glm::vec3 &point, Optional<float> maxDistance, Optional<sol::table> size) -> sol::object {
+        const std::optional<glm::vec3> found =
+            engine.navigation().nearestWalkable(point, maxDistance.value_or(1.0f), agentSize(size));
+        if (!found)
+          return sol::lua_nil;
+        return sol::make_object(lua, *found);
+      });
 }

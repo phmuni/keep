@@ -6,6 +6,7 @@
 #include "components/rigidBody.h"
 #include "describe.h"
 #include "engine/engine.h"
+#include "systems/scene/navigationSystem.h"
 #include "testing.h"
 #include "uiHelpers.h"
 #include <SDL3/SDL.h>
@@ -13,6 +14,7 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <nlohmann/json.hpp>
@@ -586,5 +588,493 @@ TEST_CASE(knight_example_locks_on_and_strafes_facing_the_target_input) {
   steps.step(2, [&engine]() {
     pushKey(SDL_SCANCODE_TAB, false);
     CHECK(!engine.camera().lockTarget().valid());
+  });
+}
+
+// ---- Agents of several sizes
+
+namespace {
+constexpr float kTrollRadius = 1.2f, kTrollHeight = 3.5f;
+const NavigationAgentSize kTroll{kTrollRadius, kTrollHeight};
+
+GameEntity troll(Engine &engine, const char *name, float x, float z) {
+  NavAgent settings;
+  settings.radius = kTrollRadius;
+  settings.height = kTrollHeight;
+  GameEntity entity = engine.create(name, Desc().at(x, kTrollHeight * 0.5f, z).character().agent(settings));
+  CharacterController &body = engine.get<CharacterController>(entity.id());
+  body.radius = kTrollRadius;
+  body.height = kTrollHeight;
+  return entity;
+}
+
+bool buildBothMaps(Engine &engine) {
+  NavigationSettings settings;
+  settings.sizes = {kTroll};
+  return engine.navigation().build(glm::vec3(-20, -1, -20), glm::vec3(20, 6, 20), settings);
+}
+
+// A wall along x = 0 with a door 1.4 wide at z = 0 and a gate 4 wide at z = 9
+void wallWithADoorAndAGate(Engine &engine) {
+  floorOf(engine, 30, 30);
+  const auto wall = [&](float from, float to) {
+    engine.create("Wall", Desc("box").at(0, 2, (from + to) * 0.5f).size(1, 4, to - from).body(BodyType::Static));
+  };
+  wall(-15.0f, -0.7f);
+  wall(0.7f, 7.0f);
+  wall(11.0f, 15.0f);
+}
+} // namespace
+
+TEST_CASE(nav_sizes_each_agent_takes_the_way_it_fits_through) {
+  wallWithADoorAndAGate(engine);
+  GameEntity guard = walker(engine, "Guard", -6, -1);
+  GameEntity big = troll(engine, "Troll", -6, 3);
+  auto guardAt = std::make_shared<float>(100.0f), bigAt = std::make_shared<float>(100.0f);
+  steps.step(3, [&engine, guard, big]() mutable {
+    CHECK(buildBothMaps(engine));
+    const auto widest = [](const std::vector<glm::vec3> &path) {
+      float z = 0.0f;
+      for (const glm::vec3 &point : path)
+        z = std::max(z, point.z);
+      return z;
+    };
+    const glm::vec3 from(-6, 0, 0), to(6, 0, 0);
+    const auto direct = engine.navigation().findPath(from, to), large = engine.navigation().findPath(from, to, kTroll);
+    CHECK(!direct.empty() && widest(direct) < 1.0f);
+    CHECK(!large.empty() && widest(large) > 7.0f);
+    CHECK(engine.navigation().isWalkable(glm::vec3(0, 0, 0)));
+    CHECK(!engine.navigation().isWalkable(glm::vec3(0, 0, 0), kTroll));
+    CHECK(engine.navigation().isWalkable(glm::vec3(0, 0, 9), kTroll));
+    const auto nearest = engine.navigation().nearestWalkable(glm::vec3(-0.9f, 0, 4), 2.0f, kTroll);
+    CHECK(nearest && nearest->x < -1.5f); // half the wall, and its radius
+    // A size there is no map of: the next one up, and the widest past that
+    CHECK(engine.navigation().isWalkable(glm::vec3(0, 0, 0), NavigationAgentSize{0.2f, 1.0f}));
+    CHECK(!engine.navigation().isWalkable(glm::vec3(0, 0, 0), NavigationAgentSize{0.6f, 1.8f}));
+    CHECK(!engine.navigation().isWalkable(glm::vec3(0, 0, 0), NavigationAgentSize{3.0f, 9.0f}));
+    CHECK(guard.moveTo(glm::vec3(6, 0, -1)));
+    CHECK(big.moveTo(glm::vec3(6, 0, 3)));
+  });
+  steps.until(
+      [=]() {
+        if (std::abs(guard.position().x) < 0.3f)
+          *guardAt = guard.position().z;
+        if (std::abs(big.position().x) < 0.3f)
+          *bigAt = big.position().z;
+        return guard.agentState() == "arrived" && big.agentState() == "arrived";
+      },
+      "both to arrive", 1500);
+  steps.step(1, [=]() {
+    CHECK(std::abs(*guardAt) < 0.7f);       // by the door
+    CHECK(*bigAt > 7.0f && *bigAt < 11.0f); // by the gate
+    CHECK(flatDistance(big.position(), glm::vec3(6, 0, 3)) < 0.8f);
+  });
+}
+
+// The way between a low ceiling and the floor is for those it is high enough for
+TEST_CASE(nav_sizes_tall_agents_keep_out_from_under_low_ceilings) {
+  floorOf(engine, 30, 30);
+  engine.create("Ceiling", Desc("box").at(0, 2.7f, 0).size(6, 0.4f, 30).body(BodyType::Static)); // 2.5 above the floor
+  steps.step(3, [&engine]() {
+    CHECK(buildBothMaps(engine));
+    const glm::vec3 from(-8, 0, 0), to(8, 0, 0);
+    CHECK(!engine.navigation().findPath(from, to).empty());
+    CHECK(engine.navigation().findPath(from, to, kTroll).empty());
+    CHECK(engine.navigation().findPath(from, to, NavigationAgentSize{0.35f, 3.0f}).empty());
+  });
+}
+
+TEST_CASE(nav_sizes_a_target_where_it_does_not_fit) {
+  floorOf(engine, 30, 30);
+  // A corridor 1.6 wide, from x = 3 on
+  engine.create("Left", Desc("box").at(8, 2, -1.8f).size(10, 4, 2).body(BodyType::Static));
+  engine.create("Right", Desc("box").at(8, 2, 1.8f).size(10, 4, 2).body(BodyType::Static));
+  GameEntity big = troll(engine, "Troll", -6, 0);
+  steps.step(3, [&engine, big]() mutable {
+    CHECK(buildBothMaps(engine));
+    CHECK(big.moveTo(glm::vec3(5, 0.9f, 0))); // a player's middle, two units in
+    CHECK_EQ(big.agentState(), std::string("unreachable"));
+  });
+  steps.step(400, [big]() mutable {
+    CHECK_EQ(big.agentState(), std::string("unreachable"));
+    CHECK(flatDistance(big.position(), glm::vec3(5, 0, 0)) < 5.0f); // before the corridor, or beside it
+    CHECK(glm::length(big.agentVelocity()) < 0.3f);
+    CHECK(big.moveTo(glm::vec3(-6, 0, 0))); // and it goes on from there
+    CHECK_EQ(big.agentState(), std::string("moving"));
+    CHECK(!big.moveTo(glm::vec3(60, 0, 0))); // off every map
+  });
+  steps.until([big]() { return big.agentState() == "arrived"; }, "the troll to be back", 900);
+}
+
+// They are in crowds of their own, and do not walk through each other all the same
+TEST_CASE(nav_sizes_agents_of_different_sizes_go_around_each_other) {
+  floorOf(engine, 30, 30);
+  GameEntity big = troll(engine, "Troll", 0, 0);
+  GameEntity guard = walker(engine, "Guard", -7, 0.05f);
+  auto closest = std::make_shared<float>(100.0f), aside = std::make_shared<float>(0.0f);
+  steps.step(3, [&engine, guard]() mutable {
+    CHECK(buildBothMaps(engine));
+    CHECK(guard.moveTo(glm::vec3(7, 0, 0)));
+  });
+  steps.until(
+      [=]() {
+        *closest = std::min(*closest, flatDistance(guard.position(), big.position()));
+        *aside = std::max(*aside, std::abs(guard.position().z));
+        return guard.agentState() == "arrived";
+      },
+      "the guard to get past the troll", 900);
+  steps.step(1, [=]() mutable {
+    CHECK(*closest > kTrollRadius + 0.35f - 0.15f);
+    CHECK(*aside > 1.2f);
+    CHECK(flatDistance(big.position(), glm::vec3(0)) < 0.5f); // it was not pushed along
+    *closest = 100.0f;
+    CHECK(guard.moveTo(glm::vec3(-7, 0, 0))); // and head-on, both walking
+    CHECK(big.moveTo(glm::vec3(5, 0, 0)));
+  });
+  steps.until(
+      [=]() {
+        *closest = std::min(*closest, flatDistance(guard.position(), big.position()));
+        return guard.agentState() == "arrived" && big.agentState() == "arrived";
+      },
+      "both to pass", 1200);
+  steps.step(1, [=]() { CHECK(*closest > kTrollRadius + 0.35f - 0.15f); });
+}
+
+// A crowd around its target pushes it, and it arrives all the same
+TEST_CASE(nav_sizes_a_big_agent_arrives_among_small_ones) {
+  floorOf(engine, 30, 30);
+  GameEntity big = troll(engine, "Troll", -8, 0);
+  for (const glm::vec2 at : {glm::vec2(4.2f, 0.0f), glm::vec2(3.0f, 2.4f), glm::vec2(3.0f, -2.4f)})
+    walker(engine, "Guard", at.x, at.y);
+  steps.step(3, [&engine, big]() mutable {
+    CHECK(buildBothMaps(engine));
+    CHECK(big.moveTo(glm::vec3(2, 0, 0)));
+  });
+  steps.until([big]() { return big.agentState() == "arrived"; }, "the troll to arrive", 700);
+}
+
+TEST_CASE(nav_sizes_an_agent_that_grows_changes_maps) {
+  wallWithADoorAndAGate(engine);
+  GameEntity guard = walker(engine, "Guard", -6, 0);
+  auto farthest = std::make_shared<float>(0.0f);
+  steps.step(3, [&engine, guard]() mutable {
+    CHECK(buildBothMaps(engine));
+    CHECK(guard.moveTo(glm::vec3(6, 0, 0)));
+  });
+  steps.step(20, [&engine, guard]() {
+    engine.get<NavAgent>(guard.id()).radius = kTrollRadius;
+    engine.navigation().markDirty(); // the maps are made again meanwhile
+  });
+  steps.until(
+      [=]() {
+        *farthest = std::max(*farthest, guard.position().z);
+        return guard.agentState() == "arrived";
+      },
+      "it to arrive", 1500);
+  steps.step(1, [&engine, farthest]() {
+    CHECK(*farthest > 7.0f); // by the gate
+    CHECK_EQ(engine.navigation().settings().sizes.size(), size_t(1));
+  });
+}
+
+TEST_CASE(nav_sizes_every_map_is_rebuilt_and_has_the_links) {
+  wallWithADoorAndAGate(engine);
+  // Across the wall where there is no opening, for whoever has ground 0.6 from its ends
+  GameEntity link = engine.create("Link", Desc().at(-1.0f, 0, -8));
+  NavLink over;
+  over.to = glm::vec3(2, 0, 0);
+  link.setNavLink(over);
+  Engine *game = &engine;
+  const auto path = [game](const std::optional<NavigationAgentSize> &size, float z) {
+    return game->navigation().findPath(glm::vec3(-6, 0, z), glm::vec3(6, 0, z), size);
+  };
+  const auto crosses = [](const std::vector<glm::vec3> &points, float low, float high) {
+    for (size_t i = 1; i < points.size(); ++i)
+      if (points[i - 1].x < 0.0f && points[i].x >= 0.0f) {
+        const float z =
+            glm::mix(points[i - 1].z, points[i].z, -points[i - 1].x / std::max(points[i].x - points[i - 1].x, 1e-3f));
+        return z > low && z < high;
+      }
+    return false;
+  };
+  steps.step(3, [=] {
+    CHECK(buildBothMaps(*game));
+    CHECK(crosses(path({}, -8), -8.5f, -7.5f));
+    CHECK(crosses(path(kTroll, -8), 7.0f, 11.0f)); // its ground is 1.7 from the wall's middle: the link is out of reach
+    NavLink wide = game->get<NavLink>(game->find("Link").id());
+    wide.radius = 1.5f;
+    game->find("Link").setNavLink(wide);
+  });
+  steps.step(60, [=] { CHECK(crosses(path(kTroll, -8), -9.0f, -7.0f)); });
+  steps.step(0, [=] {
+    game->find("Link").removeNavLink();
+    // The gate is walled up
+    game->create("Gate", Desc("box").at(0, 2, 9).size(1, 4, 4).body(BodyType::Static));
+    CHECK(game->navigation().rebuild(glm::vec3(-0.5f, 0, 7), glm::vec3(0.5f, 4, 11)));
+  });
+  steps.step(60, [=] {
+    CHECK(path(kTroll, 0).empty());
+    CHECK(crosses(path({}, 0), -0.7f, 0.7f));
+  });
+}
+
+// A rat's map has ground where the first one has none: that is where it goes, not to the guard's nearest
+TEST_CASE(nav_sizes_a_small_agent_gets_into_a_crawlspace) {
+  floorOf(engine, 30, 30);
+  // A block 8 wide on x, off the floor by 0.8: only the rat gets under it, and the guards on top of it do not count
+  engine.create("Block", Desc("box").at(4, 2.8f, 0).size(8, 4, 30).body(BodyType::Static));
+  const NavigationAgentSize rat{0.2f, 0.5f};
+  NavAgent settings;
+  settings.radius = rat.radius;
+  settings.height = rat.height;
+  GameEntity small = engine.create("Rat", Desc().at(-5, 0, 0).agent(settings));
+  GameEntity guard = walker(engine, "Guard", -5, 4);
+  steps.step(3, [&engine, small, guard, rat]() mutable {
+    NavigationSettings both;
+    both.sizes = {rat};
+    CHECK(engine.navigation().build(glm::vec3(-20, -1, -20), glm::vec3(20, 8, 20), both));
+    for (const float x : {0.5f, 4.0f}) { // within a unit of the guard's ground, and far from it
+      const glm::vec3 under(x, 0, 0);
+      CHECK(!engine.navigation().isWalkable(under));
+      CHECK(engine.navigation().isWalkable(under, rat));
+      const auto nearest = engine.navigation().nearestWalkable(under, 1.0f, rat);
+      CHECK(nearest && flatDistance(*nearest, under) < 0.05f);
+      const auto path = engine.navigation().findPath(glm::vec3(-5, 0, 0), under, rat);
+      CHECK(!path.empty() && flatDistance(path.back(), under) < 0.05f);
+    }
+    CHECK(small.moveTo(glm::vec3(0.5f, 0, 0)));
+    CHECK(guard.moveTo(glm::vec3(4, 0, 4))); // as near as it gets
+    CHECK_EQ(guard.agentState(), std::string("unreachable"));
+  });
+  steps.until([small]() { return small.agentState() == "arrived"; }, "the rat to be under the block", 600);
+  steps.step(1, [small, guard]() {
+    CHECK(flatDistance(small.position(), glm::vec3(0.5f, 0, 0)) < 0.5f); // its stoppingDistance is 0.4
+    CHECK(guard.position().x < 0.0f);
+  });
+}
+
+// On the way to a place with no ground for its new size anywhere near: it stops, and says so
+TEST_CASE(nav_sizes_an_agent_that_grows_with_nowhere_to_go_stops) {
+  floorOf(engine, 60, 60);
+  // A field of pillars from x = 0 on, with 1.5 between them
+  for (int x = 0; x < 14; ++x)
+    for (int z = -8; z <= 8; ++z)
+      engine.create("Pillar",
+                    Desc("box").at(1.0f + 2.0f * x, 2, 2.0f * z + 1.0f).size(0.5f, 4, 0.5f).body(BodyType::Static));
+  GameEntity guard = walker(engine, "Guard", -6, 0);
+  steps.step(3, [&engine, guard]() mutable {
+    NavigationSettings settings;
+    settings.sizes = {kTroll};
+    CHECK(engine.navigation().build(glm::vec3(-15, -1, -17), glm::vec3(28, 6, 17), settings));
+    CHECK(guard.moveTo(glm::vec3(16, 0, 0)));
+    CHECK_EQ(guard.agentState(), std::string("moving"));
+  });
+  steps.step(20, [&engine, guard]() { engine.get<NavAgent>(guard.id()).radius = kTrollRadius; });
+  steps.step(60, [&engine, guard]() mutable {
+    CHECK_EQ(guard.agentState(), std::string("unreachable"));
+    CHECK(glm::length(guard.agentVelocity()) < 0.1f);
+    CHECK(guard.position().x < 0.0f);
+    engine.get<NavAgent>(guard.id()).radius = 0.35f;
+    CHECK(guard.moveTo(glm::vec3(3, 0, 0)));
+  });
+  steps.until([guard]() { return guard.agentState() == "arrived"; }, "it to arrive, small again", 900);
+}
+
+// Grown where its new size has no ground within a unit: it walks out, and not at a crawl
+TEST_CASE(nav_sizes_an_agent_that_grows_beside_a_wall_walks_away) {
+  floorOf(engine, 30, 30);
+  engine.create("Left", Desc("box").at(-6, 2, -1.6f).size(6, 4, 2).body(BodyType::Static)); // a corridor 1.2 wide
+  engine.create("Right", Desc("box").at(-6, 2, 1.6f).size(6, 4, 2).body(BodyType::Static));
+  GameEntity guard = walker(engine, "Guard", -4.2f, 0);
+  steps.step(3, [&engine]() { CHECK(buildBothMaps(engine)); });
+  steps.step(5, [&engine, guard]() mutable {
+    engine.get<NavAgent>(guard.id()).radius = kTrollRadius; // the body stays as thin as it was
+    CHECK(guard.moveTo(glm::vec3(6, 0, 0)));
+  });
+  steps.until([guard]() { return guard.agentState() == "arrived"; }, "it to arrive", 600);
+}
+
+namespace {
+const NavigationAgentSize kGiant{5.0f, 9.0f};
+
+GameEntity giant(Engine &engine, const char *name, float x, float z) {
+  NavAgent settings;
+  settings.radius = kGiant.radius;
+  settings.height = kGiant.height;
+  settings.maxSpeed = 5.0f;
+  return engine.create(name, Desc().at(x, 0, z).agent(settings));
+}
+
+bool buildForGiants(Engine &engine) {
+  NavigationSettings settings;
+  settings.sizes = {kGiant};
+  return engine.navigation().build(glm::vec3(-40, -1, -40), glm::vec3(40, 12, 40), settings);
+}
+} // namespace
+
+// Two giants meet head-on: each sees the other before they touch, whatever their size
+TEST_CASE(nav_sizes_giants_see_each_other) {
+  floorOf(engine, 80, 80);
+  GameEntity one = giant(engine, "One", -14, 0.2f), two = giant(engine, "Two", 14, -0.2f);
+  auto closest = std::make_shared<float>(100.0f);
+  steps.step(3, [&engine, one, two]() mutable {
+    CHECK(buildForGiants(engine));
+    CHECK(one.moveTo(glm::vec3(18, 0, 0)));
+    CHECK(two.moveTo(glm::vec3(-18, 0, 0)));
+  });
+  steps.until(
+      [=]() {
+        *closest = std::min(*closest, flatDistance(one.position(), two.position()));
+        return one.position().x > 8.0f && two.position().x < -8.0f;
+      },
+      "the giants to pass", 1000);
+  steps.step(1, [=]() { CHECK(*closest > 9.5f); });
+}
+
+TEST_CASE(nav_sizes_a_person_sees_a_giant) {
+  floorOf(engine, 80, 80);
+  GameEntity big = giant(engine, "Giant", 0, 0);
+  GameEntity guard = walker(engine, "Guard", -10, 0.2f);
+  auto closest = std::make_shared<float>(100.0f);
+  steps.step(3, [&engine, guard]() mutable {
+    CHECK(buildForGiants(engine));
+    CHECK(guard.moveTo(glm::vec3(10, 0, 0)));
+  });
+  steps.until(
+      [=]() {
+        *closest = std::min(*closest, flatDistance(big.position(), guard.position()));
+        return guard.agentState() == "arrived";
+      },
+      "the guard to get around the giant", 1000);
+  steps.step(1, [=]() { CHECK(*closest > 5.0f); });
+}
+
+// Tiles made on the other thread: every map gets its turn, also while more keep coming, and the map may go meanwhile
+TEST_CASE(nav_sizes_tiles_in_the_background_go_to_every_map) {
+  floorOf(engine, 60, 60);
+  steps.step(3, [&engine]() {
+    NavigationSystem &navigation = engine.getSystemManager().getSystem<NavigationSystem>();
+    const glm::vec3 low(-30, -1, -30), high(30, 8, 30);
+    NavigationSettings settings;
+    settings.sizes = {kTroll};
+    const auto updateUntil = [&](const std::function<bool()> &done) {
+      for (int i = 0; i < 4000 && !done(); ++i) {
+        navigation.update(true);
+        SDL_Delay(1);
+      }
+      return done();
+    };
+    const auto idle = [&] { return navigation.pendingTiles() == 0; };
+    CHECK(navigation.build(low, high, settings));
+    GameEntity wall = engine.create("Wall", Desc("box").at(0, 1, 0).size(1, 2, 40).body(BodyType::Static));
+    CHECK(navigation.queueRebuild(low, high));
+    CHECK(updateUntil(idle));
+    CHECK(!navigation.isWalkable(glm::vec3(0)));
+    CHECK(!navigation.isWalkable(glm::vec3(0), kTroll));
+    CHECK(navigation.isWalkable(glm::vec3(1.2f, 0, 0)));
+    CHECK(!navigation.isWalkable(glm::vec3(1.2f, 0, 0), kTroll));
+
+    // The whole level is queued again before every step, so the first map is never done
+    wall.destroy();
+    CHECK(updateUntil([&] {
+      navigation.queueRebuild(low, high);
+      return navigation.isWalkable(glm::vec3(0), kTroll);
+    }));
+    CHECK(updateUntil(idle));
+
+    // The maps go, or are others, while tiles of either are being made
+    for (int steps = 1; steps <= 4; ++steps) {
+      CHECK(navigation.queueRebuild(low, high));
+      for (int i = 0; i < steps; ++i) {
+        navigation.update(true);
+        SDL_Delay(4);
+      }
+      CHECK(navigation.build(low, high)); // one map: it was the second one's turn, maybe
+      CHECK_EQ(navigation.pendingTiles(), size_t(0));
+      navigation.update(true);
+      CHECK(navigation.build(low, high, settings));
+    }
+    CHECK(navigation.queueRebuild(low, high));
+    navigation.update(true);
+    navigation.clear();
+    navigation.update(true);
+    CHECK_EQ(navigation.pendingTiles(), size_t(0));
+  });
+}
+
+// A link wide enough for it: the troll itself goes over, and one that grows on the way is on its new map after it
+TEST_CASE(nav_sizes_a_big_agent_crosses_a_link) {
+  floorOf(engine, 30, 30);
+  engine.create("Wall", Desc("box").at(0, 0.5f, 0).size(1, 1, 30).body(BodyType::Static));
+  NavLink over;
+  over.to = glm::vec3(4, 0, 0);
+  over.radius = 1.0f;
+  for (const float z : {-5.0f, 5.0f})
+    engine.create("Link", Desc().at(-2, 0, z)).setNavLink(over);
+  GameEntity big = troll(engine, "Troll", -7, 5);
+  GameEntity guard = walker(engine, "Guard", -7, -5);
+  auto grown = std::make_shared<bool>(false);
+  steps.step(3, [&engine, big, guard]() mutable {
+    CHECK(buildBothMaps(engine));
+    CHECK(big.moveTo(glm::vec3(7, 0, 5)));
+    CHECK(guard.moveTo(glm::vec3(7, 0, -5)));
+  });
+  steps.until(
+      [&engine, big, guard, grown]() {
+        if (!*grown && std::abs(guard.position().x) < 0.8f) { // over the wall
+          engine.get<NavAgent>(guard.id()).radius = kTrollRadius;
+          *grown = true;
+        }
+        return big.agentState() == "arrived" && guard.agentState() == "arrived";
+      },
+      "both to be across", 1500);
+  steps.step(1, [big, guard, grown]() {
+    CHECK(*grown);
+    CHECK(flatDistance(big.position(), glm::vec3(7, 0, 5)) < 0.8f);
+    CHECK(flatDistance(guard.position(), glm::vec3(7, 0, -5)) < 0.8f);
+  });
+}
+
+// The limit of agents is that of all the maps together: the others of a map always fit in each crowd
+TEST_CASE(nav_sizes_the_agents_of_all_the_maps_count_together) {
+  floorOf(engine, 80, 80);
+  for (int i = 0; i < 280; ++i) {
+    NavAgent settings;
+    if (i % 2) {
+      settings.radius = kTrollRadius;
+      settings.height = kTrollHeight;
+    }
+    engine.create("Agent",
+                  Desc()
+                      .at(-34.0f + 4.0f * static_cast<float>(i % 18), 0, -32.0f + 4.0f * static_cast<float>(i / 18))
+                      .agent(settings));
+  }
+  steps.step(3, [&engine]() {
+    NavigationSettings settings;
+    settings.sizes = {kTroll};
+    CHECK(engine.navigation().build(glm::vec3(-40, -1, -40), glm::vec3(40, 6, 40), settings));
+  });
+  steps.step(
+      5, [&engine]() { CHECK_EQ(engine.getSystemManager().getSystem<NavigationSystem>().agentCount(), size_t(256)); });
+}
+
+TEST_CASE(nav_sizes_absurd_ones_are_refused) {
+  floorOf(engine, 10, 10);
+  steps.step(3, [&engine]() {
+    const auto builds = [&engine](NavigationAgentSize size) {
+      NavigationSettings settings;
+      settings.sizes = {size};
+      return engine.navigation().build(settings);
+    };
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    CHECK(!builds({nan, 2.0f}));
+    CHECK(!builds({1.0f, std::numeric_limits<float>::infinity()}));
+    CHECK(!builds({-1.0f, 2.0f}));
+    CHECK(!builds({500.0f, 2.0f}));
+    CHECK(!engine.navigation().isBuilt());
+    CHECK(builds({8.0f, 2.0f})); // no room for it here, which is not the others' trouble
+    CHECK(engine.navigation().isWalkable(glm::vec3(0)));
+    CHECK(!engine.navigation().isWalkable(glm::vec3(0), NavigationAgentSize{8.0f, 2.0f}));
+    CHECK(builds({0.35f, 1.8f})); // the same as the first: one map
   });
 }

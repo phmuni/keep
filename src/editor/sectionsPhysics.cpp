@@ -96,7 +96,18 @@ void ComponentSections::draw(NavAgent &agent, Engine &engine, Entity entity) {
   ImGui::Checkbox("Use links##navagent", &agent.useLinks);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Goes over Nav Links: jumps, ladders");
-  const AgentState state = engine.getSystemManager().getSystem<NavigationSystem>().agentState(entity);
+  const NavigationSystem &navigation = engine.getSystemManager().getSystem<NavigationSystem>();
+  if (const std::optional<NavigationAgentSize> map = navigation.mapSizeFor({agent.radius, agent.height})) {
+    if (agent.radius > map->radius + 0.001f || agent.height > map->height + 0.001f) {
+      ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f), "Bigger than the map is made for (radius %.2f, height %.2f)",
+                         map->radius, map->height);
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("It may take ways it does not fit through: add its size to the `sizes` of nav.build");
+    } else {
+      ImGui::Text("Walks the map for radius %.2f, height %.2f", map->radius, map->height);
+    }
+  }
+  const AgentState state = navigation.agentState(entity);
   ImGui::Text("State: %s", state == AgentState::Moving        ? "moving"
                            : state == AgentState::Arrived     ? "arrived"
                            : state == AgentState::Unreachable ? "unreachable"

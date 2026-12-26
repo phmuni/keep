@@ -633,6 +633,7 @@ enum class AgentState {
 ```
 
 ```cpp
+// Its size picks the map it walks: the smallest it fits in of those nav.build made (NavigationSettings::sizes)
 float radius = 0.35f;
 float height = 1.8f;
 float maxSpeed = 3.5f; // units per second

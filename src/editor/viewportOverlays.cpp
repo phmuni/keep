@@ -514,15 +514,22 @@ void EditorUISystem::drawNavigation(Engine &engine, SystemManager &systemManager
 
   ImDrawList *drawList = ImGui::GetBackgroundDrawList();
   constexpr float kDrawDistance = 40.0f; // far polygons are small and many: leave them out to keep this cheap
+  // The map the selected agent walks, else the first
+  std::optional<NavigationAgentSize> size;
+  if (const NavAgent *agent = engine.getComponentManager().tryGet<NavAgent>(selectedEntity))
+    size = NavigationAgentSize{agent->radius, agent->height};
   const glm::vec3 lift(0.0f, 0.03f, 0.0f);
-  navigation.forEachPolygon(camera->position, kDrawDistance, [&](const glm::vec3 *corners, int count) {
-    ImVec2 screen[6];
-    for (int i = 0; i < count; ++i)
-      if (!project(corners[i] + lift, screen[i]))
-        return;
-    drawList->AddConvexPolyFilled(screen, count, IM_COL32(60, 200, 120, 70));
-    drawList->AddPolyline(screen, count, IM_COL32(60, 220, 130, 160), ImDrawFlags_Closed, 1.0f);
-  });
+  navigation.forEachPolygon(
+      camera->position, kDrawDistance,
+      [&](const glm::vec3 *corners, int count) {
+        ImVec2 screen[6];
+        for (int i = 0; i < count; ++i)
+          if (!project(corners[i] + lift, screen[i]))
+            return;
+        drawList->AddConvexPolyFilled(screen, count, IM_COL32(60, 200, 120, 70));
+        drawList->AddPolyline(screen, count, IM_COL32(60, 220, 130, 160), ImDrawFlags_Closed, 1.0f);
+      },
+      size);
 
   const std::vector<glm::vec3> &path = navigation.getLastPath();
   for (size_t i = 0; i < path.size(); ++i) {

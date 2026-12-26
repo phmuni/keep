@@ -2311,6 +2311,11 @@ function physics.setInterpolation(on) end
 
 -- nav ----------------------------------------------------------------------------------------------------------------
 
+---The size of an agent, for nav.build's `sizes` and the queries. Left out: 0.35 and 1.8.
+---@class NavAgentSize
+---@field radius? number
+---@field height? number
+
 ---Options for nav.build. Everything is optional; without min and max the map covers the static bodies.
 ---@class NavBuildOptions
 ---@field min? vec3
@@ -2321,6 +2326,7 @@ function physics.setInterpolation(on) end
 ---@field maxSlope? number Degrees
 ---@field stepHeight? number
 ---@field minRegionArea? number Square units; islands of ground smaller than this are left out (default 8)
+---@field sizes? NavAgentSize[] Agents of other sizes that walk here too: one more map to build for each
 
 ---Path finding over a navigation mesh made from the static and kinematic bodies.
 ---@class nav
@@ -2334,13 +2340,15 @@ function nav.build(options) end
 ---The points to walk, on the ground, or nil when there is no way (or no map).
 ---@param from vec3
 ---@param to vec3
+---@param size? NavAgentSize For an agent of that size (one of nav.build's `sizes`); without it, of agentRadius and agentHeight
 ---@return vec3[]|nil
-function nav.path(from, to) end
+function nav.path(from, to, size) end
 
 ---Whether a point is on walkable ground.
 ---@param point vec3
+---@param size? NavAgentSize As for nav.path
 ---@return boolean
-function nav.walkable(point) end
+function nav.walkable(point, size) end
 
 ---Builds again, now, only the tiles of the map that the box touches (after a door opened or a wall fell); returns
 ---whether it did (false without a map or outside it).
@@ -2353,8 +2361,9 @@ function nav.rebuild(min, max) end
 ---above the point down to an agent's height below it.
 ---@param point vec3
 ---@param maxDistance? number Defaults to 1
+---@param size? NavAgentSize As for nav.path
 ---@return vec3|nil
-function nav.nearest(point, maxDistance) end
+function nav.nearest(point, maxDistance, size) end
 
 -- sound --------------------------------------------------------------------------------------------------------------
 

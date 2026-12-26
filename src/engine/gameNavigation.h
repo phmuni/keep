@@ -37,11 +37,16 @@ public:
   // `stepHeight` above it down to `agentHeight` below it: pass the feet or the middle of a character, and of two
   // floors one above the other it takes the one the point is at, not the other. Empty when there is no map, no
   // walkable ground near either end, or no way between them (never a part of the way).
-  std::vector<glm::vec3> findPath(const glm::vec3 &from, const glm::vec3 &to);
+  // `size`, here and below: for an agent of that size, one of NavigationSettings::sizes (on the map of the smallest it
+  // fits in); without it, for one of `agentRadius` and `agentHeight`. A wider agent keeps farther from the walls, and
+  // the ends are moved by up to that much more.
+  std::vector<glm::vec3> findPath(const glm::vec3 &from, const glm::vec3 &to,
+                                  const std::optional<NavigationAgentSize> &size = {});
   // Whether the point is over walkable ground (found as for findPath, without moving it sideways)
-  bool isWalkable(const glm::vec3 &point) const;
+  bool isWalkable(const glm::vec3 &point, const std::optional<NavigationAgentSize> &size = {}) const;
   // The point itself on the ground if walkable, else the nearest walkable ground within `maxDistance` sideways
-  std::optional<glm::vec3> nearestWalkable(const glm::vec3 &point, float maxDistance = 1.0f) const;
+  std::optional<glm::vec3> nearestWalkable(const glm::vec3 &point, float maxDistance = 1.0f,
+                                           const std::optional<NavigationAgentSize> &size = {}) const;
 
 private:
   NavigationSystem &system() const;

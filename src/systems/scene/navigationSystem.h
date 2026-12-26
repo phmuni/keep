@@ -15,6 +15,11 @@
 // from outside leads to. An island smaller than `minRegionArea` square units is dropped, though: the top of a tall box
 // or wall is ground that nothing steps up to, and it is what that rule is for (a 2 x 2 post top, a thin wall top).
 //
+// Agents of several sizes: `sizes` asks for more maps of the same box, each for an agent of its radius and height, so a
+// way a guard takes and a troll does not fit through is on one and not on the other. Each NavAgent walks the map of the
+// smallest size it fits in, and a crowd belongs to a map; so that agents of different maps go around each other too,
+// the ones near are put in each other's crowd for each step, as things that move by and are not steered.
+//
 // The map is made of tiles of 64 x 64 voxels (12.8 x 12.8 units at the default cell size), so a big level is many
 // small builds, and rebuild() makes again only the tiles a changed part of the level touches. The bounds are rounded
 // out to whole tiles on the XZ plane (their height is exact). Heights are quantized to a voxel (a quarter of the cell
@@ -52,6 +57,12 @@
 
 class PhysicsSystem;
 
+struct NavigationAgentSize {
+  float radius = 0.35f, height = 1.8f;
+
+  bool operator==(const NavigationAgentSize &o) const { return radius == o.radius && height == o.height; }
+};
+
 struct NavigationSettings {
   // The voxel's width on the XZ plane (its height is a quarter of that). Smaller sees thinner walls and narrower gaps
   // and costs more time and memory: about 4 times as much for half the size. Keep it at most about `agentRadius`.
@@ -62,6 +73,9 @@ struct NavigationSettings {
   float stepHeight = 0.35f; // the highest ledge an agent walks up, rounded up to a voxel's height
   // Islands of ground smaller than this, in square units, are left out (see the file's top); 0 keeps every one
   float minRegionArea = 8.0f;
+  // Agents bigger or smaller than `agentRadius` and `agentHeight` that walk here too: each size is one more map to
+  // build and to keep, as long and as large as the first
+  std::vector<NavigationAgentSize> sizes;
 };
 
 class NavigationSystem : public BaseSystem {
@@ -86,7 +100,7 @@ public:
   // when there is no map or the box is outside it.
   bool queueRebuild(const glm::vec3 &min, const glm::vec3 &max);
   // How many tiles queueRebuild left to make, the ones being made included
-  size_t pendingTiles() const { return m_pendingTiles.size() + m_makingTiles; }
+  size_t pendingTiles() const;
   // Builds the map again if marked dirty, and the tiles queueRebuild asked for: on another thread, over the next
   // frames, or all of them now
   void update(bool inBackground = true);
@@ -100,16 +114,25 @@ public:
   // `stepHeight` above it down to `agentHeight` below it: pass the feet or the middle of a character, and of two
   // floors one above the other it takes the one the point is at, not the other. Empty when there is no map, no
   // walkable ground near either end, or no way between them (never a part of the way).
-  std::vector<glm::vec3> findPath(const glm::vec3 &from, const glm::vec3 &to);
+  // `size`, here and below: on the map an agent of that size walks (see NavigationSettings::sizes); without it, on that
+  // of `agentRadius` and `agentHeight`. The ground of a wider agent begins farther from the walls, so the ends are
+  // moved by up to the difference more.
+  std::vector<glm::vec3> findPath(const glm::vec3 &from, const glm::vec3 &to,
+                                  const std::optional<NavigationAgentSize> &size = {});
   // Whether the point is over walkable ground (found as for findPath, without moving it sideways)
-  bool isWalkable(const glm::vec3 &point) const;
+  bool isWalkable(const glm::vec3 &point, const std::optional<NavigationAgentSize> &size = {}) const;
   // The point itself on the ground if walkable, else the nearest walkable ground within `maxDistance` sideways
-  std::optional<glm::vec3> getNearestWalkable(const glm::vec3 &point, float maxDistance = 1.0f) const;
+  std::optional<glm::vec3> getNearestWalkable(const glm::vec3 &point, float maxDistance = 1.0f,
+                                              const std::optional<NavigationAgentSize> &size = {}) const;
 
   // The map, for drawing it: calls `visit` with the corners (3 to 6, in order around it) of each
   // polygon with a corner within `radius` of `center` sideways. The pointer is valid during the call.
   void forEachPolygon(const glm::vec3 &center, float radius,
-                      const std::function<void(const glm::vec3 *corners, int count)> &visit) const;
+                      const std::function<void(const glm::vec3 *corners, int count)> &visit,
+                      const std::optional<NavigationAgentSize> &size = {}) const;
+  // The size of the map an agent walks: the smallest it fits in, or the widest when it fits in none; nothing without a
+  // map
+  std::optional<NavigationAgentSize> mapSizeFor(const NavigationAgentSize &agent) const;
   const NavigationSettings &getSettings() const { return m_settings; }
   // The last path findPath found (empty if it found none)
   const std::vector<glm::vec3> &getLastPath() const { return m_lastPath; }
@@ -122,14 +145,15 @@ public:
   // Sends the agent to the nearest walkable ground to `point` (within a unit, found as for findPath: the point may be
   // at the feet or at a character's middle). False, and the agent stays as it was, when the entity has no NavAgent,
   // there is no map or no ground near the point. The way is planned over the next frames; an agent whose target has no
-  // way there goes to the nearest point it can reach and reports Unreachable.
+  // way there goes to the nearest point it can reach and reports Unreachable; so does one too big for the place, where
+  // smaller agents walk, that has ground of its own within 10 units.
   bool moveAgent(Entity entity, const glm::vec3 &point);
   // Forgets where it was going; it stops (its character's `move` becomes 0) and reports Idle
   void stopAgent(Entity entity);
   AgentState agentState(Entity entity) const;
   // The velocity the crowd gave the agent last frame, on the ground (y is 0); 0 for an entity that is no agent
   glm::vec3 agentVelocity(Entity entity) const;
-  // Whether the map has the entity's NavLink with both ends on walkable ground
+  // Whether the map (that of `agentRadius`) has the entity's NavLink with both ends on walkable ground
   bool isLinkConnected(Entity link) const;
   // The NavLink the agent is crossing (from its "start" to its "end"), or the character is climbing; -1 for none
   Entity agentLink(Entity entity) const;
@@ -183,6 +207,7 @@ public:
   void forEachSight(const std::function<void(const SightView &)> &visit) const;
 
 private:
+  struct Map;
   struct Impl;
 
   PhysicsSystem &m_physics;
@@ -195,28 +220,13 @@ private:
   bool m_dirty = false;
   float m_buildMs = 0.0f;
   std::vector<glm::vec3> m_lastPath;
-  std::vector<std::pair<int, int>> m_pendingTiles;
-  size_t m_makingTiles = 0; // on the other thread now
   float m_agentMs = 0.0f;
   float m_agentTime = 0.0f; // game seconds the agents were updated for, to age the sight checks
   std::vector<std::pair<SightView, float>> m_sights; // with the time each was made at
-  // The NavLinks as the map's tiles have them, in world space
-  struct PlacedLink {
-    glm::vec3 from, to;
-    float radius;
-    bool bidirectional;
-    // The ends given to Detour: those, or the ground near them (see settleLinks)
-    glm::vec3 mapFrom, mapTo;
-  };
-  std::unordered_map<Entity, PlacedLink> m_links;
   std::vector<LinkEvent> m_linkEvents;
-  // Takes the links there are now, and queues the tiles of those that changed
-  void syncLinks();
-  // With the tiles in: Detour looks for the ground at a link's end only in the tile the end is in, so one beside a
-  // tile's border may miss ground that is well within its radius. Such links get their ends moved onto it, and their
-  // tiles are queued. True when any was.
-  bool settleLinks();
-  void queueTileAt(const glm::vec3 &point);
+  void syncLinks(); // every map's
+  // Goes on with the tiles a map waits for. False while they are being made on the other thread.
+  bool updateTiles(Map &map, bool inBackground);
   void crossLink(Entity entity, float deltaTime);
   bool endCrossing(Entity entity);
   std::vector<Entity> agentsOn(Entity link) const; // those crossing it
@@ -238,6 +248,4 @@ private:
   // Whether somebody else is on the ladder between there and a body's height past `to`. For an agent (`forAgent`) only
   // climbers count, for agents pass each other; one right where it is counts too, as that one can move away.
   bool climberInTheWay(Entity self, Entity link, const LadderWay &ladder, float from, float to, bool forAgent) const;
-  void finishTiles(bool wait);
-  std::vector<std::pair<int, int>> tilesTouching(const glm::vec3 &min, const glm::vec3 &max) const;
 };

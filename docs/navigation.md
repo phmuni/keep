@@ -3,6 +3,7 @@
 The walkable map, agents that walk it, and links. Part of the [documentation](README.md).
 
 - [Finding paths](#finding-paths)
+  - [Agents of several sizes](#agents-of-several-sizes)
 - [Enemies and navigation agents](#enemies-and-navigation-agents)
 - [Navigation links](#navigation-links)
 
@@ -32,7 +33,7 @@ one on stairs of 0.25 steps within about a step of their edges. The map is built
 exists.
 
 ```cpp
-NavigationSettings settings;   // cellSize, agentRadius, agentHeight, maxSlope, stepHeight, minRegionArea
+NavigationSettings settings;   // cellSize, agentRadius, agentHeight, maxSlope, stepHeight, minRegionArea, sizes
 engine.navigation().build({-10, -1, -10}, {10, 8, 10}, settings);   // or build(settings), over the static bodies
 std::vector<glm::vec3> path = engine.navigation().findPath(from, to);   // on the ground; empty if unreachable
 bool ok = engine.navigation().isWalkable(point);
@@ -50,6 +51,36 @@ local ground = nav.nearest(self.position, 2)   -- the nearest walkable point wit
 Settings has "Show navigation", which draws the walkable polygons and the last path over the scene.
 [`examples/assets/scenes/navigation.json`](../examples/assets/scenes/navigation.json) is a small maze where a character with the script
 [`nav_walker.lua`](../examples/assets/scripts/nav_walker.lua) walks to a target.
+
+### Agents of several sizes
+
+A map is made for one size of agent, so on a guard's map a troll is sent through doors it does not fit. `sizes` makes one
+more map for each other size, and every [agent](#enemies-and-navigation-agents) walks the one of the smallest size it
+fits in, by its `radius` and `height`: there is nothing to choose.
+
+```lua
+local TROLL = { radius = 1.2, height = 3.5 }
+nav.build({ agentRadius = 0.35, agentHeight = 1.8, sizes = { TROLL } })
+local troll = engine.create("Troll", { position = position, character = TROLL, agent = { radius = 1.2, height = 3.5 } })
+troll:moveTo(player.position)                    -- around, by the gate, where a guard takes the door
+local path = nav.path(troll.position, goal, TROLL)     -- nav.walkable and nav.nearest take a size too
+```
+
+- **Cost:** each size takes about as long to build, and as much memory, as the first; a very wide one takes longer, since
+  every tile is made with a border as wide as the agent.
+- **Smaller ones:** a size below `agentRadius` and `agentHeight` works too: a rat gets ground in the crawlspaces that a
+  guard's map leaves out.
+- **A target it cannot get to:** when the player hides where the troll does not fit, it goes to the ground of its own
+  nearest to the player (within 10 units) and reports `"unreachable"`; `moveTo` is false only when there is none.
+- **Each other:** agents of different sizes go around one another as those of one size do.
+- **Links:** a [NavLink](#navigation-links) is on every map, for the agents whose ground reaches both its ends. That of a
+  wider agent begins farther from the edges, so a big one often has no way over a ladder or a gap made for a small one; a
+  larger `radius` on the link gives it one.
+- **None that fits:** an agent bigger than every size walks the widest map, with a warning. The Nav Agent section of the
+  editor tells which map it is on, and "Show navigation" draws the one of the selected agent.
+
+C++: `NavigationSettings::sizes`, and an optional `NavigationAgentSize` as the last argument of `findPath`, `isWalkable` and
+`nearestWalkable`.
 
 ## Enemies and navigation agents
 

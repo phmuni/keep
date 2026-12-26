@@ -55,10 +55,11 @@ const NavigationSettings &settings() const;
 
 ### `findPath`
 
-A path from `from` to `to` as points on the ground, the first at `from` and the last at `to` (each moved to the nearest walkable ground within a unit if it is not on it). The ground a point stands on is looked for from `stepHeight` above it down to `agentHeight` below it: pass the feet or the middle of a character, and of two floors one above the other it takes the one the point is at, not the other. Empty when there is no map, no walkable ground near either end, or no way between them (never a part of the way).
+A path from `from` to `to` as points on the ground, the first at `from` and the last at `to` (each moved to the nearest walkable ground within a unit if it is not on it). The ground a point stands on is looked for from `stepHeight` above it down to `agentHeight` below it: pass the feet or the middle of a character, and of two floors one above the other it takes the one the point is at, not the other. Empty when there is no map, no walkable ground near either end, or no way between them (never a part of the way). `size`, here and below: for an agent of that size, one of NavigationSettings::sizes (on the map of the smallest it fits in); without it, for one of `agentRadius` and `agentHeight`. A wider agent keeps farther from the walls, and the ends are moved by up to that much more.
 
 ```cpp
-std::vector<glm::vec3> findPath(const glm::vec3 &from, const glm::vec3 &to);
+std::vector<glm::vec3> findPath(const glm::vec3 &from, const glm::vec3 &to,
+                                const std::optional<NavigationAgentSize> &size = {});
 ```
 
 ### `isWalkable`
@@ -66,7 +67,7 @@ std::vector<glm::vec3> findPath(const glm::vec3 &from, const glm::vec3 &to);
 Whether the point is over walkable ground (found as for findPath, without moving it sideways)
 
 ```cpp
-bool isWalkable(const glm::vec3 &point) const;
+bool isWalkable(const glm::vec3 &point, const std::optional<NavigationAgentSize> &size = {}) const;
 ```
 
 ### `nearestWalkable`
@@ -74,7 +75,8 @@ bool isWalkable(const glm::vec3 &point) const;
 The point itself on the ground if walkable, else the nearest walkable ground within `maxDistance` sideways
 
 ```cpp
-std::optional<glm::vec3> nearestWalkable(const glm::vec3 &point, float maxDistance = 1.0f) const;
+std::optional<glm::vec3> nearestWalkable(const glm::vec3 &point, float maxDistance = 1.0f,
+                                         const std::optional<NavigationAgentSize> &size = {}) const;
 ```
 
 ## NavigationSettings
@@ -89,4 +91,7 @@ float maxSlope = 45.0f; // degrees
 float stepHeight = 0.35f; // the highest ledge an agent walks up, rounded up to a voxel's height
 // Islands of ground smaller than this, in square units, are left out (see the file's top); 0 keeps every one
 float minRegionArea = 8.0f;
+// Agents bigger or smaller than `agentRadius` and `agentHeight` that walk here too: each size is one more map to
+// build and to keep, as long and as large as the first
+std::vector<NavigationAgentSize> sizes;
 ```

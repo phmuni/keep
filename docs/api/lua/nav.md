@@ -2,6 +2,15 @@
 
 # nav
 
+### NavAgentSize
+
+The size of an agent, for nav.build's `sizes` and the queries. Left out: 0.35 and 1.8.
+
+| Field | Type | |
+| --- | --- | --- |
+| `radius` | `number` (optional) |  |
+| `height` | `number` (optional) |  |
+
 ### NavBuildOptions
 
 Options for nav.build. Everything is optional; without min and max the map covers the static bodies.
@@ -16,6 +25,7 @@ Options for nav.build. Everything is optional; without min and max the map cover
 | `maxSlope` | `number` (optional) | Degrees |
 | `stepHeight` | `number` (optional) |  |
 | `minRegionArea` | `number` (optional) | Square units; islands of ground smaller than this are left out (default 8) |
+| `sizes` | `NavAgentSize[]` (optional) | Agents of other sizes that walk here too: one more map to build for each |
 
 Path finding over a navigation mesh made from the static and kinematic bodies.
 
@@ -29,7 +39,7 @@ Builds the navigation map; returns whether it worked.
 
 Returns `boolean`.
 
-### `nav.path(from, to)`
+### `nav.path(from, to, size)`
 
 The points to walk, on the ground, or nil when there is no way (or no map).
 
@@ -37,16 +47,18 @@ The points to walk, on the ground, or nil when there is no way (or no map).
 | --- | --- | --- |
 | `from` | `vec3` |  |
 | `to` | `vec3` |  |
+| `size` | `NavAgentSize` (optional) | For an agent of that size (one of nav.build's `sizes`); without it, of agentRadius and agentHeight |
 
 Returns `vec3[]|nil`.
 
-### `nav.walkable(point)`
+### `nav.walkable(point, size)`
 
 Whether a point is on walkable ground.
 
 | Argument | Type | |
 | --- | --- | --- |
 | `point` | `vec3` |  |
+| `size` | `NavAgentSize` (optional) | As for nav.path |
 
 Returns `boolean`.
 
@@ -61,7 +73,7 @@ Builds again, now, only the tiles of the map that the box touches (after a door 
 
 Returns `boolean`.
 
-### `nav.nearest(point, maxDistance)`
+### `nav.nearest(point, maxDistance, size)`
 
 The nearest walkable ground to a point within a distance (sideways), or nil. The ground is looked for from a step above the point down to an agent's height below it.
 
@@ -69,5 +81,6 @@ The nearest walkable ground to a point within a distance (sideways), or nil. The
 | --- | --- | --- |
 | `point` | `vec3` |  |
 | `maxDistance` | `number` (optional) | Defaults to 1 |
+| `size` | `NavAgentSize` (optional) | As for nav.path |
 
 Returns `vec3|nil`.

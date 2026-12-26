@@ -18,12 +18,16 @@ void GameNavigation::clear() { system().clear(); }
 bool GameNavigation::isBuilt() const { return system().isBuilt(); }
 const NavigationSettings &GameNavigation::settings() const { return system().getSettings(); }
 
-std::vector<glm::vec3> GameNavigation::findPath(const glm::vec3 &from, const glm::vec3 &to) {
-  return system().findPath(from, to);
+std::vector<glm::vec3> GameNavigation::findPath(const glm::vec3 &from, const glm::vec3 &to,
+                                                const std::optional<NavigationAgentSize> &size) {
+  return system().findPath(from, to, size);
 }
 
-bool GameNavigation::isWalkable(const glm::vec3 &point) const { return system().isWalkable(point); }
+bool GameNavigation::isWalkable(const glm::vec3 &point, const std::optional<NavigationAgentSize> &size) const {
+  return system().isWalkable(point, size);
+}
 
-std::optional<glm::vec3> GameNavigation::nearestWalkable(const glm::vec3 &point, float maxDistance) const {
-  return system().getNearestWalkable(point, maxDistance);
+std::optional<glm::vec3> GameNavigation::nearestWalkable(const glm::vec3 &point, float maxDistance,
+                                                         const std::optional<NavigationAgentSize> &size) const {
+  return system().getNearestWalkable(point, maxDistance, size);
 }
