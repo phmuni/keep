@@ -2096,6 +2096,88 @@ function tween.value(from, to, seconds, easing, onValue, onComplete) end
 ---@param handle integer
 function tween.cancel(handle) end
 
+-- cutscene -----------------------------------------------------------------------------------------------------------
+
+---A view of a cutscene's camera, in the world or relative to the shot's entities.
+---@class CutsceneKey
+---@field position vec3
+---@field look? vec3 What it looks at. With the shot's `target`, an offset from it (none by default)
+---@field fov? number Degrees; the game camera's when left out
+---@field time? number Seconds into the shot; evenly spread when left out
+
+---A shot of a cutscene: one view (`position`, `look`, `fov`), or `keys` for a smooth path through several.
+---@class CutsceneShot
+---@field at? number Seconds into the cutscene; where the shot before ends when left out
+---@field seconds? number How long it lasts; until the next one, or 3
+---@field blend? number Seconds to come from what was shown before (default 0, a cut)
+---@field ease? Easing Over the whole path. Defaults to "linear"
+---@field target? string The entity it keeps looking at, by name
+---@field around? string The entity `position` is relative to: x right, y up, z behind it
+---@field keys? CutsceneKey[]
+---@field position? vec3
+---@field look? vec3
+---@field fov? number
+
+---Something that happens in a cutscene. The other fields are the type's own:
+---animation: `entity`, `clip`, `fade` (0.2), `loop` (true). trigger: `entity`, `name`. sound: `path`, `volume`, and
+---`entity` for where it is heard from. move: `entity`, `position`, `rotation`, `scale`, `seconds`, `ease`. effect: the
+---fields of engine.setScreenEffect, `seconds` to come in, and a `name` for several at once. shake: `degrees`,
+---`seconds`. call: `name`, `with`, and `entity` for a function of its script, name(self, with, skipped); without one
+---it goes to play's onEvent.
+---@class CutsceneEvent
+---@field at? number Seconds into the cutscene (default 0)
+---@field type "animation"|"trigger"|"sound"|"move"|"effect"|"shake"|"call"
+---@field whenSkipped? boolean Whether it still happens when the player skips past it (default true; never a sound, an effect or a shake)
+---@field entity? string By name
+---@field [string] any
+
+---A cutscene, as in its file (docs/cutscenes.md of the engine).
+---@class CutsceneData
+---@field shots? CutsceneShot[]
+---@field events? CutsceneEvent[]
+---@field length? number Seconds; as long as what is in it when left out
+---@field blendOut? number Seconds the view takes to go back to the game's camera (default 0.5)
+---@field skippable? boolean Whether the player may skip it (default true)
+---@field skipAction? string The input action that skips; Enter, Space or the gamepad's south button when left out
+---@field blockInput? boolean Whether the game reads no input meanwhile (default true)
+---@field hideUI? boolean Whether the game's documents are hidden meanwhile (default true)
+
+---@class CutsceneOptions
+---@field onEnd? fun(skipped: boolean) It is over, or was skipped; not after cutscene.stop, nor when its scene goes
+---@field onEvent? fun(name: string, with: any, skipped: boolean) Its "call" events that name no entity
+
+---Camera shots with a timeline of animations, sounds, moves and calls: the entrance of a boss, a door that opens.
+---@class cutscene
+cutscene = {}
+
+---Plays a cutscene: a file relative to assets/, or a table of the same shape. One that is playing is skipped to its
+---end first. False when the file cannot be read (the log says why); a wrong table is an error.
+---```lua
+---cutscene.play("cutscenes/boss_intro.json", { onEnd = function() boss.script.awake = true end })
+---```
+---@param source string|CutsceneData
+---@param options? CutsceneOptions
+---@return boolean
+function cutscene.play(source, options) end
+
+---Jumps to the end, as the player does: what moves gets there, its calls are made with `skipped`, then onEnd(true).
+function cutscene.skip() end
+
+---Ends it where it is, without onEnd.
+function cutscene.stop() end
+
+---Whether one is playing: what an enemy's script asks before it attacks.
+---@return boolean
+function cutscene.isPlaying() end
+
+---Seconds into the one playing (0 with none).
+---@return number
+function cutscene.time() end
+
+---How long the one playing is, in seconds (0 with none).
+---@return number
+function cutscene.length() end
+
 -- input --------------------------------------------------------------------------------------------------------------
 
 ---Actions and axes (assets/input.json) and raw keys, named as SDL names them ("Space", "Left Shift").

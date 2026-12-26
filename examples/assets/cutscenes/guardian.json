@@ -1,0 +1,49 @@
+{
+  "format": "keep-cutscene",
+  "blendOut": 1.0,
+  "shots": [
+    {
+      "comment": "From the player's view to the gate, as it opens",
+      "seconds": 3.2,
+      "blend": 1.2,
+      "ease": "easeInOutSine",
+      "keys": [
+        { "position": [1.6, 2.2, 6.0], "look": [0, 1.8, 0], "fov": 50 },
+        { "position": [0.3, 1.6, 3.4], "look": [0, 1.5, -4], "fov": 42 }
+      ]
+    },
+    {
+      "comment": "The guardian gets up",
+      "seconds": 2.8,
+      "target": "Guardian",
+      "around": "Guardian",
+      "keys": [
+        { "position": [-2.6, 0.5, 2.2], "look": [0, 0.5, 0], "fov": 45 },
+        { "position": [-1.9, 0.9, 2.6], "look": [0, 1.4, 0], "fov": 40 }
+      ]
+    },
+    {
+      "comment": "Its face, then all of it",
+      "seconds": 2.5,
+      "target": "Guardian",
+      "around": "Guardian",
+      "ease": "easeOutCubic",
+      "keys": [
+        { "position": [0.5, 1.9, 1.7], "look": [0, 1.7, 0], "fov": 35 },
+        { "position": [1.2, 1.1, 4.2], "look": [0, 1.2, 0], "fov": 50 }
+      ]
+    }
+  ],
+  "events": [
+    { "at": 0.0, "type": "effect", "name": "mood", "seconds": 1, "saturation": 0.75, "vignette": 0.5 },
+    { "at": 0.8, "type": "sound", "path": "games/duel/sounds/slam.wav", "entity": "Gate" },
+    { "at": 0.8, "type": "shake", "degrees": 0.4, "seconds": 2 },
+    { "at": 0.8, "type": "move", "entity": "Gate", "position": [0, 5.1, 0], "seconds": 2.2, "ease": "easeInOutQuad" },
+    { "at": 3.4, "type": "animation", "entity": "Guardian", "clip": "Lie_StandUp", "loop": false, "fade": 0 },
+    { "at": 6.0, "type": "animation", "entity": "Guardian", "clip": "1H_Melee_Attack_Chop", "loop": false },
+    { "at": 6.3, "type": "sound", "path": "games/duel/sounds/roar.wav", "entity": "Guardian" },
+    { "at": 6.5, "type": "shake", "degrees": 1.5, "seconds": 0.8 },
+    { "at": 7.4, "type": "animation", "entity": "Guardian", "clip": "Idle", "fade": 0.4 },
+    { "at": 8.4, "type": "call", "name": "awake" }
+  ]
+}

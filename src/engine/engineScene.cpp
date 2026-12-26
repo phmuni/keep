@@ -403,7 +403,8 @@ void Engine::openNewScene() {
   graphics().setAmbient(glm::vec3(1.0f), 0.2f); // the fill a Light's own ambient used to give
   m_entityManager.setCreatingRuntime(true);
   m_systemManager.getSystem<NavigationSystem>().clear();
-  clearDecals(); // as loading a scene does: nothing of the old place is drawn in the new one
+  clearDecals();     // as loading a scene does: nothing of the old place is drawn in the new one
+  m_cutscene.stop(); // it was about the old place
   m_graphics.clearScreenEffects();
   m_systemManager.getSystem<CameraSystem>().setEditorView(std::nullopt);
   m_systemManager.getSystem<RenderSystem>().invalidateTemporalHistory();
@@ -539,6 +540,7 @@ void Engine::openPending(PendingScene request) {
     m_holdingStartup = false;
     m_systemManager.getSystem<NavigationSystem>().clear(); // the map was of the old level
     clearDecals();
+    m_cutscene.stop();
     m_graphics.clearScreenEffects();
     m_systemManager.getSystem<CameraSystem>().setEditorView(std::nullopt); // where it was in the old level
     m_camera.applyRememberedFollow();

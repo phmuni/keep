@@ -24,6 +24,7 @@
 #include "engine/app.h"
 #include "engine/engineEditing.h"
 #include "engine/gameCamera.h"
+#include "engine/gameCutscene.h"
 #include "engine/gameEntity.h"
 #include "engine/gameGraphics.h"
 #include "engine/gameInput.h"
@@ -248,6 +249,8 @@ public:
   GameTime &time() { return m_time; }
   // Animating entities and numbers over time (the Lua tween table), on game time like timers
   GameTween &tween() { return m_tween; }
+  // Playing cutscenes: camera shots and a timeline of animations, sounds and calls (the Lua cutscene table)
+  GameCutscene &cutscene() { return m_cutscene; }
   // The sky color, fog and ambient light of the scene, and the graphics settings (render scale, antialiasing, ...)
   GameGraphics &graphics() { return m_graphics; }
   // Sound effects and music, streaming of scenes by distance, and what stays between runs (the Lua sound, streaming
@@ -614,6 +617,7 @@ private:
   GameCamera m_camera{*this};
   GameTime m_time{*this};
   GameTween m_tween{*this};
+  GameCutscene m_cutscene{*this};
   GameGraphics m_graphics{*this};
   GameSound m_sound{*this};
   GamePhysics m_physics{*this};
@@ -780,6 +784,7 @@ private:
   // The steps of update, in order
   void updateInput(bool &isRunning, bool pollInput);
   void updateMenus();
+  bool isGameUIShown();
   void updateClock();
   void updateEditor();
   void updateGame();

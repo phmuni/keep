@@ -30,8 +30,8 @@ void CameraSystem::update(float deltaTime, SystemManager &systemManager) {
 
   m_navigating = canNavigate(state) && (cursorLocked || flying);
   followLens();
-  if (m_navigating) {
-    Camera &cam = *movableView();
+  if (Camera *moved = m_navigating ? movableView() : nullptr) {
+    Camera &cam = *moved;
     updateOrientation(cam);
     if (flying)
       updateEditorFlight(cam, deltaTime, state);
@@ -47,6 +47,8 @@ void CameraSystem::update(float deltaTime, SystemManager &systemManager) {
 const Camera *CameraSystem::viewCamera() const {
   if (const Camera *own = ownView())
     return own;
+  if (m_shownView)
+    return &*m_shownView;
   return m_activeCamera != -1 ? m_componentManager.tryGet<Camera>(m_activeCamera) : nullptr;
 }
 
@@ -59,6 +61,13 @@ Camera inTheWorld(Camera camera, const Transform *transform) {
   return camera;
 }
 } // namespace
+
+std::optional<Camera> CameraSystem::gameView() const {
+  const Camera *active = m_componentManager.tryGet<Camera>(m_activeCamera);
+  if (!active)
+    return std::nullopt;
+  return inTheWorld(*active, m_componentManager.tryGet<Transform>(m_activeCamera));
+}
 
 Camera *CameraSystem::movableView() {
   if (!m_editing || !m_editorShown)

@@ -37,6 +37,17 @@ public:
   // idle, and presses that arrive meanwhile are dropped. The engine's toggle keys (F-keys) are blocked too.
   void setGameInputBlocked(bool blocked) { m_gameInputBlocked = blocked; }
   bool isGameInputBlocked() const { return gameBlocked(); }
+  // While held (a cutscene plays), the game reads everything as idle too, but what happens is still followed: a key
+  // that is down when the hold ends reads as down, without a press, and the raw ones below see what skips the cutscene.
+  void setGameInputHeld(bool held) { m_gameInputHeld = held; }
+  // Went down this frame, held from the game or not; never what a menu took
+  bool wasRawKeyPressed(SDL_Scancode key) const {
+    return key > SDL_SCANCODE_UNKNOWN && key < SDL_SCANCODE_COUNT && m_pressed[key];
+  }
+  bool wasHeldGamepadButtonPressed(SDL_GamepadButton button) const {
+    return button >= 0 && button < SDL_GAMEPAD_BUTTON_COUNT && m_gamepadPressed[button];
+  }
+  bool wasHeldActionPressed(std::string_view name) const;
   // Editor camera: while the right mouse button is held in the view (not over a panel or the game UI), where the
   // editor has the camera, the mouse looks and W A S D Q E fly it. The game sees none of it: no keys, clicks or wheel,
   // as under a menu. `allowed` says whether the editor has the camera now (set each frame, before update).
@@ -107,7 +118,7 @@ public:
     m_mouseOverView = mouseOverView;
     m_viewFocused = viewFocused;
   }
-  float getMouseWheel() const { return m_mouseWheel; }
+  float getMouseWheel() const { return m_gameInputHeld ? 0.0f : m_mouseWheel; }
 
   float getMouseXOffset() const;
   float getMouseYOffset() const;
@@ -203,8 +214,14 @@ private:
   float m_flyWheel = 0.0f;     // this frame
   glm::vec2 m_flyCursor{0.0f}; // where the button went down, in window units: the cursor comes back there
   void stopEditorFlight();
-  // What the game may not read: a menu has the input, the editor's camera does, or a control is being chosen
-  bool gameBlocked() const { return m_gameInputBlocked || m_editorFlying || !m_rebinding.empty(); }
+  bool m_gameInputHeld = false;
+  // Someone else has the input: a menu, the editor's camera, or a control being chosen
+  bool inputTaken() const { return m_gameInputBlocked || m_editorFlying || !m_rebinding.empty(); }
+  // What the game may not read
+  bool gameBlocked() const { return inputTaken() || m_gameInputHeld; }
+  // Down, held from the game or not; never what a menu took
+  bool buttonDown(SDL_GamepadButton button) const;
+  bool mouseDown(MouseButton button) const;
   bool m_escapePressed = false; // this frame
   bool m_keys[SDL_SCANCODE_COUNT]{false};
   // F1 to F12 as they really are, whatever has the keyboard (see processToggleKeys)

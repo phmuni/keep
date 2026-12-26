@@ -178,7 +178,7 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
         const SDL_Scancode key = event.key.scancode;
         if (m_textInputWanted) {
           // Typing: Backspace edits the text (auto-repeat too); the other keys that make characters are not the game's
-          if (key == SDL_SCANCODE_BACKSPACE)
+          if (key == SDL_SCANCODE_BACKSPACE && !m_gameInputHeld)
             eraseLastCharacter();
           if (!isEditingKey(key))
             break;
@@ -196,7 +196,7 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
       break;
 
     case SDL_EVENT_TEXT_INPUT:
-      if (m_textInputWanted && !usedByUI && !io.WantTextInput)
+      if (m_textInputWanted && !m_gameInputHeld && !usedByUI && !io.WantTextInput)
         typeText(event.text.text);
       break;
 
@@ -269,7 +269,7 @@ void InputSystem::update(bool *running, SystemManager &systemManager) {
         it->second.held[button] = down;
         if (down && m_gameInputBlocked)
           break;
-        if (down && !isGamepadButtonDown(static_cast<SDL_GamepadButton>(button)))
+        if (down && !buttonDown(static_cast<SDL_GamepadButton>(button)))
           m_gamepadPressed[button] = true;
         it->second.buttons[button] = down;
       }
@@ -431,7 +431,7 @@ void InputSystem::bindAxis(const std::string &name, std::vector<InputBinding> bi
 }
 
 float InputSystem::readBinding(const InputBinding &binding) const {
-  if (gameBlocked())
+  if (inputTaken())
     return 0.0f;
   auto valid = [](SDL_Scancode key) { return key > SDL_SCANCODE_UNKNOWN && key < SDL_SCANCODE_COUNT; };
   switch (binding.kind) {
@@ -441,11 +441,11 @@ float InputSystem::readBinding(const InputBinding &binding) const {
     return (valid(binding.positiveKey) && m_keys[binding.positiveKey] ? 1.0f : 0.0f) -
            (valid(binding.key) && m_keys[binding.key] ? 1.0f : 0.0f);
   case InputBinding::Kind::MouseButton:
-    return isMouseButtonDown(binding.mouseButton) ? 1.0f : 0.0f;
+    return mouseDown(binding.mouseButton) ? 1.0f : 0.0f;
   case InputBinding::Kind::GamepadButton:
-    return isGamepadButtonDown(binding.gamepadButton) ? 1.0f : 0.0f;
+    return buttonDown(binding.gamepadButton) ? 1.0f : 0.0f;
   case InputBinding::Kind::GamepadAxis:
-    return getGamepadAxis(binding.gamepadAxis) * binding.scale;
+    return getRawGamepadAxis(binding.gamepadAxis) * binding.scale;
   }
   return 0.0f;
 }
@@ -461,22 +461,26 @@ bool InputSystem::readAction(const std::vector<InputBinding> &bindings) const {
 
 bool InputSystem::isActionDown(std::string_view name) const {
   auto it = m_actionStates.find(name);
-  return it != m_actionStates.end() && it->second.first;
+  return !m_gameInputHeld && it != m_actionStates.end() && it->second.first;
 }
 
 bool InputSystem::wasActionPressed(std::string_view name) const {
+  return !m_gameInputHeld && wasHeldActionPressed(name);
+}
+
+bool InputSystem::wasHeldActionPressed(std::string_view name) const {
   auto it = m_actionStates.find(name);
   return it != m_actionStates.end() && it->second.first && !it->second.second;
 }
 
 bool InputSystem::wasActionReleased(std::string_view name) const {
   auto it = m_actionStates.find(name);
-  return it != m_actionStates.end() && !it->second.first && it->second.second;
+  return !m_gameInputHeld && it != m_actionStates.end() && !it->second.first && it->second.second;
 }
 
 float InputSystem::getAxis(std::string_view name) const {
   const auto it = m_controls.axes().find(name);
-  if (it == m_controls.axes().end())
+  if (m_gameInputHeld || it == m_controls.axes().end())
     return 0.0f;
   float strongest = 0.0f;
   for (const InputBinding &binding : it->second.now) {
@@ -487,8 +491,10 @@ float InputSystem::getAxis(std::string_view name) const {
   return std::clamp(strongest, -1.0f, 1.0f);
 }
 
-bool InputSystem::isGamepadButtonDown(SDL_GamepadButton button) const {
-  if (gameBlocked() || button < 0 || button >= SDL_GAMEPAD_BUTTON_COUNT)
+bool InputSystem::isGamepadButtonDown(SDL_GamepadButton button) const { return !m_gameInputHeld && buttonDown(button); }
+
+bool InputSystem::buttonDown(SDL_GamepadButton button) const {
+  if (inputTaken() || button < 0 || button >= SDL_GAMEPAD_BUTTON_COUNT)
     return false;
   for (const auto &[id, state] : m_gamepads)
     if (state.buttons[button])
@@ -497,7 +503,7 @@ bool InputSystem::isGamepadButtonDown(SDL_GamepadButton button) const {
 }
 
 bool InputSystem::wasGamepadButtonPressed(SDL_GamepadButton button) const {
-  return button >= 0 && button < SDL_GAMEPAD_BUTTON_COUNT && m_gamepadPressed[button];
+  return !m_gameInputHeld && wasHeldGamepadButtonPressed(button);
 }
 
 bool InputSystem::isRawGamepadButtonDown(SDL_GamepadButton button) const {
@@ -693,7 +699,7 @@ void InputSystem::processToggleKeys(SystemManager &systemManager) {
     bool pressed = isDebugKey(key) ? m_debugKeys[key] : m_keys[key];
     bool wasPrev = m_prevKeyState[key];
 
-    if (pressed && !wasPrev) {
+    if (pressed && !wasPrev && (isDebugKey(key) || !m_gameInputHeld)) {
       state.flipToggle(toggle);
     }
 
@@ -708,8 +714,8 @@ void InputSystem::bindToggleKey(SDL_Scancode key, Toggle toggle) {
 }
 
 bool InputSystem::isKeyDown(SDL_Scancode key) const { return !gameBlocked() && m_keys[key]; }
-bool InputSystem::wasKeyPressed(SDL_Scancode key) const { return m_pressed[key]; }
-bool InputSystem::wasKeyReleased(SDL_Scancode key) const { return m_released[key]; }
+bool InputSystem::wasKeyPressed(SDL_Scancode key) const { return !m_gameInputHeld && m_pressed[key]; }
+bool InputSystem::wasKeyReleased(SDL_Scancode key) const { return !m_gameInputHeld && m_released[key]; }
 
 bool InputSystem::isKeyDown(const std::string &keyName) const {
   const SDL_Scancode key = SDL_GetScancodeFromName(keyName.c_str());
@@ -811,14 +817,15 @@ static bool knownMouseButton(MouseButton button, int count) {
   return index >= 0 && index < count;
 }
 
-bool InputSystem::isMouseButtonDown(MouseButton button) const {
-  return !gameBlocked() && knownMouseButton(button, kMouseButtons) && m_mouseDown[static_cast<int>(button)];
+bool InputSystem::isMouseButtonDown(MouseButton button) const { return !m_gameInputHeld && mouseDown(button); }
+bool InputSystem::mouseDown(MouseButton button) const {
+  return !inputTaken() && knownMouseButton(button, kMouseButtons) && m_mouseDown[static_cast<int>(button)];
 }
 bool InputSystem::wasMouseButtonPressed(MouseButton button) const {
-  return knownMouseButton(button, kMouseButtons) && m_mousePressed[static_cast<int>(button)];
+  return !m_gameInputHeld && knownMouseButton(button, kMouseButtons) && m_mousePressed[static_cast<int>(button)];
 }
 bool InputSystem::wasMouseButtonReleased(MouseButton button) const {
-  return knownMouseButton(button, kMouseButtons) && m_mouseReleased[static_cast<int>(button)];
+  return !m_gameInputHeld && knownMouseButton(button, kMouseButtons) && m_mouseReleased[static_cast<int>(button)];
 }
 
 bool InputSystem::isActionPressed(Action action) const {

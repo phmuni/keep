@@ -357,11 +357,15 @@ bool StreamingSystem::focusPosition(glm::vec3 &position) const {
       return true;
     }
   auto &cameraSystem = m_engine.getSystemManager().getSystem<CameraSystem>();
-  if (const Camera *camera = cameraSystem.viewCamera()) {
-    position = camera->position;
-    return true;
+  // The game's camera, not what a cutscene shows: a shot of another place would unload the ground the player stands on
+  if (!cameraSystem.editorHasOwnView()) {
+    const std::optional<Camera> camera = cameraSystem.gameView();
+    if (camera)
+      position = camera->position;
+    return camera.has_value();
   }
-  return false;
+  position = cameraSystem.viewCamera()->position;
+  return true;
 }
 
 std::vector<StreamingArea> StreamingSystem::areas() const {

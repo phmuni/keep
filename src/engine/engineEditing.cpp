@@ -263,6 +263,7 @@ void EngineEditing::applyPlayModeRequest() {
     m_engine.m_systemManager.getSystem<LoadingScreen>().stop();
     m_engine.m_time.clear();
     m_engine.m_tween.clear();
+    m_engine.m_cutscene.stop();
     m_engine.clearDecals();
     m_engine.m_graphics.clearScreenEffects();
     // The slot in use at Play, as last written: what the session did and did not write is forgotten

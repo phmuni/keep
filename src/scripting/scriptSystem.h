@@ -85,6 +85,10 @@ public:
   // A pair the entity was in is over: onPairEnded(self, other, broken) on its script
   void pairEnded(Entity entity, Entity other, bool broken);
 
+  // A cutscene's call: name(self, with, skipped) of the entity's script (docs/cutscenes.md). False when it has no such
+  // function, or has not started.
+  bool callFunction(Entity entity, const std::string &name, const nlohmann::json &with, bool skipped);
+
   // The fields the script keeps in save slots, `saved = { health = 100 }` (see GameSave). savedFields: the ones that
   // are not as they began, as JSON (null: it holds what cannot be saved); with `tellScript` its onSave(self) runs
   // first, to bring them up to date. None for an entity whose script keeps nothing or has not started. restoreFields

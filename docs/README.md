@@ -19,6 +19,7 @@
 - [The editor](editor.md): Play and Stop, undo, hierarchy, prefabs, assets.
 - [Input](input.md): actions, axes, gamepads, text entry.
 - [Camera](camera.md): following an entity and locking on to a target.
+- [Cutscenes](cutscenes.md): camera shots with a timeline of animations, sounds and calls.
 - [Saved data](saving.md): values that stay between runs, and save slots.
 
 **The world and who lives in it**

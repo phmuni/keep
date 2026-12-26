@@ -850,6 +850,15 @@ void ScriptSystem::pairEnded(Entity entity, Entity other, bool broken) {
     partner = impl.engine.entity(other);
   impl.call(it->second, "onPairEnded", impl.engine.entity(entity), partner, broken);
 }
+bool ScriptSystem::callFunction(Entity entity, const std::string &name, const nlohmann::json &with, bool skipped) {
+  Impl &impl = *m_impl;
+  const auto it = impl.instances.find(entity);
+  if (it == impl.instances.end() || !it->second.started || !impl.engine.entity(entity).valid() ||
+      !it->second.environment.raw_get<sol::object>(name).is<sol::protected_function>())
+    return false;
+  impl.call(it->second, name.c_str(), impl.engine.entity(entity), jsonToLua(impl.lua, with), skipped);
+  return true;
+}
 void ScriptSystem::animationEvent(Entity entity, const AnimationEvent &event) { m_impl->animationEvent(entity, event); }
 size_t ScriptSystem::getInstanceCount() const { return m_impl->instances.size(); }
 size_t ScriptSystem::getOwnerCount() const { return m_impl->owned.ownerCount(); }

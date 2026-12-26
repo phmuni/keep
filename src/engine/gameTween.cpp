@@ -81,6 +81,32 @@ float applyEase(Ease ease, float t) {
   return t;
 }
 
+std::optional<Ease> easeByName(std::string_view name) {
+  static const std::pair<const char *, Ease> names[] = {{"linear", Ease::Linear},
+                                                        {"easeInQuad", Ease::EaseInQuad},
+                                                        {"easeOutQuad", Ease::EaseOutQuad},
+                                                        {"easeInOutQuad", Ease::EaseInOutQuad},
+                                                        {"easeInCubic", Ease::EaseInCubic},
+                                                        {"easeOutCubic", Ease::EaseOutCubic},
+                                                        {"easeInOutCubic", Ease::EaseInOutCubic},
+                                                        {"easeInSine", Ease::EaseInSine},
+                                                        {"easeOutSine", Ease::EaseOutSine},
+                                                        {"easeInOutSine", Ease::EaseInOutSine},
+                                                        {"easeInBack", Ease::EaseInBack},
+                                                        {"easeOutBack", Ease::EaseOutBack},
+                                                        {"easeInOutBack", Ease::EaseInOutBack},
+                                                        {"easeInElastic", Ease::EaseInElastic},
+                                                        {"easeOutElastic", Ease::EaseOutElastic},
+                                                        {"easeInOutElastic", Ease::EaseInOutElastic},
+                                                        {"easeInBounce", Ease::EaseInBounce},
+                                                        {"easeOutBounce", Ease::EaseOutBounce},
+                                                        {"easeInOutBounce", Ease::EaseInOutBounce}};
+  for (const auto &entry : names)
+    if (name == entry.first)
+      return entry.second;
+  return std::nullopt;
+}
+
 int GameTween::to(const GameEntity &entity, TweenProperty property, const glm::vec3 &target, float seconds, Ease ease,
                   std::function<void()> onComplete) {
   if (!entity.valid())

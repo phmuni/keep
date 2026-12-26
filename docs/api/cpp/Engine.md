@@ -102,6 +102,14 @@ Animating entities and numbers over time (the Lua tween table), on game time lik
 GameTween &tween();
 ```
 
+### `cutscene`
+
+Playing cutscenes: camera shots and a timeline of animations, sounds and calls (the Lua cutscene table)
+
+```cpp
+GameCutscene &cutscene();
+```
+
 ### `graphics`
 
 The sky color, fog and ambient light of the scene, and the graphics settings (render scale, antialiasing, ...)

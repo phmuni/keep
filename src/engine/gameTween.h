@@ -14,6 +14,8 @@
 #include <functional>
 #include <glm/glm.hpp>
 #include <memory>
+#include <optional>
+#include <string_view>
 #include <vector>
 
 class Engine;
@@ -44,6 +46,8 @@ enum class Ease {
 // Progress t (0 to 1) through the curve; 0 and 1 map to themselves (also for the curves that leave the 0-1 range
 // between them: back, elastic)
 float applyEase(Ease ease, float t);
+// The curve of a name as scripts and files write it: "linear", "easeOutQuad"...; nothing for one that is none
+std::optional<Ease> easeByName(std::string_view name);
 
 // Emission is the glow color of the model (its strength stays as it is, or 1 if it did not glow); Intensity is the
 // entity's Light (a number: the first component of the target)

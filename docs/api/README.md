@@ -18,6 +18,7 @@ The game API in Lua and in C++. Both are the same code: a Lua function converts 
 | [camera](lua/camera.md) | Follow, lock-on, shake |
 | [time](lua/time.md) | Timers, pause, slow motion |
 | [tween](lua/tween.md) | Values animated over time |
+| [cutscene](lua/cutscene.md) | Camera shots and a timeline of what happens |
 | [input](lua/input.md) | Actions, keys, mouse, gamepads |
 | [physics](lua/physics.md) | Rays, overlaps, gravity, collision layers |
 | [nav](lua/nav.md) | The walkable map and paths |
@@ -36,6 +37,7 @@ The game API in Lua and in C++. Both are the same code: a Lua function converts 
 | [GameEntity](cpp/GameEntity.md) | One entity: transform, looks, physics, animation, combat (Lua: `Entity`) |
 | [GameCamera](cpp/GameCamera.md) | `engine.camera()`: follow, lock-on, shake |
 | [GameGraphics](cpp/GameGraphics.md) | `engine.graphics()`: sky, fog, antialiasing, render scale |
+| [GameCutscene](cpp/GameCutscene.md) | `engine.cutscene()`: camera shots and a timeline of what happens |
 | [GameInput](cpp/GameInput.md) | `engine.input()`: keys, mouse, gamepads, actions |
 | [GameNavigation](cpp/GameNavigation.md) | `engine.navigation()`: the walkable map and paths |
 | [GamePhysics](cpp/GamePhysics.md) | `engine.physics()`: rays, contacts, gravity, collision layers |

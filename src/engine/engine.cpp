@@ -273,8 +273,9 @@ void Engine::updateInput(bool &isRunning, bool pollInput) {
     const auto &toggles = m_systemManager.getSystem<StateSystem>();
     cameraSystem.setEditorNavigation(m_editing.isFrozen(), toggles.isToggled(Toggle::ShowUI));
     inputSystem.setEditorFlyAllowed(cameraSystem.canNavigate(toggles));
-    inputSystem.setGameUIAllowed(m_editing.m_playMode !=
-                                 EngineEditing::PlayMode::Editing); // not drawn then, see render()
+    inputSystem.setGameUIAllowed(isGameUIShown());
+    // Before the events are read: what is pressed in the frame after a cutscene is the game's
+    inputSystem.setGameInputHeld(m_cutscene.blocksInput() && m_editing.m_playMode != EngineEditing::PlayMode::Editing);
   }
   {
     PROFILE_SCOPE("input");
@@ -303,6 +304,15 @@ void Engine::updateMenus() {
   // A cursor the game hid comes back where it has to be clicked, and is out of the way of a menu used with a gamepad
   const bool cursorWanted = (m_input.isCursorVisible() || menus.showsCursor()) && !menus.usesGamepad();
   m_systemManager.getSystem<WindowSystem>().setCursorVisible(cursorWanted || state.isToggled(Toggle::ShowUI));
+}
+
+// Not while the editor edits (a main menu would cover the scene), nor in a cutscene that hides it, unless it has a menu
+// or the loading screen to show
+bool Engine::isGameUIShown() {
+  if (m_editing.m_playMode == EngineEditing::PlayMode::Editing)
+    return false;
+  return !m_cutscene.hidesUI() || m_systemManager.getSystem<MenuSystem>().anyOpen() ||
+         m_systemManager.getSystem<LoadingScreen>().isShown();
 }
 
 // The game's clock, and the camera
@@ -357,6 +367,7 @@ void Engine::updateGame() {
     PROFILE_SCOPE("timers");
     m_time.tick(timeSystem.getDeltaTime()); // the game clock and timers, before the app
     m_tween.tick(timeSystem.getDeltaTime());
+    m_cutscene.tick(timeSystem.getDeltaTime(), timeSystem.getUnscaledDeltaTime());
     // Time played in the save slot: real time, while the game runs (not paused, not in the editor)
     if (!state.isToggled(Toggle::Paused))
       m_systemManager.getSystem<GameProgress>().addPlayTime(timeSystem.getUnscaledDeltaTime());
@@ -491,6 +502,7 @@ void Engine::updateCameraRigs() {
   // The camera rig last of the movement: it trails where the target ended up this frame
   PROFILE_SCOPE("camera rigs");
   cameraSystem.updateRigs(timeSystem.getDeltaTime(), m_systemManager);
+  m_cutscene.updateView(timeSystem.getDeltaTime()); // in place of the game's camera, which goes on under it
   // In real time: a slow motion or a hit stop does not hold a shake still, a pause does
   if (m_editing.m_playMode == EngineEditing::PlayMode::Editing)
     cameraSystem.stopShakes();
@@ -679,8 +691,7 @@ void Engine::render() {
     {
       // Game UI over the scene, debug panels over the game UI
       PROFILE_GPU("game ui");
-      // Not while the editor edits: a main menu would cover the scene
-      if (m_editing.m_playMode != EngineEditing::PlayMode::Editing)
+      if (isGameUIShown())
         m_systemManager.getSystem<GameUISystem>().render(renderer);
       renderer.endScreenPass();
     }

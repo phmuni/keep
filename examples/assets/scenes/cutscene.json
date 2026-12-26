@@ -1,0 +1,441 @@
+{
+  "format": "keep-scene",
+  "version": 2,
+  "entities": [
+    {
+      "name": "Camera",
+      "components": {
+        "Transform": {},
+        "Camera": {
+          "active": true,
+          "position": [
+            0,
+            2.4,
+            9
+          ],
+          "pitch": -6,
+          "fov": 55,
+          "moveSpeed": 5
+        }
+      }
+    },
+    {
+      "name": "Sky",
+      "components": {
+        "Transform": {},
+        "Skybox": {
+          "color": [
+            0.05,
+            0.07,
+            0.12
+          ],
+          "ambientColor": [
+            0.35,
+            0.42,
+            0.6
+          ],
+          "ambientIntensity": 0.22
+        }
+      }
+    },
+    {
+      "name": "Moon",
+      "components": {
+        "Transform": {},
+        "Light": {
+          "type": "directional",
+          "direction": [
+            -0.4,
+            -1,
+            -0.55
+          ],
+          "color": [
+            0.6,
+            0.72,
+            1
+          ],
+          "intensity": 0.7,
+          "castShadows": true
+        }
+      }
+    },
+    {
+      "name": "Floor",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -0.1,
+            0
+          ],
+          "scale": [
+            24,
+            0.2,
+            30
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.33,
+                0.33,
+                0.35
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Wall Left",
+      "components": {
+        "Transform": {
+          "position": [
+            -4.5,
+            2.5,
+            0
+          ],
+          "scale": [
+            6,
+            5,
+            1
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.42,
+                0.41,
+                0.4
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Wall Right",
+      "components": {
+        "Transform": {
+          "position": [
+            4.5,
+            2.5,
+            0
+          ],
+          "scale": [
+            6,
+            5,
+            1
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.42,
+                0.41,
+                0.4
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Lintel",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            4.25,
+            0
+          ],
+          "scale": [
+            3,
+            1.5,
+            1
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.3,
+                0.3,
+                0.32
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Gate",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            1.75,
+            0
+          ],
+          "scale": [
+            2.9,
+            3.5,
+            0.3
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.25,
+                0.16,
+                0.1
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Tomb",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.15,
+            -6
+          ],
+          "scale": [
+            1.6,
+            0.3,
+            3
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.3,
+                0.3,
+                0.32
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Column",
+      "components": {
+        "Transform": {
+          "position": [
+            -3,
+            2,
+            -4
+          ],
+          "scale": [
+            0.7,
+            4,
+            0.7
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.42,
+                0.41,
+                0.4
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Column",
+      "components": {
+        "Transform": {
+          "position": [
+            -3,
+            2,
+            -8
+          ],
+          "scale": [
+            0.7,
+            4,
+            0.7
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.42,
+                0.41,
+                0.4
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Column",
+      "components": {
+        "Transform": {
+          "position": [
+            3,
+            2,
+            -4
+          ],
+          "scale": [
+            0.7,
+            4,
+            0.7
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.42,
+                0.41,
+                0.4
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Column",
+      "components": {
+        "Transform": {
+          "position": [
+            3,
+            2,
+            -8
+          ],
+          "scale": [
+            0.7,
+            4,
+            0.7
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.42,
+                0.41,
+                0.4
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Torch 1",
+      "components": {
+        "Transform": {
+          "position": [
+            -2.2,
+            2.6,
+            -6
+          ]
+        },
+        "Light": {
+          "type": "point",
+          "color": [
+            1,
+            0.6,
+            0.3
+          ],
+          "intensity": 2.2,
+          "range": 9
+        }
+      }
+    },
+    {
+      "name": "Torch 2",
+      "components": {
+        "Transform": {
+          "position": [
+            2.2,
+            2.6,
+            -6
+          ]
+        },
+        "Light": {
+          "type": "point",
+          "color": [
+            1,
+            0.6,
+            0.3
+          ],
+          "intensity": 2.2,
+          "range": 9
+        }
+      }
+    },
+    {
+      "name": "Guardian",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.3,
+            -6
+          ],
+          "scale": [
+            1.1,
+            1.1,
+            1.1
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/knight/knight.glb"
+        },
+        "Animator": {
+          "clip": "Lie_StandUp",
+          "loop": false,
+          "playing": false
+        }
+      }
+    },
+    {
+      "name": "Director",
+      "components": {
+        "Transform": {},
+        "Script": {
+          "path": "scripts/cutscene_director.lua"
+        }
+      }
+    }
+  ]
+}

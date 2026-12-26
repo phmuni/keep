@@ -75,6 +75,7 @@ public:
     bindEntity();
     bindEngine();
     bindGame();
+    bindCutscene();
     bindInput();
     bindPhysics();
     bindAudio();
@@ -101,6 +102,7 @@ private:
   void bindEntity();   // bindEntity.cpp: Entity
   void bindEngine();   // bindEngine.cpp: print, wait, engine
   void bindGame();     // bindGame.cpp: camera, time, tween
+  void bindCutscene(); // bindCutscene.cpp: cutscene
   void bindInput();    // bindInput.cpp: input
   void bindPhysics();  // bindPhysics.cpp: physics, nav
   void bindAudio();    // bindAudio.cpp: sound
