@@ -362,7 +362,7 @@ struct AoPush { // ssao.frag and gtao.frag (aoView.glsl)
   int steps = 0;
   int frame = 0;
 };
-struct TexturePush { // ssaoBlur.frag, ssaoDebug.frag and ssrDebug.frag
+struct TexturePush { // ssaoBlur.frag, ssaoDebug.frag, ssrDebug.frag and depthCopy.frag
   gpu::Texture image;
 };
 struct SsrData { // ssr.frag, by address

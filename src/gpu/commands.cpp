@@ -55,6 +55,24 @@ void take(const TextureEntry &entry, int layer, int level, bool keep, std::vecto
   context().pass.after.push_back(given);
 }
 
+// Around a pass whose vertex shaders read targets, which are given back for the later stages alone: what drew them
+// comes before its vertices, and those before whoever draws into them next
+void waitForVertices(bool before) {
+  constexpr VkPipelineStageFlags2 kDrawing =
+      kReadDrawn | kDepthStages | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+  VkMemoryBarrier2 wait{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+  wait.srcStageMask = before ? kDrawing : VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT;
+  wait.dstStageMask = before ? VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT : kDrawing;
+  if (before) {
+    wait.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+    wait.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+  }
+  VkDependencyInfo info{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+  info.memoryBarrierCount = 1;
+  info.pMemoryBarriers = &wait;
+  vkCmdPipelineBarrier2(context().commands, &info);
+}
+
 // False when a texture of it is gone
 bool attach(const char *pass, const Target &target, VkRenderingAttachmentInfo &info,
             std::vector<VkImageMemoryBarrier2> &before) {
@@ -149,6 +167,9 @@ void beginPass(const PassDesc &pass) {
   c.pass.formats.samples = entry->desc.samples;
   c.pass.size = {std::max(entry->desc.width >> first.level, 1), std::max(entry->desc.height >> first.level, 1)};
   recordBarriers(c.commands, before);
+  c.pass.verticesRead = pass.verticesRead;
+  if (pass.verticesRead)
+    waitForVertices(true);
   beginLabel(pass.name);
   VkRenderingInfo info{VK_STRUCTURE_TYPE_RENDERING_INFO};
   info.renderArea.extent = {static_cast<uint32_t>(c.pass.size.x), static_cast<uint32_t>(c.pass.size.y)};
@@ -176,6 +197,8 @@ void endPass() {
   vkCmdEndRendering(c.commands);
   endLabel();
   recordBarriers(c.commands, c.pass.after);
+  if (c.pass.verticesRead)
+    waitForVertices(false);
   c.pass.active = false;
 }
 

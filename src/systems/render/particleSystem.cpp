@@ -320,13 +320,14 @@ ParticleSystem::Plan ParticleSystem::plan(bool inScene) {
     plan.any = true;
     plan.sorted = plan.sorted || !emitter.additiveBlending;
     plan.soft = plan.soft || emitter.softness > 0.0f;
+    plan.lit = plan.lit || emitter.lit;
   });
   return plan;
 }
 
 ParticleSystem::Seen ParticleSystem::seen() {
-  const Plan display = plan(false);
-  return {plan(true).any, display.any, display.soft};
+  const Plan scene = plan(true), display = plan(false);
+  return {scene.any, display.any, display.soft, scene.lit};
 }
 
 bool ParticleSystem::isPlain(const ParticleEmitter &emitter) const {
@@ -410,7 +411,7 @@ void ParticleSystem::drawPictures(Renderer &renderer, const View &view, shaders:
     look.flags = static_cast<uint8_t>((emitter.additiveBlending ? shaders::kParticleAdds : 0) |
                                       (emitter.lit ? shaders::kParticleLit : 0));
     look.softness = std::isfinite(emitter.softness) ? std::max(emitter.softness, 0.0f) : 0.0f;
-    look.glow = std::isfinite(emitter.glow) ? std::clamp(emitter.glow, 0.0f, 1000.0f) : 0.0f;
+    look.glow = emitter.glow > 0.0f ? std::min(emitter.glow, 1000.0f) : 0.0f; // (not a number: 0)
     look.probes = Cubemaps::kNone;
     if (emitter.lit && view.cubemaps) {
       const auto *transform = m_componentManager.tryGet<Transform>(entity);

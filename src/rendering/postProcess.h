@@ -73,7 +73,8 @@ public:
   void replaceScene(gpu::Texture color) { m_shown = color; }
   // Opens a pass over the scene as it is shown, before its bloom, with no depth attached (sceneDepth() can be read);
   // gpu::endPass closes it. What replaced the scene is copied first: the TAA goes on from its own.
-  void beginOverScene();
+  // `verticesRead`: see gpu::PassDesc.
+  void beginOverScene(bool verticesRead);
 
   // --- What is shown ---
 
@@ -81,8 +82,8 @@ public:
   // may not be needed: false then, no pass is open, and finish does the tone mapping.
   bool beginDisplay(const Settings &settings);
   void endDisplay();
-  // Opens another over what that one drew, with no depth attached, as beginOverScene
-  void beginOverDisplay();
+  // Opens another over what that one drew: with no depth attached, as beginOverScene, or with the one it had
+  void beginOverDisplay(bool withDepth);
   // The display target's size: the render size, or the display's when TAAU replaced the scene
   glm::ivec2 displayTargetSize() const;
   // Bloom of the HDR scene and the display image's filters (FXAA, FSR), composed onto `screen`. `staysOpen`: the caller
@@ -110,7 +111,7 @@ private:
   gpu::OwnedTexture m_fxaa, m_upscaled, m_sharpened;
   std::vector<gpu::OwnedTexture> m_bloomDown, m_bloomUp; // half size, quarter size...
 
-  Shader m_tonemap, m_composite, m_bloomDownsample, m_bloomUpsample, m_fxaaShader, m_easu, m_rcas;
+  Shader m_tonemap, m_composite, m_bloomDownsample, m_bloomUpsample, m_fxaaShader, m_easu, m_rcas, m_depthCopy;
 
   glm::ivec2 shownSize() const;
   void beginScenePass(gpu::Load load, const glm::vec3 &clearColor, bool last);

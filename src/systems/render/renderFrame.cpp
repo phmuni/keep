@@ -412,7 +412,7 @@ void RenderSystem::Frame::finish(const shaders::FrameData &data) {
   }
   if (particlesSeen.scene) {
     PROFILE_GPU("particles");
-    post.beginOverScene();
+    post.beginOverScene(particlesSeen.lit); // (the light on them, with its shadows, is found at their corners)
     systemManager.getSystem<ParticleSystem>().draw(renderer, seenFrom, ParticleSystem::Stage::Scene);
     gpu::endPass();
   }
@@ -427,14 +427,18 @@ void RenderSystem::Frame::finish(const shaders::FrameData &data) {
         system.m_ssr.drawDebug();
       if (particlesSeen.display)
         systemManager.getSystem<ParticleSystem>().draw(renderer, seenFrom, ParticleSystem::Stage::Display);
+      if (particlesSeen.soft) {
+        post.endDisplay();
+        post.beginOverDisplay(false);
+        systemManager.getSystem<ParticleSystem>().draw(renderer, seenFrom, ParticleSystem::Stage::SoftDisplay);
+        if (trailsSeen) { // over the particles, as without soft ones
+          gpu::endPass();
+          post.beginOverDisplay(true);
+        }
+      }
       if (trailsSeen)
         systemManager.getSystem<TrailSystem>().draw(renderer, pass);
       post.endDisplay();
-      if (particlesSeen.soft) {
-        post.beginOverDisplay();
-        systemManager.getSystem<ParticleSystem>().draw(renderer, seenFrom, ParticleSystem::Stage::SoftDisplay);
-        gpu::endPass();
-      }
     }
   }
   PROFILE_GPU("post");

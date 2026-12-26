@@ -16,7 +16,8 @@
 //     address, and vertices are fetched by the vertex shader, so there is nothing to bind but the indices.
 //   * Outside a pass every texture can be read. A pass takes its targets for itself and gives them back as it ends, so
 //     no caller ever writes a barrier. A pass must not read what it draws into, and only fragment and compute shaders
-//     read what a pass has drawn: a vertex shader that did would hold up every pass before it.
+//     read what a pass has drawn: a vertex shader that does holds up its pass until all before it are done, and the
+//     pass has to say so (PassDesc::verticesRead).
 //   * Uploads happen before everything else the frame does, whenever they are asked for.
 //   * The memory of a frame (allocate) and what is destroyed wait for the GPU by themselves.
 //

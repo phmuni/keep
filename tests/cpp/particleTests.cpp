@@ -1337,3 +1337,77 @@ TEST_CASE(particles_replaced_texture_goes_with_the_scene) {
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the empty scene loads", 300);
   steps.step(5, [=] { CHECK(textures() <= *before); });
 }
+
+// What the lit tests above leave out: light with no direction, MSAA, a smaller render size, and both kinds at once
+TEST_CASE(particles_in_the_scene_with_the_rest_of_the_picture) {
+  const std::string dir = testing::tempDir("particles_both");
+  aim(engine);
+  dark(engine);
+  shine(engine, "Off", glm::vec3(0.0f), Light::point(glm::vec3(1.0f), 0.0f));
+  GameEntity fx = puff(engine, glm::vec3(0.0f), glm::vec4(1.0f));
+  fx.particles()->lit = true;
+  Engine *game = &engine;
+  steps.step(0, [=] { game->graphics().setAmbient(glm::vec3(0.0f, 1.0f, 0.0f), 0.25f); });
+  look(engine, steps, dir + "/ambient.bmp", [=](glm::vec3 color) {
+    CHECK_NEAR(color, glm::vec3(0.0f, 255.0f * std::pow(0.25f, 1.0f / 2.2f), 0.0f), 6.0f);
+    // One over the picture, that adds: both show, whichever is nearer
+    puff(*game, glm::vec3(0.0f, 0.0f, -1.0f), glm::vec4(0.5f, 0.0f, 0.0f, 1.0f), true);
+  });
+  const auto both = [](glm::vec3 color) {
+    CHECK_NEAR(color.r, 127.5f, 6.0f);
+    CHECK_NEAR(color.g, 255.0f * std::pow(0.25f, 1.0f / 2.2f), 8.0f);
+  };
+  look(engine, steps, dir + "/both.bmp", both);
+  steps.step(0, [=] {
+    game->graphics().setMsaa(4);
+    for (GameEntity each : game->findAll("Puff"))
+      each.particles()->softness = 0.5f; // nothing is near
+  });
+  look(engine, steps, dir + "/msaa.bmp", both);
+  steps.step(0, [=] {
+    game->graphics().setMsaa(1);
+    game->graphics().setTaa(true);
+    game->graphics().setRenderScale(0.5f);
+  });
+  steps.step(20, [] {});
+  look(engine, steps, dir + "/taau.bmp", both);
+}
+
+TEST_CASE(particles_with_absurd_values_do_not_spoil_the_picture) {
+  const std::string dir = testing::tempDir("particles_absurd");
+  aim(engine);
+  dark(engine);
+  const float nan = std::numeric_limits<float>::quiet_NaN(), inf = std::numeric_limits<float>::infinity();
+  GameEntity fx = puff(engine, glm::vec3(0.0f), glm::vec4(-1.0f, 0.5f, -1e30f, 1.0f));
+  fx.particles()->glow = 1.0f;
+  Engine *game = &engine;
+  steps.step(0, [game] { game->setToggle(Toggle::Bloom, true); });
+  look(engine, steps, dir + "/negative.bmp", [=](glm::vec3 color) {
+    CHECK_NEAR(color, glm::vec3(0.0f, 127.5f, 0.0f), 4.0f);
+    fx.particles()->glow = inf; // as bright as it gets, not dark
+    fx.particles()->softness = nan;
+  });
+  look(engine, steps, dir + "/bright.bmp", [=](glm::vec3 color) {
+    CHECK(color.g > 240.0f);
+    fx.particles()->startColor = fx.particles()->endColor = glm::vec4(inf, inf, 1e38f, 1.0f);
+    fx.particles()->softness = inf;
+  });
+  look(engine, steps, dir + "/huge.bmp", [=](glm::vec3) mutable { fx.setVisible(false); });
+  look(engine, steps, dir + "/after.bmp", [=](glm::vec3 color) { CHECK_NEAR(color, glm::vec3(0.0f), 2.0f); });
+}
+
+// A far one that covers has two images beside a lens; the second is behind what is nearer too
+TEST_CASE(particles_lens_images_are_drawn_in_order) {
+  const std::string dir = testing::tempDir("particles_lens_order");
+  aim(engine);
+  dark(engine);
+  engine.entities().create("Lens").withTransform(glm::vec3(0.0f)).withComponent<GravityLens>(1.0f).build();
+  puff(engine, glm::vec3(0.0f, 0.0f, 3.0f), glm::vec4(0.0f, 0.0f, 1.0f, 1.0f), false, 12.0f); // before the lens
+  puff(engine, glm::vec3(0.05f, 0.0f, -8.0f), glm::vec4(1.0f, 0.0f, 0.0f, 1.0f), false, 6.0f);
+  look(engine, steps, dir + "/covered.bmp", [=](glm::vec3) {
+    const Picture picture = readPicture(dir + "/covered.bmp");
+    for (float x = 0.38f; x <= 0.62f; x += 0.02f) // (where the near one is not see-through yet)
+      CHECK(picture.at(x, 0.5f).r < 8.0f);
+    CHECK(picture.at(0.5f, 0.5f).b > 240.0f);
+  });
+}

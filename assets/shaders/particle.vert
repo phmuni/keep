@@ -5,8 +5,8 @@
 //   PICTURES   each has a picture, or a disc, and adds or covers
 //   SCENE      and is part of the HDR scene: it is lit, glows and takes the fog's color
 //
-// With a point-mass gravitational lens (see GravityLens) they are drawn twice: all the primary images, then
-// all the secondary ones on the opposite side of the lens.
+// With a point-mass gravitational lens (see GravityLens) they are drawn twice: the primary images, and the secondary ones
+// on the opposite side of the lens.
 
 #include "textures.glsl"
 #include "frame.glsl"
@@ -57,12 +57,18 @@ const uint PARTICLE_ADDS = 1u, PARTICLE_LIT = 2u; // kParticleAdds, kParticleLit
 #endif
 
 void main() {
-  const Particle particle = push.particles.at[gl_InstanceIndex % push.count];
+#ifdef PICTURES // both images of one before the next, which may be nearer and cover them
+  const int images = push.lensRadius > 0.0 ? 2 : 1, number = gl_InstanceIndex / images;
+  const bool secondary = gl_InstanceIndex % images == 1;
+#else
+  const int number = gl_InstanceIndex % push.count;
   const bool secondary = gl_InstanceIndex >= push.count;
+#endif
+  const Particle particle = push.particles.at[number];
   vCorner = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1) * 2.0 - 1.0;
   vColor = vec4(0.0);
 #ifdef PICTURES
-  const ParticlePicture picture = push.pictures.at[gl_InstanceIndex % push.count];
+  const ParticlePicture picture = push.pictures.at[number];
   const uint flags = picture.sheet >> 16;
   vTexture = picture.texture.id;
   vFrame = vec4(0.0, 0.0, 1.0, 1.0);
@@ -134,7 +140,7 @@ void main() {
 #ifdef SCENE
   vLight = vec3(picture.glow);
   if ((flags & PARTICLE_LIT) != 0u) {
-    // As round as a ball, so a puff is brighter on the side a light is
+    // As round as a ball, so a puff is brighter on the side a light is; the light and its shadow are those at its middle
     const vec3 facing = normalize(vec3(corner, 1.0)) * mat3(frame.view); // (the inverse of a rotation)
     const vec2 across = gl_Position.xy / gl_Position.w * 0.5 + 0.5;
     vLight += particleLight(particle.position, facing, across, vDepth, picture.probes);

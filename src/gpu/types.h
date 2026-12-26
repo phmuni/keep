@@ -124,6 +124,9 @@ struct PassDesc {
   std::vector<Target> colors;
   Target depth; // clear.x is the depth
   const char *name = "";
+  // Its vertex shaders read what passes drew (a shadow map): it waits for all of them, where others wait only to draw
+  // their pixels. For a pass late in the frame.
+  bool verticesRead = false;
 };
 
 // Off: the color is not written at all

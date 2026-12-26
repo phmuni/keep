@@ -181,7 +181,12 @@ bool PostProcess::beginDisplay(const Settings &settings) {
       depth.texture = m_sceneDepth;
     } else {
       ensureTarget(m_displayDepth, "display depth", gpu::Format::Depth, size, gpu::Filter::Nearest);
-      gpu::copy(m_sceneDepth, m_displayDepth);
+      if (!m_depthCopy.isValid())
+        m_depthCopy = Shader("fullscreen.vert", "depthCopy.frag");
+      gpu::beginPass({{}, {m_displayDepth}, "display depth"});
+      gpu::setDepth(gpu::Compare::Always, true);
+      drawFullscreen(m_depthCopy, shaders::TexturePush{m_sceneDepth});
+      gpu::endPass();
       depth.texture = m_displayDepth;
     }
     depth.load = gpu::Load::Keep;
@@ -197,7 +202,7 @@ bool PostProcess::beginDisplay(const Settings &settings) {
 
 void PostProcess::endDisplay() { gpu::endPass(); }
 
-void PostProcess::beginOverScene() {
+void PostProcess::beginOverScene(bool verticesRead) {
   if (m_shown) {
     ensureTarget(m_over, "scene and particles", kSceneFormat, sizeOf(m_shown));
     gpu::copy(m_shown, m_over);
@@ -205,13 +210,19 @@ void PostProcess::beginOverScene() {
   }
   gpu::Target color{sceneColor()};
   color.load = gpu::Load::Keep;
-  gpu::beginPass({{color}, {}, "over the scene"});
+  gpu::beginPass({{color}, {}, "over the scene", verticesRead});
 }
 
-void PostProcess::beginOverDisplay() {
-  gpu::Target color{m_display};
+void PostProcess::beginOverDisplay(bool withDepth) {
+  gpu::Target color{m_display}, depth;
   color.load = gpu::Load::Keep;
-  gpu::beginPass({{color}, {}, "over the display"});
+  if (withDepth) {
+    depth.texture = shownSize() == m_size ? m_sceneDepth : m_displayDepth;
+    depth.load = gpu::Load::Keep;
+  }
+  gpu::beginPass({{color}, depth, "over the display"});
+  if (withDepth)
+    gpu::setDepth(gpu::Compare::LessEqual, false);
 }
 
 // The scene's highlights, spread: half its size. None when it is off or the scene is too small for any.

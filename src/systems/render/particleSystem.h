@@ -32,6 +32,7 @@ public:
     bool scene = false;   // particles that are part of the HDR scene (ParticleEmitter::inScene)
     bool display = false; // others, over the tone mapped picture
     bool soft = false;    // Stage::SoftDisplay has some of those
+    bool lit = false;     // some of the scene's are lit
     bool any() const { return scene || display; }
   };
   Seen seen();
@@ -83,6 +84,7 @@ private:
     bool any = false;
     bool sorted = false; // something covers what is behind it
     bool soft = false;
+    bool lit = false;
   };
   Plan plan(bool inScene);
   // Without a picture of its own nor anything else the simplest shader lacks

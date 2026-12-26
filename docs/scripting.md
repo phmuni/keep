@@ -129,8 +129,8 @@ Those in the scene mix toward the fog's color, where the others fade out in it. 
 are drawn the farthest first, with all the others of the scene, or of the picture over it, in the same order. The
 cheapest are those that only add, with none of these fields and no texture; there may be a hundred thousand of them.
 
-**Limits.** The light on a particle is worked out at its four corners, so a shadow's edge does not show inside one, and
-particles cast no shadows. A `glow` lights nothing around it: put a `Light` beside it. Particles that are part of the scene
+**Limits.** Lamps and shadows are looked up at a particle's middle and shaded as on a ball, so a shadow's edge does not
+show inside one, and particles cast no shadows. A `glow` lights nothing around it: put a `Light` beside it. Particles that are part of the scene
 are behind the others, and all are in front of glass and water. Cubemaps and what glass refracts have none, and
 reflections made on the screen have only those of the scene, as if painted on what is behind them.
 [`examples/assets/scenes/particles.json`](../examples/assets/scenes/particles.json) has a fire and two kinds of smoke, with

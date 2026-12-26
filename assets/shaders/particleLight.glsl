@@ -1,4 +1,4 @@
-// The light on a particle, worked out at its corners: smoke has no surface, so it takes light from every side, more
+// The light on a particle, worked out for its corners: smoke has no surface, so it takes light from every side, more
 // from the one `facing` is turned to, and has no highlights
 
 #include "lighting.glsl"

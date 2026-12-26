@@ -102,6 +102,7 @@ struct Pass {
   bool rowsDown = false;
   bool hasDepth = false;
   bool hasPipeline = false; // the one last set can draw
+  bool verticesRead = false;
   glm::ivec2 size{0};
   PipelineDesc formats;
   std::vector<VkImageMemoryBarrier2> after; // gives the targets back
