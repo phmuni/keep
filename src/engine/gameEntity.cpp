@@ -233,6 +233,8 @@ bool GameEntity::has(std::string_view component) const {
     return m_engine->has<NavAgent>(m_id);
   if (component == "NavLink")
     return m_engine->has<NavLink>(m_id);
+  if (component == "NavArea")
+    return m_engine->has<NavArea>(m_id);
   if (component == "Behavior")
     return m_engine->has<Behavior>(m_id);
   if (component == "Collision")
@@ -496,6 +498,8 @@ std::string GameEntity::agentState() const {
     return "arrived";
   case AgentState::Unreachable:
     return "unreachable";
+  case AgentState::Stuck:
+    return "stuck";
   case AgentState::Idle:
     break;
   }
@@ -521,6 +525,16 @@ void GameEntity::setNavLink(const NavLink &link) {
 void GameEntity::removeNavLink() {
   if (m_engine)
     m_engine->removeComponent<NavLink>(m_id);
+}
+
+void GameEntity::setNavArea(const NavArea &area) {
+  if (m_engine)
+    m_engine->getComponentManager().addInPlace<NavArea>(m_id) = area;
+}
+
+void GameEntity::removeNavArea() {
+  if (m_engine)
+    m_engine->removeComponent<NavArea>(m_id);
 }
 
 GameEntity GameEntity::navLink() const {

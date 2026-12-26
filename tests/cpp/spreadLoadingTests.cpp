@@ -45,7 +45,7 @@ std::string cubemapFile(const std::string &path, uint16_t value) {
 // The corners of every polygon of the map, in no order
 std::vector<std::vector<float>> polygonsOf(const NavigationSystem &navigation) {
   std::vector<std::vector<float>> polygons;
-  navigation.forEachPolygon(glm::vec3(0.0f), 1000.0f, [&](const glm::vec3 *corners, int count) {
+  navigation.forEachPolygon(glm::vec3(0.0f), 1000.0f, [&](const glm::vec3 *corners, int count, float) {
     std::vector<float> polygon;
     for (int i = 0; i < count; ++i)
       polygon.insert(polygon.end(), {corners[i].x, corners[i].y, corners[i].z});

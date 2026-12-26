@@ -37,12 +37,22 @@
 // character's `move`, or the Transform for an entity with no character). The crowd only decides where to go: bodies
 // still fall, climb and bump, and the crowd follows them, so an agent never drifts away from its body.
 //
+// What the map does not know of (a crate, a wall put up since, the player in a door) stops the body and not the crowd,
+// which would have it walk on the spot. An agent that gets nowhere for a second looks for a way past, by sweeping its
+// body through the physics world over the map, and goes by it before it goes on; two who meet where they cannot pass
+// make room, one of them. One that finds none is Stuck, for its script to do something about, and tries on. Agents held
+// up by others who go where they go, or who are there, only wait. See unstick and NavAgent::unstick.
+//
+// Areas: entities with a NavArea, and the paints of a Terrain, make ground cost more or less than its length. Each cost
+// is a kind of ground of its own polygons, so one added, moved, changed or gone has its tiles made again, as links do.
+//
 // Links: entities with a NavLink join two places the ground does not (see navLink.h). They are part of the tile their
 // near end is in; one added, moved, changed or gone has that tile made again. An agent that comes to one leaves the
 // crowd while it is taken across, and is put back in it where it lands. A character that is no agent climbs the ladders
 // among them at the game's word (climb; navigationClimbing.cpp), map or no map.
 
 #include "components/navAgent.h"
+#include "components/navArea.h"
 #include "components/navLink.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/systemManager.h"
@@ -126,9 +136,10 @@ public:
                                               const std::optional<NavigationAgentSize> &size = {}) const;
 
   // The map, for drawing it: calls `visit` with the corners (3 to 6, in order around it) of each
-  // polygon with a corner within `radius` of `center` sideways. The pointer is valid during the call.
+  // polygon with a corner within `radius` of `center` sideways, and what its ground costs (NavArea::cost). The pointer
+  // is valid during the call.
   void forEachPolygon(const glm::vec3 &center, float radius,
-                      const std::function<void(const glm::vec3 *corners, int count)> &visit,
+                      const std::function<void(const glm::vec3 *corners, int count, float cost)> &visit,
                       const std::optional<NavigationAgentSize> &size = {}) const;
   // The size of the map an agent walks: the smallest it fits in, or the widest when it fits in none; nothing without a
   // map
@@ -224,11 +235,12 @@ private:
   float m_agentTime = 0.0f; // game seconds the agents were updated for, to age the sight checks
   std::vector<std::pair<SightView, float>> m_sights; // with the time each was made at
   std::vector<LinkEvent> m_linkEvents;
-  void syncLinks(); // every map's
+  void syncChanges(); // of the links and the areas, on every map
   // Goes on with the tiles a map waits for. False while they are being made on the other thread.
   bool updateTiles(Map &map, bool inBackground);
   void crossLink(Entity entity, float deltaTime);
   bool endCrossing(Entity entity);
+  void unstick(Entity entity, float deltaTime);
   std::vector<Entity> agentsOn(Entity link) const; // those crossing it
   std::optional<LadderPlace> agentClimbing(Entity entity) const;
   // ---- Climbers (navigationClimbing.cpp) ----

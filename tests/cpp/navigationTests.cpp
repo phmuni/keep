@@ -496,14 +496,14 @@ TEST_CASE(navigation_empty_absurd_and_deterministic) {
 
   // Polygons to draw
   int polygons = 0;
-  nav.forEachPolygon(glm::vec3(0), 100.0f, [&polygons](const glm::vec3 *corners, int count) {
+  nav.forEachPolygon(glm::vec3(0), 100.0f, [&polygons](const glm::vec3 *corners, int count, float) {
     CHECK(count >= 3 && count <= 6);
     CHECK(corners != nullptr);
     ++polygons;
   });
   CHECK(polygons > 3);
   int far = 0;
-  nav.forEachPolygon(glm::vec3(1000, 0, 1000), 10.0f, [&far](const glm::vec3 *, int) { ++far; });
+  nav.forEachPolygon(glm::vec3(1000, 0, 1000), 10.0f, [&far](const glm::vec3 *, int, float) { ++far; });
   CHECK_EQ(far, 0);
 
   nav.clear();
@@ -511,7 +511,7 @@ TEST_CASE(navigation_empty_absurd_and_deterministic) {
   CHECK(nav.findPath(glm::vec3(-10, 0, -5), glm::vec3(10, 0, 5)).empty());
   CHECK(!nav.isWalkable(glm::vec3(-10, 0, 0)));
   CHECK(nav.getLastPath().empty());
-  nav.forEachPolygon(glm::vec3(0), 100.0f, [](const glm::vec3 *, int) { CHECK(false); });
+  nav.forEachPolygon(glm::vec3(0), 100.0f, [](const glm::vec3 *, int, float) { CHECK(false); });
 }
 
 // Islands smaller than minRegionArea are dropped, larger ones (cut off from the rest) stay: the top of a tall box has

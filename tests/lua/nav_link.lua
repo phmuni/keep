@@ -26,4 +26,22 @@ test.run(function()
   test.ok(nav.path(vec3(-8, 0, 0), vec3(8, 0, 0)) == nil, "no way without it")
   test.ok(not pcall(function() link:setNavLink({ type = "fly" }) end), "an unknown type is an error")
   test.ok(not pcall(function() link:setNavLink({ radius = 0 / 0 }) end), "and a value that is no number")
+
+  -- NavArea: ground that costs more
+  local mud = engine.create("Mud", { position = vec3(-5, 0, 0) })
+  mud:setNavArea({ size = vec3(2, 1, 6), cost = 10 })
+  test.ok(mud:has("NavArea"), "the component is there")
+  test.ok(nav.build({ min = vec3(-12, -3, -6), max = vec3(12, 8, 6) }), "the map is built")
+  local function widest()
+    local most = 0
+    for _, point in ipairs(nav.path(vec3(-8, 0, 0), vec3(-2.5, 0, 0))) do most = math.max(most, math.abs(point.z)) end
+    return most
+  end
+  test.ok(widest() > 2.5, "around it")
+  mud:removeNavArea()
+  wait(0.5)
+  test.ok(not mud:has("NavArea"), "taken off")
+  test.ok(widest() < 0.5, "straight on")
+  test.ok(not pcall(function() mud:setNavArea({ cost = 0 }) end), "a cost of nothing is an error")
+  test.ok(not pcall(function() mud:setNavArea({ size = vec3(0 / 0, 1, 1) }) end), "and a value that is no number")
 end)

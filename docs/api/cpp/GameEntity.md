@@ -166,7 +166,7 @@ bool hasScript() const;
 
 ### `has`
 
-Whether it has the component: an engine one ("Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision", "ParticleEmitter", "Trail", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "Hitbox", "Hurtboxes", "Ragdoll", "SpringBones", "Behavior", "Parent") or a game component registered with Engine::registerComponent, by its name
+Whether it has the component: an engine one ("Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision", "ParticleEmitter", "Trail", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "NavArea", "Hitbox", "Hurtboxes", "Ragdoll", "SpringBones", "Behavior", "Parent") or a game component registered with Engine::registerComponent, by its name
 
 ```cpp
 bool has(std::string_view component) const;
@@ -446,7 +446,7 @@ void stopJointMotor();
 
 ### `moveTo`, `stopMoving`, `agentState`, `agentVelocity`, `setAgentSpeed`
 
-Navigation agent (see NavAgent and NavigationSystem): moveTo sends it to the walkable ground nearest to the point (within a unit), and it walks there around walls and other agents; false, and it stays as it was, when it has no NavAgent (a warning), there is no navigation map (nav.build) or no ground near the point. stopMoving stops it. agentState is "idle" (nowhere to go), "moving", "arrived" (within its stoppingDistance of the target) or "unreachable" (no way there: it goes to the nearest point it can reach). agentVelocity is its velocity on the ground. setAgentSpeed changes the NavAgent's maxSpeed.
+Navigation agent (see NavAgent and NavigationSystem): moveTo sends it to the walkable ground nearest to the point (within a unit), and it walks there around walls and other agents; false, and it stays as it was, when it has no NavAgent (a warning), there is no navigation map (nav.build) or no ground near the point. stopMoving stops it. agentState is "idle" (nowhere to go), "moving", "arrived" (within its stoppingDistance of the target) or "unreachable" (no way there: it goes to the nearest point it can reach) or "stuck" (something is in its way, and it found no way around it nor made room: it goes on trying; see NavAgent::unstick). agentVelocity is its velocity on the ground. setAgentSpeed changes the NavAgent's maxSpeed.
 
 ```cpp
 bool moveTo(const glm::vec3 &point);
@@ -456,13 +456,22 @@ glm::vec3 agentVelocity() const;
 void setAgentSpeed(float speed);
 ```
 
-### `setNavLink`, `removeNavLink`, `navLink`, `finishNavLink`
+### `setNavLink`, `removeNavLink`
 
 NavLink (components/navLink.h): agents jump, climb or walk from this entity to `to` where the ground does not lead. setNavLink adds or replaces it. On an agent, navLink is the link's entity while it crosses one (none: valid() is false), and finishNavLink ends the crossing where the agent is: a script does when it is over a `manual` link. On a character that climbs one, navLink is its ladder and finishNavLink lets go of it.
 
 ```cpp
 void setNavLink(const NavLink &link);
 void removeNavLink();
+```
+
+### `setNavArea`, `removeNavArea`, `navLink`, `finishNavLink`
+
+NavArea (components/navArea.h): the walkable ground in a box around this entity costs more to walk on, or less, so that agents (and Engine's navigation().findPath) go around it or keep to it. setNavArea adds or replaces it.
+
+```cpp
+void setNavArea(const NavArea &area);
+void removeNavArea();
 GameEntity navLink() const;
 bool finishNavLink();
 ```

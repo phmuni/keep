@@ -12,6 +12,7 @@
 #include "components/hurtboxes.h"
 #include "components/joint.h"
 #include "components/navAgent.h"
+#include "components/navArea.h"
 #include "components/navLink.h"
 #include "components/parent.h"
 #include "components/ragdoll.h"
@@ -123,9 +124,9 @@ public:
   bool hasScript() const;
   // Whether it has the component: an engine one ("Model", "RigidBody", "CharacterController", "Light", "Camera",
   // "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision",
-  // "ParticleEmitter", "Trail", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "Hitbox", "Hurtboxes",
-  // "Ragdoll", "SpringBones", "Behavior", "Parent") or a game component registered with Engine::registerComponent, by
-  // its name
+  // "ParticleEmitter", "Trail", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "NavArea", "Hitbox",
+  // "Hurtboxes", "Ragdoll", "SpringBones", "Behavior", "Parent") or a game component registered with
+  // Engine::registerComponent, by its name
   bool has(std::string_view component) const;
 
   // Tags (see components/tags.h): labels to find groups of entities by (Engine::findTagged). Each tag is kept once, an
@@ -294,8 +295,9 @@ public:
   // (within a unit), and it walks there around walls and other agents; false, and it stays as it was, when it has no
   // NavAgent (a warning), there is no navigation map (nav.build) or no ground near the point. stopMoving stops it.
   // agentState is "idle" (nowhere to go), "moving", "arrived" (within its stoppingDistance of the target) or
-  // "unreachable" (no way there: it goes to the nearest point it can reach). agentVelocity is its velocity on the
-  // ground. setAgentSpeed changes the NavAgent's maxSpeed.
+  // "unreachable" (no way there: it goes to the nearest point it can reach) or "stuck" (something is in its way, and it
+  // found no way around it nor made room: it goes on trying; see NavAgent::unstick). agentVelocity is its velocity on
+  // the ground. setAgentSpeed changes the NavAgent's maxSpeed.
   bool moveTo(const glm::vec3 &point);
   void stopMoving();
   std::string agentState() const;
@@ -307,6 +309,10 @@ public:
   // On a character that climbs one, navLink is its ladder and finishNavLink lets go of it.
   void setNavLink(const NavLink &link);
   void removeNavLink();
+  // NavArea (components/navArea.h): the walkable ground in a box around this entity costs more to walk on, or less, so
+  // that agents (and Engine's navigation().findPath) go around it or keep to it. setNavArea adds or replaces it.
+  void setNavArea(const NavArea &area);
+  void removeNavArea();
   GameEntity navLink() const;
   bool finishNavLink();
   // For a character that is no NavAgent, the player's: gets on the ladder (an entity with a Climb NavLink) at the

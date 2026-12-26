@@ -4,7 +4,9 @@ The walkable map, agents that walk it, and links. Part of the [documentation](RE
 
 - [Finding paths](#finding-paths)
   - [Agents of several sizes](#agents-of-several-sizes)
+  - [Mud, roads: what the ground costs](#mud-roads-what-the-ground-costs)
 - [Enemies and navigation agents](#enemies-and-navigation-agents)
+  - [What is in the way](#what-is-in-the-way)
 - [Navigation links](#navigation-links)
 
 ## Finding paths
@@ -82,6 +84,31 @@ local path = nav.path(troll.position, goal, TROLL)     -- nav.walkable and nav.n
 C++: `NavigationSettings::sizes`, and an optional `NavigationAgentSize` as the last argument of `findPath`, `isWalkable` and
 `nearestWalkable`.
 
+### Mud, roads: what the ground costs
+
+Every way is the shortest one, unless some ground costs more. A `NavArea` is a box around its entity, turned and scaled with
+it, and the walkable ground inside counts as `cost` times as long: agents and `nav.path` go around mud when the way around
+is not much longer, and keep to a road that costs less than 1.
+
+```lua
+engine.create("Mud", { position = vec3(0, 0, 0) }):setNavArea({ size = vec3(6, 2, 12), cost = 5 })
+road:setNavArea({ size = vec3(3, 2, 60), cost = 0.5 })
+```
+
+- **Only the choice:** the speed on it stays the same. For mud that slows down who is in it, use a sensor and
+  `setAgentSpeed`. Nobody is kept out: with no other way, or a target in the mud, they walk through.
+- **Terrain:** each paint has a `navCost` too (View > Terrain, "Walk cost", under Paint). After painting in a game, call
+  `nav.rebuild` for the place, as after changing its heights.
+- **Several:** the smaller box counts where two overlap (boards across the mud), and any box goes over a terrain's paint.
+- **Changing it:** a box added, moved, changed or removed has its tiles of the map made again in the background: do not move
+  one every frame. A map tells 62 different costs apart; past those the nearest one is used. `cost` is from 0.05 to 1000.
+- **Off:** `enabled = false` on the area, or `heedCosts = false` on an agent that does not care, which then takes the
+  shortest way.
+- **Editor:** Add component > Nav Area. "Show navigation" draws the boxes, and the ground that costs more or less in its
+  own colors.
+
+C++: `NavArea`, `GameEntity::setNavArea`, `removeNavArea`, `TerrainLayer::navCost`.
+
 ## Enemies and navigation agents
 
 A `NavAgent` makes an entity walk the navigation map on its own: Detour's crowd (`DetourCrowd`, compiled with the rest of
@@ -99,7 +126,7 @@ one target costs about 0.03 ms a frame on an M-series Mac.
 ```lua
 local guard = engine.create("Guard", { position = vec3(0, 0.9, 0), character = true, agent = { maxSpeed = 3 } })
 guard:moveTo(player.position)        -- true, or false with no map / no ground within a unit of the point
-if guard:agentState() == "arrived" then ... end   -- "idle", "moving", "arrived" or "unreachable"
+if guard:agentState() == "arrived" then ... end   -- or "idle", "moving", "unreachable", "stuck"
 guard:setAgentSpeed(1.2)             -- the NavAgent's maxSpeed: a patrol's walk, a chase's run
 guard:stopMoving()
 if guard:canSee(player, { range = 12, angle = 110 }) then ... end   -- a field of view and a ray that walls block
@@ -123,6 +150,26 @@ in [`examples/assets/games/knight/ui/hud.rml`](../examples/assets/games/knight/u
 zero and gets up at the start with the pose blending back. The enemies turn their heads toward the player while they see him ([look-at](characters.md#look-at)), and every knight's feet stand on the steps and the ramp ([foot IK](characters.md#foot-ik)). Settings > Debug views > "Show agents" draws each agent's next path corners, target,
 velocity and state, and the vision cone of what called `canSee` lately (green when it saw its target).
 
+### What is in the way
+
+The map knows the static level. A crate, a wall that rose since, or somebody who just stands there is not on it. An agent
+that wants to walk and has gotten nowhere for a second does something about it (`unstick`, on by default):
+
+- **Around it:** it looks to both sides, up to 5 units, for a way past that is free of bodies and on the map, and takes the
+  nearest. A light crate is still pushed.
+- **Head-on:** of two who meet in a door, one goes back, stands beside the way until the other is through, and goes on.
+- **No way:** `agentState()` is `"stuck"`. It keeps trying, every two seconds, and goes on by itself once the way is free; the
+  script may do something better meanwhile. A [behavior tree](ai.md)'s Move To fails, so that the tree does something else
+  (with `nearest` it waits).
+- **Waiting is not being stuck:** those who crowd around one target, or stand in line for a door, wait for their turn.
+
+```lua
+if self:agentState() == "stuck" then self:strike() end      -- the crate that shuts the door
+```
+
+An agent that stands still in a door does not make room, as it is not going anywhere. With `unstick = false` an agent goes on
+walking against what is there, and says `"moving"`.
+
 ## Navigation links
 
 A `NavLink` joins two places the ground does not: a gap to jump, a ledge to drop from, a ladder. One end is its entity's
@@ -142,8 +189,8 @@ end
 ```
 
 - **Ends:** each needs walkable ground within `radius` (0.6) of it and about a step up or down. The map stays an agent's
-  radius away from edges, so put them a little inside. The far end must be in the same tile of the map as the near one or
-  in one beside it: up to 12.8 units always is, at the default cell size. A longer link is warned about and ignored.
+  radius away from edges, so put them a little inside. They may be any distance
+  apart, on the same map.
 - **Types:** `jump` goes over an arc that clears the higher end by `jumpHeight`, in the time a thrown body takes; `climb`
   goes up in front of the wall and over the edge at half the agent's `maxSpeed` (see [Ladders](#ladders)); `walk` one at its speed, on its feet: `onGround` stays true and
   `velocity` is the walk's, so the walking animation goes on (over the others it is off the ground). `duration` sets the seconds instead.

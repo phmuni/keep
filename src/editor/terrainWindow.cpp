@@ -187,6 +187,8 @@ void TerrainWindow::drawGroundTab(Engine &engine, Terrain &terrain, Tab tab, SDL
       ImGui::DragFloat("Tile", &layer.tile, 0.05f, 0.1f, 500.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
       tip("World units the texture covers before it repeats");
       ImGui::SliderFloat("Roughness", &layer.roughness, 0.05f, 1.0f, "%.2f");
+      ImGui::DragFloat("Walk cost", &layer.navCost, 0.05f, 0.05f, 1000.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+      tip("For navigation agents: a unit of it counts as this many of plain ground. Mud 5, a road 0.5");
       ImGui::TreePop();
     }
     ImGui::PopID();

@@ -130,7 +130,7 @@ Takes its trail off, ribbon and all.
 
 ### `Entity:has(component)`
 
-Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator", "Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "Hurtboxes", "Ragdoll", "SpringBones", "Behavior", "Parent" or "Hidden", or a game component registered in C++ (by the name it was registered with).
+Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator", "Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "Hurtboxes", "Ragdoll", "SpringBones", "NavAgent", "NavLink", "NavArea", "Behavior", "Parent" or "Hidden", or a game component registered in C++ (by the name it was registered with).
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -605,9 +605,9 @@ Makes a NavAgent stop and forget where it was going; its agentState is "idle".
 
 ### `Entity:agentState()`
 
-What a NavAgent is doing: "idle" (nowhere to go), "moving", "arrived" (within its stoppingDistance of the target) or "unreachable" (no way to the target: it goes to the nearest point it can reach, and stays "unreachable").
+What a NavAgent is doing: "idle" (nowhere to go), "moving", "arrived" (within its stoppingDistance of the target) or "unreachable" (no way to the target: it goes to the nearest point it can reach, and stays "unreachable"), or "stuck" (something the map does not know of is in its way, a crate or somebody, and it found no way around: it goes on trying, and the script may have it strike the crate, or go elsewhere).
 
-Returns `"idle"|"moving"|"arrived"|"unreachable"`.
+Returns `"idle"|"moving"|"arrived"|"unreachable"|"stuck"`.
 
 ### `Entity:agentVelocity()`
 
@@ -695,6 +695,26 @@ Makes this entity a link of the navigation map, replacing the one it has: agents
 ### `Entity:removeNavLink()`
 
 Takes its link off.
+
+### NavAreaOptions
+
+| Field | Type | |
+| --- | --- | --- |
+| `size` | `vec3` (optional) | Of the box, in the entity's own space, with the entity in its middle (default vec3(4, 2, 4)) |
+| `cost` | `number` (optional) | A unit of it counts as this many units of plain ground; under 1 is preferred, as a road (default 5; 0.05 to 1000) |
+| `enabled` | `boolean` (optional) | Off: as if it were not there (default true) |
+
+### `Entity:setNavArea(options)`
+
+Makes the walkable ground in a box around this entity cost more to walk on, or less, replacing the area it has: agents (and nav.path) go around mud when the way around is not much longer, and keep to a road. Only the way they choose changes, not their speed. Where two overlap the smaller one counts. The part of the map it is in is made again.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `options` | `NavAreaOptions` |  |
+
+### `Entity:removeNavArea()`
+
+Takes its area off: the ground is plain again.
 
 ### `Entity:navLink()`
 

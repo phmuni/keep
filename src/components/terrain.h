@@ -16,10 +16,11 @@ struct TerrainLayer {
   glm::vec3 color{1.0f}; // times the texture
   float tile = 4.0f;     // world units the texture covers before it repeats
   float roughness = 0.9f;
+  float navCost = 1.0f; // of walking on it, for agents that choose a way: as NavArea::cost
 
   bool operator==(const TerrainLayer &other) const {
     return texture == other.texture && normalMap == other.normalMap && color == other.color && tile == other.tile &&
-           roughness == other.roughness;
+           roughness == other.roughness && navCost == other.navCost;
   }
 };
 

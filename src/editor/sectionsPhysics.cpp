@@ -99,6 +99,13 @@ void ComponentSections::draw(NavAgent &agent, Engine &engine, Entity entity) {
   ImGui::Checkbox("Use links##navagent", &agent.useLinks);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Goes over Nav Links: jumps, ladders");
+  ImGui::Checkbox("Heed ground costs##navagent", &agent.heedCosts);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Goes around costly ground and keeps to cheap one: Nav Areas, the paint of a Terrain");
+  ImGui::Checkbox("Get unstuck##navagent", &agent.unstick);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Getting nowhere for a second, it looks for a way around what is there, or makes room for who\n"
+                      "comes the other way. Its state is \"stuck\" when it finds none.");
   const NavigationSystem &navigation = engine.getSystemManager().getSystem<NavigationSystem>();
   if (const std::optional<NavigationAgentSize> map = navigation.mapSizeFor({agent.radius, agent.height})) {
     if (agent.radius > map->radius + 0.001f || agent.height > map->height + 0.001f) {
@@ -114,9 +121,21 @@ void ComponentSections::draw(NavAgent &agent, Engine &engine, Entity entity) {
   ImGui::Text("State: %s", state == AgentState::Moving        ? "moving"
                            : state == AgentState::Arrived     ? "arrived"
                            : state == AgentState::Unreachable ? "unreachable"
+                           : state == AgentState::Stuck       ? "stuck"
                                                               : "idle");
   if (!engine.getComponentManager().has<CharacterController>(entity))
     ImGui::TextDisabled("Without a Character Controller the Transform is at its feet.");
+}
+
+void ComponentSections::draw(NavArea &area) {
+  ImGui::Checkbox("Enabled##navarea", &area.enabled);
+  ImGui::DragFloat3("Size##navarea", &area.size.x, 0.05f, 0.01f, 10000.0f, "%.2f");
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Of the box around the entity, which turns and scales with it. The ground inside has the cost.");
+  ImGui::DragFloat("Cost##navarea", &area.cost, 0.05f, 0.05f, 1000.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("A unit of it counts as this many of plain ground: agents go around mud (5) when the way around\n"
+                      "is not much longer, and keep to a road (0.5). It does not change their speed.");
 }
 
 void ComponentSections::draw(Hitbox &hitbox, Engine &engine, Entity entity) {

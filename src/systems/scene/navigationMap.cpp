@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <limits>
 #include <numeric>
@@ -35,6 +36,40 @@ struct RecastDeleters {
   void operator()(rcPolyMeshDetail *p) const { rcFreePolyMeshDetail(p); }
 };
 template <typename T> using RecastPtr = std::unique_ptr<T, RecastDeleters>;
+
+constexpr size_t kMaxKinds = 62; // of ground: Recast has 6 bits for them, and keeps 0 and 63
+constexpr float kLeastCost = 0.05f, kMostCost = 1000.0f;
+float usableCost(float cost) { return std::isfinite(cost) ? std::clamp(cost, kLeastCost, kMostCost) : 1.0f; }
+
+// Gives the ground that can be walked on its kind: the terrain's paint, and the boxes over it
+template <typename Input> void markKinds(rcCompactHeightfield &field, const Input &input) {
+  const auto recastKind = [](unsigned char kind) { return kind == 0 ? RC_WALKABLE_AREA : kind; };
+  const float above = field.ch * 2.0f; // a surface is up to a voxel off, and a box may end right on the ground
+  for (int z = 0; z < field.height; ++z)
+    for (int x = 0; x < field.width; ++x) {
+      const rcCompactCell &cell = field.cells[x + z * field.width];
+      for (unsigned i = cell.index; i < cell.index + cell.count; ++i) {
+        if (field.areas[i] == RC_NULL_AREA)
+          continue;
+        const glm::vec3 at(field.bmin[0] + (static_cast<float>(x) + 0.5f) * field.cs,
+                           field.bmin[1] + static_cast<float>(field.spans[i].y) * field.ch,
+                           field.bmin[2] + (static_cast<float>(z) + 0.5f) * field.cs);
+        if (!input.ground.empty()) {
+          const auto &[height, kind] = input.ground[static_cast<size_t>(x + z * field.width)];
+          if (std::abs(height - at.y) <= above + field.cs) // (its own ground, not a bridge over it)
+            field.areas[i] = recastKind(kind);
+        }
+        for (const auto &area : input.areas) {
+          const auto inside = [&](float lift) {
+            const glm::vec3 p(area.toBox * glm::vec4(at.x, at.y + lift, at.z, 1.0f));
+            return std::max({std::abs(p.x), std::abs(p.y), std::abs(p.z)}) <= 0.5f;
+          };
+          if (inside(0.0f) || inside(above) || inside(-above))
+            field.areas[i] = recastKind(area.kind);
+        }
+      }
+    }
+}
 } // namespace
 
 bool NavigationSystem::Map::setup(const NavigationSettings &s, const glm::vec3 &min, const glm::vec3 &max) {
@@ -103,7 +138,8 @@ bool NavigationSystem::Map::createMesh() {
   avoidance.adaptiveRings = 3;
   avoidance.adaptiveDepth = 3;
   crowd->setObstacleAvoidanceParams(static_cast<int>(AgentAvoidance::High), &avoidance);
-  crowd->getEditableFilter(kFilterNoLinks)->setExcludeFlags(kFlagLink);
+  for (const unsigned char without : {kFilterNoLinks, static_cast<unsigned char>(kFilterNoLinks | kFilterNoCosts)})
+    crowd->getEditableFilter(without)->setExcludeFlags(kFlagLink);
   return true;
 }
 
@@ -122,6 +158,7 @@ size_t NavigationSystem::Map::buildTiles(const std::vector<std::pair<int, int>> 
   for (TileData &tile : makeTiles(tiles, workers))
     if (installTile(std::move(tile)) != TileResult::Empty)
       ++withGeometry;
+  joinLongLinks();
   return withGeometry;
 }
 
@@ -142,20 +179,63 @@ NavigationSystem::Map::TileInput NavigationSystem::Map::collectTile(int tx, int 
   input.low = low;
   input.high = high;
   for (const auto &[entity, link] : links) {
-    if (tileOf(link.mapFrom) != std::make_pair(tx, tz))
+    const auto add = [&input, &placed = link, id = static_cast<unsigned int>(entity)](const glm::vec3 &from,
+                                                                                      const glm::vec3 &to) {
+      input.linkEnds.insert(input.linkEnds.end(), {from.x, from.y, from.z, to.x, to.y, to.z});
+      input.linkRadii.push_back(placed.radius);
+      input.linkDirections.push_back(placed.bidirectional ? DT_OFFMESH_CON_BIDIR : 0);
+      input.linkEntities.push_back(id);
+    };
+    const bool starts = tileOf(link.mapFrom) == std::make_pair(tx, tz);
+    if (starts)
+      add(link.mapFrom, link.mapTo);
+    // One that begins in another tile is not kept in this one, but Detour makes room for the joint where it ends: what
+    // joinLongLinks needs in the tiles of both ends
+    if (isLong(link) && (starts || tileOf(link.mapTo) == std::make_pair(tx, tz)))
+      add(starts ? link.mapTo : link.mapFrom, starts ? link.mapFrom : link.mapTo);
+  }
+
+  const auto touches = [&](const glm::vec3 &from, const glm::vec3 &to) {
+    return from.x <= high.x && to.x >= low.x && from.z <= high.z && to.z >= low.z;
+  };
+  std::vector<std::pair<Entity, const PlacedArea *>> boxes;
+  for (const auto &[entity, area] : areas)
+    if (touches(area.low, area.high))
+      boxes.emplace_back(entity, &area);
+  std::sort(boxes.begin(), boxes.end(), [](const auto &a, const auto &b) {
+    return a.second->volume != b.second->volume ? a.second->volume > b.second->volume : a.first < b.first;
+  });
+  for (const auto &[entity, area] : boxes)
+    input.areas.push_back({glm::inverse(area->box), kindOf(area->cost)});
+  for (const auto &[entity, layers] : grounds) {
+    const Terrain *terrain = components.tryGet<Terrain>(entity);
+    const Transform *transform = components.tryGet<Transform>(entity);
+    if (!terrain || !terrain->data || !transform)
       continue;
-    input.linkEnds.insert(input.linkEnds.end(),
-                          {link.mapFrom.x, link.mapFrom.y, link.mapFrom.z, link.mapTo.x, link.mapTo.y, link.mapTo.z});
-    input.linkRadii.push_back(link.radius);
-    input.linkDirections.push_back(link.bidirectional ? DT_OFFMESH_CON_BIDIR : 0);
-    input.linkEntities.push_back(static_cast<unsigned int>(entity));
+    const glm::vec3 half(terrain->size * 0.5f, 0.0f, terrain->size * 0.5f);
+    if (!touches(transform->position - half, transform->position + half))
+      continue;
+    const int width = kTileVoxels + borderSize * 2;
+    if (input.ground.empty())
+      input.ground.assign(static_cast<size_t>(width) * width, {std::numeric_limits<float>::infinity(), 0});
+    for (int z = 0; z < width; ++z)
+      for (int x = 0; x < width; ++x) {
+        const float atX = low.x + (static_cast<float>(x) + 0.5f) * voxel;
+        const float atZ = low.z + (static_cast<float>(z) + 0.5f) * voxel;
+        const std::optional<float> height = terrain::heightAt(*terrain, transform->position, atX, atZ);
+        const int layer = height ? terrain::layerAt(*terrain, transform->position, atX, atZ) : -1;
+        if (layer >= 0)
+          input.ground[static_cast<size_t>(z) * width + x] = {*height, kindOf(layers[static_cast<size_t>(layer)])};
+      }
   }
   return input;
 }
 
 NavigationSystem::Map::TileResult NavigationSystem::Map::installTile(TileData tile) {
-  if (const dtTileRef old = mesh->getTileRefAt(tile.tx, tile.tz, 0))
+  if (const dtTileRef old = mesh->getTileRefAt(tile.tx, tile.tz, 0)) {
+    partLongLinks(static_cast<int>(mesh->decodePolyIdTile(static_cast<dtPolyRef>(old))));
     mesh->removeTile(old, nullptr, nullptr);
+  }
   if (tile.tooTall > 0.0f && !warnedHeight) {
     LOG_W("[Navigation] A tile is %.0f units tall, more than %d voxels: leaving it out; use a lower top or a bigger "
           "cell size",
@@ -258,7 +338,11 @@ NavigationSystem::Map::TileResult NavigationSystem::Map::makeTile(const TileSett
       !rcBuildCompactHeightfield(&context, config.walkableHeight, config.walkableClimb, *heightfield, *compact))
     return TileResult::Failed;
   heightfield.reset();
-  if (!rcErodeWalkableArea(&context, config.walkableRadius, *compact) || !rcBuildDistanceField(&context, *compact) ||
+  if (!rcErodeWalkableArea(&context, config.walkableRadius, *compact))
+    return TileResult::Failed;
+  if (!input.areas.empty() || !input.ground.empty())
+    markKinds(*compact, input);
+  if (!rcBuildDistanceField(&context, *compact) ||
       !rcBuildRegions(&context, *compact, config.borderSize, config.minRegionArea, config.mergeRegionArea))
     return TileResult::Failed;
 
@@ -282,7 +366,8 @@ NavigationSystem::Map::TileResult NavigationSystem::Map::makeTile(const TileSett
     return TileResult::Failed;
   }
   for (int i = 0; i < polyMesh->npolys; ++i) {
-    polyMesh->areas[i] = 0;
+    if (polyMesh->areas[i] == RC_WALKABLE_AREA)
+      polyMesh->areas[i] = 0;
     polyMesh->flags[i] = kFlagWalk;
   }
   // A voxel column's top is its surface rounded up to the next voxel, so every height is too high by half a voxel
@@ -525,6 +610,7 @@ void NavigationSystem::Map::finishTiles(bool wait) {
     return;
   for (TileData &tile : making.get())
     installTile(std::move(tile));
+  joinLongLinks();
   makingCount = 0;
 }
 
@@ -547,13 +633,24 @@ bool NavigationSystem::Map::settleLinks() {
     queueTileAt(link.mapFrom);
     link.mapFrom = *from;
     link.mapTo = *to;
-    queueTileAt(link.mapFrom);
+    queueLink(link);
     moved = true;
   }
   return moved;
 }
 
-void NavigationSystem::Map::syncLinks(bool warns) {
+bool NavigationSystem::Map::isLong(const PlacedLink &link) const {
+  const std::pair<int, int> from = tileOf(link.mapFrom), to = tileOf(link.mapTo);
+  return std::abs(from.first - to.first) > 1 || std::abs(from.second - to.second) > 1;
+}
+
+void NavigationSystem::Map::queueLink(const PlacedLink &link) {
+  queueTileAt(link.mapFrom);
+  if (isLong(link))
+    queueTileAt(link.mapTo); // with room for it
+}
+
+void NavigationSystem::Map::syncLinks() {
   for (auto it = links.begin(); it != links.end();) {
     const NavLink *link = components.tryGet<NavLink>(it->first);
     if (link && link->enabled && components.has<Transform>(it->first)) {
@@ -581,14 +678,220 @@ void NavigationSystem::Map::syncLinks(bool warns) {
       queueTileAt(old.mapFrom);
     }
     links[entity] = placed;
-    queueTileAt(placed.from);
-    const auto nearTile = tileOf(placed.from), farTile = tileOf(to);
-    if (warns && (std::abs(nearTile.first - farTile.first) > 1 || std::abs(nearTile.second - farTile.second) > 1))
-      LOG_W(
-          "[Navigation] The NavLink of entity %d is too long (%.1f units): its ends must be in the same tile of the map "
-          "or in two side by side (tiles are %.1f units)",
-          entity, glm::distance(placed.from, to), tileWorld);
+    queueLink(placed);
   });
+}
+
+void NavigationSystem::Map::syncAreas() {
+  const auto queueBox = [this](const glm::vec3 &low, const glm::vec3 &high) {
+    for (const std::pair<int, int> &tile : tilesTouching(low, high))
+      queueTile(tile);
+  };
+  for (auto it = areas.begin(); it != areas.end();) {
+    const NavArea *area = components.tryGet<NavArea>(it->first);
+    if (area && area->enabled && components.has<Transform>(it->first)) {
+      ++it;
+      continue;
+    }
+    queueBox(it->second.low, it->second.high);
+    it = areas.erase(it);
+  }
+  components.forEachComponent<NavArea>([&](Entity entity, NavArea &area) {
+    const Transform *transform = components.tryGet<Transform>(entity);
+    if (!area.enabled || !transform)
+      return;
+    PlacedArea placed;
+    placed.box = glm::scale(TransformSystem::calculateModelMatrix(*transform), glm::max(area.size, glm::vec3(0.01f)));
+    placed.cost = usableCost(area.cost);
+    placed.low = glm::vec3(std::numeric_limits<float>::max());
+    placed.high = -placed.low;
+    for (int corner = 0; corner < 8; ++corner) {
+      const glm::vec3 at(placed.box * glm::vec4((corner & 1) ? 0.5f : -0.5f, (corner & 2) ? 0.5f : -0.5f,
+                                                (corner & 4) ? 0.5f : -0.5f, 1.0f));
+      placed.low = glm::min(placed.low, at);
+      placed.high = glm::max(placed.high, at);
+    }
+    placed.volume = std::abs(glm::determinant(glm::mat3(placed.box)));
+    if (!std::isfinite(glm::dot(placed.low, placed.low) + glm::dot(placed.high, placed.high)) ||
+        !(placed.volume > 1e-9f))
+      return;
+    const auto had = areas.find(entity);
+    if (had != areas.end()) {
+      const PlacedArea &old = had->second;
+      float moved = 0.0f;
+      for (int column = 0; column < 4; ++column)
+        moved = std::max(moved, glm::distance(old.box[column], placed.box[column]));
+      if (old.cost == placed.cost && moved <= kLinkMoved)
+        return;
+      queueBox(old.low, old.high);
+    }
+    addCost(placed.cost);
+    areas[entity] = placed;
+    queueBox(placed.low, placed.high);
+  });
+
+  const auto queueGround = [&](Entity entity) {
+    const Terrain *terrain = components.tryGet<Terrain>(entity);
+    const Transform *transform = components.tryGet<Transform>(entity);
+    if (!terrain || !transform)
+      return; // gone, and its ground with it: whoever took it away has the map made again
+    const glm::vec3 half(terrain->size * 0.5f, 0.0f, terrain->size * 0.5f);
+    queueBox(transform->position - half, transform->position + half);
+  };
+  for (auto it = grounds.begin(); it != grounds.end();)
+    it = components.has<Terrain>(it->first) ? std::next(it) : grounds.erase(it);
+  components.forEachComponent<Terrain>([&](Entity entity, Terrain &terrain) {
+    LayerCosts layers;
+    for (size_t i = 0; i < layers.size(); ++i)
+      layers[i] = usableCost(terrain.layers[i].navCost);
+    const auto had = grounds.find(entity);
+    const bool plain = std::all_of(layers.begin(), layers.end(), [](float cost) { return cost == 1.0f; });
+    if (had == grounds.end() ? plain : had->second == layers)
+      return;
+    if (plain) {
+      grounds.erase(had);
+    } else {
+      for (const float cost : layers)
+        addCost(cost);
+      grounds[entity] = layers;
+    }
+    queueGround(entity);
+  });
+}
+
+// The number of the kind of ground with that cost, or with the nearest there is
+unsigned char NavigationSystem::Map::kindOf(float cost) const {
+  const auto nearest = std::min_element(costs.begin(), costs.end(), [cost](float a, float b) {
+    return std::abs(std::log(a / cost)) < std::abs(std::log(b / cost));
+  });
+  return static_cast<unsigned char>(nearest - costs.begin());
+}
+
+void NavigationSystem::Map::addCost(float cost) {
+  if (std::find(costs.begin(), costs.end(), cost) != costs.end() || costs.size() > kMaxKinds)
+    return;
+  costs.push_back(cost);
+  applyCosts();
+}
+
+void NavigationSystem::Map::applyCosts() {
+  // Detour takes the straight line to the goal, at a cost of 1, for the least that is left of a way: with ground
+  // cheaper than that it would miss the best one, so the cheapest there is counts as 1
+  const float least = *std::min_element(costs.begin(), costs.end());
+  for (size_t kind = 0; kind < costs.size(); ++kind)
+    for (dtQueryFilter *each : {&filter, crowd->getEditableFilter(0), crowd->getEditableFilter(kFilterNoLinks)})
+      each->setAreaCost(static_cast<int>(kind), costs[kind] / least);
+}
+
+// ---- Long links ----
+
+namespace {
+// (Detour gives out its tiles to read only, and has nothing of its own to join two that are not side by side)
+dtMeshTile *tileToChange(const dtNavMesh &mesh, unsigned int index) {
+  return const_cast<dtMeshTile *>(mesh.getTile(static_cast<int>(index)));
+}
+
+bool addLink(dtMeshTile &tile, dtPoly &poly, dtPolyRef to, unsigned char edge) {
+  const unsigned int index = tile.linksFreeList;
+  if (index == DT_NULL_LINK)
+    return false;
+  dtLink &link = tile.links[index];
+  tile.linksFreeList = link.next;
+  link.ref = to;
+  link.edge = edge;
+  link.side = 0xff;
+  link.bmin = link.bmax = 0;
+  link.next = poly.firstLink;
+  poly.firstLink = index;
+  return true;
+}
+
+void dropLink(dtMeshTile &tile, dtPoly &poly, dtPolyRef to) {
+  for (unsigned int *at = &poly.firstLink; *at != DT_NULL_LINK; at = &tile.links[*at].next) {
+    const unsigned int index = *at;
+    if (tile.links[index].ref != to)
+      continue;
+    *at = tile.links[index].next;
+    tile.links[index].next = tile.linksFreeList;
+    tile.linksFreeList = index;
+    return;
+  }
+}
+} // namespace
+
+void NavigationSystem::Map::partLongLinks(int tile) {
+  const auto parted = std::remove_if(longJoints.begin(), longJoints.end(), [&](const LongJoint &joint) {
+    unsigned int salt, nearTile, farTile, connection, landing;
+    mesh->decodePolyId(joint.connection, salt, nearTile, connection);
+    mesh->decodePolyId(joint.landing, salt, farTile, landing);
+    if (static_cast<int>(nearTile) != tile && static_cast<int>(farTile) != tile)
+      return false;
+    dtMeshTile &from = *tileToChange(view(), nearTile), &to = *tileToChange(view(), farTile);
+    dropLink(from, from.polys[connection], joint.landing);
+    dropLink(to, to.polys[landing], joint.connection);
+    return true;
+  });
+  longJoints.erase(parted, longJoints.end());
+}
+
+void NavigationSystem::Map::joinLongLinks() {
+  for (const auto &[entity, link] : links) {
+    if (!isLong(link))
+      continue; // Detour's own
+    const std::pair<int, int> nearTile = tileOf(link.mapFrom);
+    const dtMeshTile *found = view().getTileAt(nearTile.first, nearTile.second, 0);
+    if (!found || !found->header)
+      continue;
+    const dtPolyRef foundBase = mesh->getPolyRefBase(found);
+    dtMeshTile &from = *tileToChange(view(), mesh->decodePolyIdTile(foundBase));
+    const dtOffMeshConnection *end = from.offMeshCons + from.header->offMeshConCount;
+    const dtOffMeshConnection *connection = from.offMeshCons;
+    while (connection != end && connection->userId != static_cast<unsigned int>(entity))
+      ++connection;
+    if (connection == end)
+      continue;
+    dtPoly &way = from.polys[connection->poly];
+    if (way.firstLink == DT_NULL_LINK || joined(from, way))
+      continue; // no ground at its near end; or done
+
+    // The ground nearest to the far end, as Detour looks for it: within its radius, and a step up or down
+    const glm::vec3 to = glm::make_vec3(&connection->pos[3]), reach(connection->rad, 0.0f, connection->rad);
+    const float step = static_cast<float>(walkableClimb) * voxelHeight;
+    float best = std::numeric_limits<float>::max();
+    glm::vec3 place(0.0f);
+    dtPolyRef landing = 0;
+    for (const auto &[tx, tz] : tilesTouching(to - reach, to + reach)) {
+      const dtMeshTile *tile = view().getTileAt(tx, tz, 0);
+      for (int p = 0; tile && tile->header && p < tile->header->polyCount; ++p) {
+        if (tile->polys[p].getType() == DT_POLYTYPE_OFFMESH_CONNECTION)
+          continue;
+        const dtPolyRef ref = mesh->getPolyRefBase(tile) | static_cast<dtPolyRef>(p);
+        glm::vec3 closest;
+        if (dtStatusFailed(query->closestPointOnPoly(ref, glm::value_ptr(to), glm::value_ptr(closest), nullptr)))
+          continue;
+        const glm::vec3 off = closest - to;
+        if (off.x * off.x + off.z * off.z > connection->rad * connection->rad || std::abs(off.y) > step ||
+            glm::dot(off, off) >= best)
+          continue;
+        best = glm::dot(off, off);
+        place = closest;
+        landing = ref;
+      }
+    }
+    if (!landing)
+      continue;
+    const dtPolyRef own = foundBase | static_cast<dtPolyRef>(connection->poly);
+    dtMeshTile &farther = *tileToChange(view(), mesh->decodePolyIdTile(landing));
+    if (!addLink(from, way, landing, 1))
+      continue;
+    dtVcopy(&from.verts[way.verts[1] * 3], glm::value_ptr(place));
+    if (link.bidirectional && !addLink(farther, farther.polys[mesh->decodePolyIdPoly(landing)], own, 0xff)) {
+      dropLink(from, way, landing); // no room there (its ground is in a tile beside that of its end): not half a link
+      LOG_W("[Navigation] The NavLink of entity %d finds no room at its far end: too many end there", entity);
+      continue;
+    }
+    longJoints.push_back({own, landing});
+  }
 }
 
 bool NavigationSystem::Map::isLinkConnected(Entity link) const {

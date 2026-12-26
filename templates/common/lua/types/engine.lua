@@ -358,7 +358,7 @@ function Entity:addTrail() end
 function Entity:removeTrail() end
 
 ---Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator",
----"Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "Hurtboxes", "Ragdoll", "SpringBones", "Behavior", "Parent" or "Hidden", or a game component
+---"Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "Hurtboxes", "Ragdoll", "SpringBones", "NavAgent", "NavLink", "NavArea", "Behavior", "Parent" or "Hidden", or a game component
 ---registered in C++ (by the name it was registered with).
 ---@param component string
 ---@return boolean
@@ -665,8 +665,10 @@ function Entity:moveTo(point) end
 function Entity:stopMoving() end
 
 ---What a NavAgent is doing: "idle" (nowhere to go), "moving", "arrived" (within its stoppingDistance of the target) or
----"unreachable" (no way to the target: it goes to the nearest point it can reach, and stays "unreachable").
----@return "idle"|"moving"|"arrived"|"unreachable"
+---"unreachable" (no way to the target: it goes to the nearest point it can reach, and stays "unreachable"), or "stuck"
+---(something the map does not know of is in its way, a crate or somebody, and it found no way around: it goes on trying,
+---and the script may have it strike the crate, or go elsewhere).
+---@return "idle"|"moving"|"arrived"|"unreachable"|"stuck"
 function Entity:agentState() end
 
 ---The velocity a NavAgent walks with, on the ground (y is 0): feed its length to an animation's `speed`.
@@ -724,6 +726,20 @@ function Entity:setNavLink(options) end
 
 ---Takes its link off.
 function Entity:removeNavLink() end
+
+---@class NavAreaOptions
+---@field size? vec3 Of the box, in the entity's own space, with the entity in its middle (default vec3(4, 2, 4))
+---@field cost? number A unit of it counts as this many units of plain ground; under 1 is preferred, as a road (default 5; 0.05 to 1000)
+---@field enabled? boolean Off: as if it were not there (default true)
+
+---Makes the walkable ground in a box around this entity cost more to walk on, or less, replacing the area it has: agents
+---(and nav.path) go around mud when the way around is not much longer, and keep to a road. Only the way they choose
+---changes, not their speed. Where two overlap the smaller one counts. The part of the map it is in is made again.
+---@param options NavAreaOptions
+function Entity:setNavArea(options) end
+
+---Takes its area off: the ground is plain again.
+function Entity:removeNavArea() end
 
 ---The link this NavAgent is crossing now (from onNavLink's "start" to its "end"), or the ladder it climbs, or nil.
 ---@return Entity?
@@ -1122,6 +1138,8 @@ function Entity:sound(path, volume, pitch) end
 ---@field faceMovement? boolean Turns toward where it goes. Defaults to true
 ---@field turnSpeed? number Degrees per second. Defaults to 360
 ---@field useLinks? boolean Goes over NavLinks (Entity.setNavLink). Defaults to true
+---@field heedCosts? boolean Goes around costly ground and keeps to cheap one (Entity.setNavArea). Defaults to true
+---@field unstick? boolean Getting nowhere, it looks for a way around what stops it, and its agentState is "stuck" when there is none. Defaults to true
 
 ---Options for a character in engine.create. Everything is optional.
 ---@class CharacterOptions

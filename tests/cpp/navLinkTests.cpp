@@ -488,3 +488,104 @@ TEST_CASE(nav_link_a_crossing_breaks_off_a_pair_and_none_begins_on_it) {
     CHECK(!agent.pair(other));
   });
 }
+
+namespace {
+// Two floors with a gap of 20 units between them (x from -10 to 10), and a link over it: more than a tile of the map
+GameEntity longLink(Engine &engine, bool bidirectional = true) {
+  engine.create("Near", Desc("box").at(-15, -0.5f, 0).size(10, 1, 10).body(BodyType::Static));
+  engine.create("Far", Desc("box").at(15, -0.5f, 0).size(10, 1, 10).body(BodyType::Static));
+  GameEntity entity = engine.create("Link", Desc().at(-10.6f, 0, 0));
+  NavLink link;
+  link.type = NavLinkType::Walk;
+  link.to = glm::vec3(21.2f, 0, 0);
+  link.bidirectional = bidirectional;
+  entity.setNavLink(link);
+  return entity;
+}
+bool longMap(Engine &engine) { return engine.navigation().build(glm::vec3(-26, -3, -13), glm::vec3(26, 6, 13)); }
+bool leads(Engine &engine, float from, float to) {
+  return !engine.navigation().findPath(glm::vec3(from, 0, 0), glm::vec3(to, 0, 0)).empty();
+}
+} // namespace
+
+TEST_CASE(nav_link_longer_than_a_tile_is_crossed_both_ways) {
+  GameEntity link = longLink(engine);
+  NavAgent fast;
+  fast.maxSpeed = 8.0f;
+  GameEntity agent = walker(engine, -15, fast);
+  steps.step(3, [&engine, agent, link]() mutable {
+    CHECK(longMap(engine));
+    CHECK(engine.getSystemManager().getSystem<NavigationSystem>().isLinkConnected(link.id()));
+    CHECK(leads(engine, -15, 15));
+    CHECK(leads(engine, 15, -15));
+    CHECK(agent.moveTo(glm::vec3(15, 0, 0)));
+  });
+  const auto arrived = [agent] {
+    CHECK(agent.position().y > 0.7f);
+    return agent.agentState() == "arrived";
+  };
+  steps.until(arrived, "it to cross", 420, [agent]() mutable {
+    CHECK_NEAR(agent.position().x, 15.0f, 0.7f);
+    CHECK(agent.moveTo(glm::vec3(-15, 0, 0)));
+  });
+  steps.until(arrived, "and to come back", 420, [agent] { CHECK_NEAR(agent.position().x, -15.0f, 0.7f); });
+}
+
+TEST_CASE(nav_link_long_one_way_and_through_changes) {
+  GameEntity link = longLink(engine, false);
+  steps.step(3, [&engine] {
+    CHECK(longMap(engine));
+    CHECK(leads(engine, -15, 15));
+    CHECK(!leads(engine, 15, -15));
+    // The tiles of either end made again, many times over: joined each time, with no link of the mesh lost
+    for (int i = 0; i < 300; ++i) {
+      const float x = i % 3 == 0 ? -10.6f : 10.6f;
+      engine.navigation().rebuild(glm::vec3(x - 0.2f, -1, -0.2f), glm::vec3(x + 0.2f, 1, 0.2f));
+      if (i % 50 == 0)
+        CHECK(leads(engine, -15, 15) && !leads(engine, 15, -15));
+    }
+    CHECK(leads(engine, -15, 15));
+  });
+  steps.step(1, [&engine, link] { engine.get<NavLink>(link.id()).bidirectional = true; });
+  steps.until([&engine] { return leads(engine, 15, -15); }, "both ways", 120,
+              [&engine, link] { engine.get<NavLink>(link.id()).enabled = false; });
+  steps.until([&engine] { return !leads(engine, -15, 15); }, "disabled", 120,
+              [&engine, link]() mutable {
+                engine.get<NavLink>(link.id()).enabled = true;
+                link.setPosition(glm::vec3(-10.6f, 0, 3));
+              });
+  steps.until([&engine] { return leads(engine, -15, 15) && leads(engine, 15, -15); }, "enabled, elsewhere", 120,
+              [&engine] { engine.find("Far").destroy(); });
+  steps.step(1, [&engine] { engine.navigation().rebuild(glm::vec3(8, -1, -6), glm::vec3(22, 1, 6)); });
+  steps.step(20, [&engine, link] {
+    CHECK(!leads(engine, -15, 15)); // no ground at its far end
+    CHECK(!engine.getSystemManager().getSystem<NavigationSystem>().isLinkConnected(link.id()));
+  });
+}
+
+// Forty that land on one piece of open floor, each both ways, with the tiles beside it made again
+TEST_CASE(nav_link_many_long_ones_end_in_one_tile) {
+  engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(52, 1, 26).body(BodyType::Static));
+  std::vector<GameEntity> all;
+  for (int i = 0; i < 40; ++i) {
+    GameEntity entity = engine.create("Pad", Desc().at(-24.0f + 0.1f * static_cast<float>(i), 0, -9));
+    NavLink link;
+    link.type = NavLinkType::Walk;
+    link.to = glm::vec3(45.0f - 0.1f * static_cast<float>(i), 0, 14);
+    entity.setNavLink(link);
+    all.push_back(entity);
+  }
+  steps.step(3, [&engine, all] {
+    CHECK(longMap(engine));
+    const auto &navigation = engine.getSystemManager().getSystem<NavigationSystem>();
+    for (int round = 0; round < 4; ++round) {
+      for (const GameEntity &pad : all)
+        CHECK(navigation.isLinkConnected(pad.id()));
+      const std::vector<glm::vec3> there = engine.navigation().findPath(glm::vec3(-24, 0, -10), glm::vec3(21, 0, 6));
+      const std::vector<glm::vec3> back = engine.navigation().findPath(glm::vec3(21, 0, 6), glm::vec3(-24, 0, -10));
+      CHECK(there.size() >= 4 && back.size() >= 4); // over one of them, not across the floor
+      const float x = std::vector<float>{8, 21, 21, 0}[static_cast<size_t>(round)];
+      engine.navigation().rebuild(glm::vec3(x - 1, -1, -8), glm::vec3(x + 1, 1, 8));
+    }
+  });
+}

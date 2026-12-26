@@ -23,6 +23,7 @@ enum class MarkerKind {
   Cubemap,
   LightProbes,
   NavLink,
+  NavArea,
   Empty
 };
 

@@ -184,6 +184,12 @@ void EditorUISystem::renderAddComponentMenu(Engine &engine, SystemManager &syste
         componentManager.addInPlace<NavLink>(selectedEntity);
       });
     }
+    if (!componentManager.has<NavArea>(selectedEntity)) {
+      compItem("Nav Area", [&] {
+        needTransform();
+        componentManager.addInPlace<NavArea>(selectedEntity);
+      });
+    }
     if (!componentManager.has<Behavior>(selectedEntity)) {
       compItem("Behavior Tree", [&] { componentManager.addInPlace<Behavior>(selectedEntity); });
     }

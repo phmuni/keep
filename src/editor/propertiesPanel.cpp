@@ -235,6 +235,8 @@ bool EditorUISystem::renderComponentSections(Engine &engine, SystemManager &syst
     return true;
   if (components.has<NavLink>(entity) && renderNavLinkSection(engine, components))
     return true;
+  if (section<NavArea>(components, entity, "Nav Area", "navarea", [](NavArea &area) { draw(area); }))
+    return true;
   if (section<NavAgent>(components, entity, "Nav Agent", "navagent",
                         [&](NavAgent &agent) { draw(agent, engine, entity); }))
     return true;

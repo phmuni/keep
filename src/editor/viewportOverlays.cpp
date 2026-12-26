@@ -521,13 +521,18 @@ void EditorUISystem::drawNavigation(Engine &engine, SystemManager &systemManager
   const glm::vec3 lift(0.0f, 0.03f, 0.0f);
   navigation.forEachPolygon(
       camera->position, kDrawDistance,
-      [&](const glm::vec3 *corners, int count) {
+      [&](const glm::vec3 *corners, int count, float cost) {
         ImVec2 screen[6];
         for (int i = 0; i < count; ++i)
           if (!project(corners[i] + lift, screen[i]))
             return;
-        drawList->AddConvexPolyFilled(screen, count, IM_COL32(60, 200, 120, 70));
-        drawList->AddPolyline(screen, count, IM_COL32(60, 220, 130, 160), ImDrawFlags_Closed, 1.0f);
+        // Green; brown where it costs more to walk, blue where it costs less
+        const ImVec4 color = cost > 1.0f   ? ImVec4(0.85f, 0.5f, 0.15f, 1.0f)
+                             : cost < 1.0f ? ImVec4(0.25f, 0.55f, 1.0f, 1.0f)
+                                           : ImVec4(0.24f, 0.82f, 0.49f, 1.0f);
+        drawList->AddConvexPolyFilled(screen, count, ImGui::GetColorU32(ImVec4(color.x, color.y, color.z, 0.27f)));
+        drawList->AddPolyline(screen, count, ImGui::GetColorU32(ImVec4(color.x, color.y, color.z, 0.63f)),
+                              ImDrawFlags_Closed, 1.0f);
       },
       size);
 
@@ -541,6 +546,42 @@ void EditorUISystem::drawNavigation(Engine &engine, SystemManager &systemManager
       drawList->AddLine(previous, point, IM_COL32(255, 220, 60, 255), 2.5f);
     drawList->AddCircleFilled(point, 4.0f, IM_COL32(255, 120, 40, 255));
   }
+}
+
+void EditorUISystem::drawNavAreas(SystemManager &systemManager, ComponentManager &componentManager, Entity only) {
+  auto &cameraSystem = systemManager.getSystem<CameraSystem>();
+  const Camera *camera = cameraSystem.viewCamera();
+  if (!camera)
+    return;
+  const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
+  constexpr float kNearW = 0.05f;
+  ImDrawList *drawList = ImGui::GetBackgroundDrawList();
+  componentManager.forEachComponent<NavArea>([&](Entity entity, NavArea &area) {
+    const Transform *transform = componentManager.tryGet<Transform>(entity);
+    if (!transform || (only != -1 && entity != only))
+      return;
+    const unsigned color = !area.enabled      ? IM_COL32(150, 160, 180, 200)
+                           : area.cost < 1.0f ? IM_COL32(80, 150, 255, 220)
+                                              : IM_COL32(230, 140, 50, 220);
+    const glm::mat4 box = toClip * TransformSystem::calculateModelMatrix(*transform);
+    const auto corner = [&](int bits) {
+      const glm::vec3 side((bits & 1) ? 0.5f : -0.5f, (bits & 2) ? 0.5f : -0.5f, (bits & 4) ? 0.5f : -0.5f);
+      return box * glm::vec4(side * area.size, 1.0f);
+    };
+    for (int from = 0; from < 8; ++from)
+      for (const int axis : {1, 2, 4}) {
+        if (from & axis)
+          continue;
+        glm::vec4 a = corner(from), b = corner(from | axis);
+        if (a.w <= kNearW && b.w <= kNearW)
+          continue;
+        if (a.w <= kNearW)
+          a += (b - a) * ((kNearW - a.w) / (b.w - a.w));
+        else if (b.w <= kNearW)
+          b += (a - b) * ((kNearW - b.w) / (a.w - b.w));
+        drawList->AddLine(fromClip(a), fromClip(b), color, 1.5f);
+      }
+  });
 }
 
 void EditorUISystem::drawAgents(Engine &engine, SystemManager &systemManager) {
@@ -576,6 +617,9 @@ void EditorUISystem::drawAgents(Engine &engine, SystemManager &systemManager) {
       break;
     case AgentState::Unreachable:
       color = IM_COL32(255, 90, 70, 255);
+      break;
+    case AgentState::Stuck:
+      color = IM_COL32(230, 110, 255, 255);
       break;
     case AgentState::Idle:
       break;

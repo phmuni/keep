@@ -187,6 +187,21 @@ NavLink luaToNavLink(const sol::table &table) {
   return link;
 }
 
+NavArea luaToNavArea(const sol::table &table) {
+  NavArea area;
+  if (const sol::optional<glm::vec3> size = optionalField<glm::vec3>(table, "size"))
+    area.size = *size;
+  if (const sol::optional<float> cost = optionalField<float>(table, "cost"))
+    area.cost = *cost;
+  if (const sol::optional<bool> enabled = optionalField<bool>(table, "enabled"))
+    area.enabled = *enabled;
+  if (!std::isfinite(area.size.x + area.size.y + area.size.z + area.cost))
+    throw sol::error("setNavArea: values must be finite numbers");
+  if (!(area.cost > 0.0f))
+    throw sol::error("setNavArea: cost must be over 0");
+  return area;
+}
+
 // Calls `call` with the part of the model a script named, by its name or its number; with `none` when it named none
 template <typename Call> auto onPart(const Optional<sol::object> &part, int none, Call &&call) {
   if (!part)
@@ -496,6 +511,8 @@ void LuaBindings::bindEntity() {
       "setAgentSpeed", &GameEntity::setAgentSpeed,
       "setNavLink", [](GameEntity &e, const sol::table &options) { e.setNavLink(luaToNavLink(options)); },
       "removeNavLink", &GameEntity::removeNavLink,
+      "setNavArea", [](GameEntity &e, const sol::table &options) { e.setNavArea(luaToNavArea(options)); },
+      "removeNavArea", &GameEntity::removeNavArea,
       "navLink", [](const GameEntity &e) {
         const GameEntity link = e.navLink();
         return link.valid() ? std::optional<GameEntity>(link) : std::nullopt;

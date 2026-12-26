@@ -49,6 +49,8 @@ std::optional<MarkerKind> kindOf(ComponentManager &components, Entity entity) {
     return MarkerKind::LightProbes;
   if (components.has<NavLink>(entity))
     return MarkerKind::NavLink;
+  if (components.has<NavArea>(entity))
+    return MarkerKind::NavArea;
   if (components.has<Skybox>(entity) || components.has<Terrain>(entity) || components.has<Lightmap>(entity) ||
       components.has<Decal>(entity) || components.has<FarModel>(entity))
     return std::nullopt;
@@ -219,6 +221,10 @@ void drawShape(MarkerKind kind, const Pen &pen) {
     pen.circle(0.75f, 0.6f, 0.2f);
     pen.arc(0, 0.4f, 0.75f, -4.0f * kEighth, 0.0f);
     break;
+  case MarkerKind::NavArea: // a piece of ground, seen from above, with a way around it
+    pen.box(-0.5f, -0.1f, 0.5f, 0.7f);
+    pen.arc(0, 0.2f, 0.9f, -4.0f * kEighth, 0.0f);
+    break;
   case MarkerKind::Empty: // a cross in a diamond
     pen.line(-0.4f, 0, 0.4f, 0);
     pen.line(0, -0.4f, 0, 0.4f);
@@ -253,6 +259,8 @@ glm::vec3 colorOf(ComponentManager &components, const ViewportMarker &marker) {
     return {1.0f, 0.86f, 0.43f};
   case MarkerKind::NavLink:
     return {0.35f, 0.75f, 1.0f};
+  case MarkerKind::NavArea:
+    return {0.9f, 0.6f, 0.3f};
   default:
     return {0.75f, 0.75f, 0.75f};
   }

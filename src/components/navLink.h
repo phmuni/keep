@@ -4,8 +4,8 @@
 // when it is the shorter way.
 //
 // Each end needs walkable ground within `radius` of it on the ground and about a step in height (the map keeps an
-// agent's radius away from walls and edges, so an end at the very edge still finds it). The far end is in the map's
-// tile of the near one or in a tile beside it: a link of up to 12.8 units always is, at the default cell size.
+// agent's radius away from walls and edges, so an end at the very edge still finds it). They may be any
+// distance apart.
 //
 // An agent that comes to a link walks to its end and is taken across by the engine: over an arc (Jump), up a ladder
 // and over its edge (Climb, see LadderWay) or straight (Walk), through anything in the way and without gravity. Its

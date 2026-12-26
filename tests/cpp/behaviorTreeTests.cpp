@@ -368,6 +368,18 @@ TEST_CASE(behavior_move_follows_the_target_and_gives_the_speed_back) {
   CHECK(scene.root() == kFails);
 }
 
+// Something in its way that it found no way around: the tree does something else, unless as near as it gets will do
+TEST_CASE(behavior_move_that_is_stuck_fails) {
+  for (const bool nearest : {false, true}) {
+    Scene scene({{"type", "move"}, {"nearest", nearest}, {"within", 1}});
+    scene.tick(4);
+    CHECK(scene.root() == kBusy);
+    scene.game.agent = "stuck";
+    scene.tick();
+    CHECK(scene.root() == (nearest ? kBusy : kFails));
+  }
+}
+
 TEST_CASE(behavior_move_as_near_as_it_can_waits_for_a_way) {
   Scene scene({{"type", "move"}, {"nearest", true}, {"within", 1}});
   scene.game.walks = false; // no ground near the target now

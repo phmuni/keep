@@ -629,6 +629,7 @@ enum class AgentState {
   Moving,      // on its way
   Arrived,     // within stoppingDistance of the target
   Unreachable, // no way to the target: it went to the nearest point it can reach (and is there, or on its way)
+  Stuck,       // something is in its way that it found no way around; it goes on trying
 };
 ```
 
@@ -648,13 +649,33 @@ bool faceMovement = true;
 float turnSpeed = 360.0f;
 // Goes over NavLinks (see navLink.h); off for one that cannot jump or climb
 bool useLinks = true;
+// Chooses its way by what the ground costs (see navArea.h): around the mud, along the road. Off, only by how long it
+// is
+bool heedCosts = true;
+// Wanting to walk and getting nowhere for a second, it looks for a way past what the map does not know of (a crate,
+// somebody who stands there), or makes room for who comes the other way; and says it is Stuck when there is none.
+// Off, it goes on walking against it and says Moving
+bool unstick = true;
+```
+
+## NavArea
+
+Ground that costs more to walk on than the rest, or less (Unity's NavMesh Modifier Volume): mud that enemies go around when the way around is not much longer, a road they keep to. A box around the entity, turned and scaled with it; the walkable ground inside takes its `cost`. It changes only which way is chosen: a game that wants mud to slow down who is in it does that itself.
+
+The ground of a Terrain has a cost for each of its paints as well (TerrainLayer::navCost); a NavArea goes over it. Where two areas overlap, the smaller one counts: a road across a marsh.
+
+```cpp
+glm::vec3 size{4.0f, 2.0f, 4.0f}; // of the box, in the entity's own space, the entity in its middle
+float cost =
+    5.0f; // a unit of it is as long as this many units of plain ground (1); under 1 is preferred. 0.05 to 1000
+bool enabled = true; // off: as if it were not there
 ```
 
 ## NavLink
 
 A way across what the navigation map does not join (Detour's off-mesh connection, Unity's NavMesh Link): a ledge to jump down from, a gap, a ladder. One end is the entity's position, the other is `to`; paths and NavAgents go over it when it is the shorter way.
 
-Each end needs walkable ground within `radius` of it on the ground and about a step in height (the map keeps an agent's radius away from walls and edges, so an end at the very edge still finds it). The far end is in the map's tile of the near one or in a tile beside it: a link of up to 12.8 units always is, at the default cell size.
+Each end needs walkable ground within `radius` of it on the ground and about a step in height (the map keeps an agent's radius away from walls and edges, so an end at the very edge still finds it). They may be any distance apart.
 
 An agent that comes to a link walks to its end and is taken across by the engine: over an arc (Jump), up a ladder and over its edge (Climb, see LadderWay) or straight (Walk), through anything in the way and without gravity. Its script hears onNavLink(self, link, "start") as it leaves the ground and "end" as it is over, to play the animation. With `manual` the script sets the entity's position itself in between (gravity does not pull it either, and a character's `move` does nothing) and says when it is done (GameEntity::finishNavLink).
 
@@ -1047,6 +1068,7 @@ std::string normalMap; // likewise
 glm::vec3 color{1.0f}; // times the texture
 float tile = 4.0f; // world units the texture covers before it repeats
 float roughness = 0.9f;
+float navCost = 1.0f; // of walking on it, for agents that choose a way: as NavArea::cost
 ```
 
 ## Terrain

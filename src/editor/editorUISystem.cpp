@@ -435,8 +435,12 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   if (m_showNavigation) {
     drawNavigation(engine, systemManager);
     drawNavLinks(engine, systemManager, componentManager, -1);
-  } else if (selectedEntity != -1 && componentManager.has<NavLink>(selectedEntity)) {
-    drawNavLinks(engine, systemManager, componentManager, selectedEntity);
+    drawNavAreas(systemManager, componentManager, -1);
+  } else if (selectedEntity != -1) {
+    if (componentManager.has<NavLink>(selectedEntity))
+      drawNavLinks(engine, systemManager, componentManager, selectedEntity);
+    if (componentManager.has<NavArea>(selectedEntity))
+      drawNavAreas(systemManager, componentManager, selectedEntity);
   }
   if (m_showAgents)
     drawAgents(engine, systemManager);

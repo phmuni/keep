@@ -15,7 +15,7 @@ which Shift turns to lowering, Lower, Smooth, Flatten), **Paint** (its layers) a
 over any surface, with Shift to remove them). The ground changed is the selected one, or the scene's. A stroke is one
 undo step. In Properties, **Import heightmap** takes a
 black and white picture (a 16-bit PNG is best) or a square .r16/.raw file. Up to four layers, each with a color, a texture,
-a normal map and a size; a place is a mix of them.
+a normal map, a size and a [walk cost](navigation.md#mud-roads-what-the-ground-costs) for agents; a place is a mix of them.
 
 The heights and the paint are in a file of their own (`assets/terrains/*.terrain`), written when the scene is saved. The
 ground is solid, the navigation map covers it, and the detail goes down with the distance. It is never turned or scaled:

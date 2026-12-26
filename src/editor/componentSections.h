@@ -18,6 +18,7 @@ struct NavAgent;
 struct Behavior;
 struct ReflectedField;
 struct ReverbZone;
+struct NavArea;
 struct RigidBody;
 struct Script;
 struct Skybox;
@@ -32,6 +33,7 @@ void draw(RigidBody &component, const CollisionLayers &layers);
 void draw(Collision &col, const CollisionLayers &layers);
 void draw(CharacterController &character, const CollisionLayers &layers);
 void draw(NavAgent &agent, Engine &engine, Entity entity);
+void draw(NavArea &area);
 bool draw(Behavior &behavior, Engine &engine); // whether to open its file in the Behavior Tree window
 void draw(Hitbox &hitbox, Engine &engine, Entity entity);
 void draw(SpringBones &springs, Engine &engine, Entity entity);

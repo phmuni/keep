@@ -82,6 +82,8 @@ Options for a NavAgent in engine.create. Everything is optional.
 | `faceMovement` | `boolean` (optional) | Turns toward where it goes. Defaults to true |
 | `turnSpeed` | `number` (optional) | Degrees per second. Defaults to 360 |
 | `useLinks` | `boolean` (optional) | Goes over NavLinks (Entity.setNavLink). Defaults to true |
+| `heedCosts` | `boolean` (optional) | Goes around costly ground and keeps to cheap one (Entity.setNavArea). Defaults to true |
+| `unstick` | `boolean` (optional) | Getting nowhere, it looks for a way around what stops it, and its agentState is "stuck" when there is none. Defaults to true |
 
 ### CharacterOptions
 

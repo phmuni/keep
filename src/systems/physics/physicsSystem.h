@@ -88,10 +88,11 @@ public:
   };
   // Null when there is nothing to build
   std::unique_ptr<PreparedShapes> prepareShapes(const std::vector<ShapeRequest> &requests);
-  void adoptShapes(PreparedShapes &prepared); // waits for the work if it is not done
-  size_t shapeBuildCount() const;             // shapes built when their body was, not found ready
-  size_t sharedShapeCount() const;            // model shapes kept now
-  uint32_t withoutRagdolls() const;           // a QueryOptions::layerMask of every layer but the ragdolls'
+  void adoptShapes(PreparedShapes &prepared);              // waits for the work if it is not done
+  size_t shapeBuildCount() const;                          // shapes built when their body was, not found ready
+  size_t sharedShapeCount() const;                         // model shapes kept now
+  uint32_t withoutRagdolls() const;                        // a QueryOptions::layerMask of every layer but the ragdolls'
+  uint32_t layersStopping(const std::string &layer) const; // and one of those that stop what is on that layer
   // Removes every body and character; they are created again from the components on the next update. For when the
   // entities were replaced wholesale (the editor's Stop).
   void reset();

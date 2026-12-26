@@ -28,11 +28,19 @@ struct NavAgent {
   float turnSpeed = 360.0f;
   // Goes over NavLinks (see navLink.h); off for one that cannot jump or climb
   bool useLinks = true;
+  // Chooses its way by what the ground costs (see navArea.h): around the mud, along the road. Off, only by how long it
+  // is
+  bool heedCosts = true;
+  // Wanting to walk and getting nowhere for a second, it looks for a way past what the map does not know of (a crate,
+  // somebody who stands there), or makes room for who comes the other way; and says it is Stuck when there is none.
+  // Off, it goes on walking against it and says Moving
+  bool unstick = true;
 
   bool operator==(const NavAgent &o) const {
     return radius == o.radius && height == o.height && maxSpeed == o.maxSpeed && maxAcceleration == o.maxAcceleration &&
            stoppingDistance == o.stoppingDistance && avoidance == o.avoidance && separation == o.separation &&
-           faceMovement == o.faceMovement && turnSpeed == o.turnSpeed && useLinks == o.useLinks;
+           faceMovement == o.faceMovement && turnSpeed == o.turnSpeed && useLinks == o.useLinks &&
+           heedCosts == o.heedCosts && unstick == o.unstick;
   }
 };
 
@@ -42,4 +50,5 @@ enum class AgentState {
   Moving,      // on its way
   Arrived,     // within stoppingDistance of the target
   Unreachable, // no way to the target: it went to the nearest point it can reach (and is there, or on its way)
+  Stuck,       // something is in its way that it found no way around; it goes on trying
 };

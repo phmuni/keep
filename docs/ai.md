@@ -65,7 +65,7 @@ less important again, so a character does not hesitate between the two. When the
 | **Actions** | | |
 | Action | `action` | Runs a function of the script (`name`, `with`, `finish`) |
 | Wait | `wait` | `seconds`, or a time by chance between that and `upTo` |
-| Move To | `move` | Walks to the `target`, following it, until `within` that distance, at `speed` (0: the agent's own). Fails when there is no way, unless `nearest`: then it goes as near as it can and waits for one |
+| Move To | `move` | Walks to the `target`, following it, until `within` that distance, at `speed` (0: the agent's own). Fails when there is no way, or something is [in it](navigation.md#what-is-in-the-way), unless `nearest`: then it goes as near as it can and waits for one |
 | Patrol | `patrol` | Walks to the next of its `points` (names of entities, with commas) and ends; the next time, to another. `random`: in any order |
 | Face | `face` | Turns to the `target`, `speed` degrees per second, until `angle` degrees are left |
 | Animation Trigger | `trigger` | Fires a trigger (`name`) of the [state machine](animation.md) and, with `wait`, stays until the state it goes to is left |

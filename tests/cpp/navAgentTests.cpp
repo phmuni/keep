@@ -284,6 +284,8 @@ TEST_CASE(nav_agent_scenes_keep_its_settings) {
   settings.separation = 0.0f;
   settings.faceMovement = false;
   settings.turnSpeed = 90.0f;
+  settings.heedCosts = false;
+  settings.unstick = false;
   floorOf(engine, 30, 30);
   GameEntity agent = walker(engine, "Marked", -5, 0, settings);
   steps.step(3, [&engine, agent, file]() mutable {
@@ -298,7 +300,7 @@ TEST_CASE(nav_agent_scenes_keep_its_settings) {
         found = true;
         const auto &json = saved["components"]["NavAgent"];
         CHECK_EQ(json["avoidance"].get<std::string>(), std::string("high"));
-        CHECK_EQ(json.size(), size_t(10)); // the settings only
+        CHECK_EQ(json.size(), size_t(12)); // the settings only
       }
     CHECK(found);
     agent.destroy();

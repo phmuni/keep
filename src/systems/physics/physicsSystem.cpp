@@ -2026,6 +2026,15 @@ uint32_t PhysicsSystem::withoutRagdolls() const {
   return CollisionLayers::kAllLayers & ~(1u << m_impl->layers.resolve("ragdoll"));
 }
 
+uint32_t PhysicsSystem::layersStopping(const std::string &layer) const {
+  const CollisionLayers &layers = m_impl->layers;
+  uint32_t mask = 0;
+  for (int other = 0; other < layers.count(); ++other)
+    if (layers.collide(layers.resolve(layer), other))
+      mask |= 1u << other;
+  return mask;
+}
+
 std::vector<RayHit> PhysicsSystem::sweepCapsule(const glm::vec3 &fromStart, const glm::vec3 &fromTip,
                                                 const glm::vec3 &toStart, const glm::vec3 &toTip, float radius,
                                                 const QueryOptions &options) const {

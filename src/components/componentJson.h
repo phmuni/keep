@@ -23,6 +23,7 @@
 #include "components/lightProbeVolume.h"
 #include "components/lightmap.h"
 #include "components/navAgent.h"
+#include "components/navArea.h"
 #include "components/navLink.h"
 #include "components/particleEmitter.h"
 #include "components/ragdoll.h"
@@ -225,7 +226,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FarModel, area, distance, detail
 NLOHMANN_JSON_SERIALIZE_ENUM(DecalBlend, {{DecalBlend::Lit, "lit"}, {DecalBlend::Multiply, "multiply"}})
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Decal, texture, normalMap, color, opacity, size, depth, maxAngle, blend,
                                                 roughness, metallic)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TerrainLayer, texture, normalMap, color, tile, roughness)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TerrainLayer, texture, normalMap, color, tile, roughness, navCost)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Terrain, path, size, height, layers)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Lightmap, texelsPerUnit, samples, bounces, intensity, bakedPath)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LightProbeVolume, size, spacing, blendDistance, intensity, bakedPath)
@@ -346,11 +347,13 @@ NLOHMANN_JSON_SERIALIZE_ENUM(AgentAvoidance, {{AgentAvoidance::Off, "off"},
                                               {AgentAvoidance::Medium, "medium"},
                                               {AgentAvoidance::High, "high"}})
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(NavAgent, radius, height, maxSpeed, maxAcceleration, stoppingDistance,
-                                                avoidance, separation, faceMovement, turnSpeed, useLinks)
+                                                avoidance, separation, faceMovement, turnSpeed, useLinks, heedCosts,
+                                                unstick)
 NLOHMANN_JSON_SERIALIZE_ENUM(NavLinkType,
                              {{NavLinkType::Jump, "jump"}, {NavLinkType::Climb, "climb"}, {NavLinkType::Walk, "walk"}})
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(NavLink, type, to, bidirectional, radius, jumpHeight, ledge, duration,
                                                 manual, enabled)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(NavArea, size, cost, enabled)
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GravityLens, schwarzschildRadius, maxMagnification)
 

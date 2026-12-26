@@ -491,7 +491,7 @@ BehaviorStatus BehaviorRun::updateMove(int node, const glm::vec3 &goal, float wi
     }
   }
   const std::string agent = m_host->agentState(m_entity);
-  if (agent == "unreachable")
+  if (agent == "unreachable" || agent == "stuck")
     return nearest ? Status::Running : Status::Failure;
   // The agent stopped as near as it goes: it is there, unless the target has moved since
   return agent == "arrived" && glm::distance(goal, state.point) <= kPathMoved ? Status::Success : Status::Running;

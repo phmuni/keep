@@ -2,7 +2,9 @@
 
 #include "systems/scene/navigationSystem.h"
 #include "systems/scene/navigationMap.h"
+
 #include "systems/scene/navigationMotion.h"
+#include <DetourNode.h>
 
 #include "components/characterController.h"
 #include "components/transform.h"
@@ -28,6 +30,19 @@ constexpr float kLinkApproach = 1.0f;       // seconds an agent may take to get 
 constexpr float kStraightTolerance = 0.06f; // points of a path within this of the line between their neighbors go
 constexpr float kArrivalHeight = 1.0f;      // how far above or below the target an agent may be and have arrived
 constexpr float kSightLifetime = 0.5f;      // game seconds a sight check stays in the debug view
+
+// Getting past what is in the way (see unstick)
+constexpr float kStalled = 1.0f;   // seconds of wanting to walk and getting nowhere
+constexpr float kProgress = 0.2f;  // the part of its speed that is getting somewhere
+constexpr float kFreed = 1.5f;     // units from where it was stopped, and it is past it
+constexpr float kForgets = 5.0f;   // seconds away from there, and it is all forgotten
+constexpr float kMeeting = 2.5f;   // between the bodies of two who keep each other from going on
+constexpr float kReached = 0.3f;   // from a point it goes by
+constexpr float kLetPass = 6.0f;   // seconds it waits beside the way, at most
+constexpr float kTryAgain = 2.0f;  // seconds between looking for a way when there was none
+constexpr int kMostVisited = 4096; // polygons looked at in one frame, before the next agent's way waits for the next
+constexpr int kSearches = 4;       // agents that look for a way in one frame; the rest do in the next ones
+constexpr int kTries = 3;          // ways tried before it is stuck, though it goes on trying
 
 float distanceToSegment(const glm::vec3 &p, const glm::vec3 &a, const glm::vec3 &b) {
   const glm::vec3 ab = b - a;
@@ -55,6 +70,20 @@ struct NavigationSystem::Impl {
     float time = 0.0f, seconds = 0.0f;
   };
 
+  // An agent something stops: see unstick
+  struct Unsticking {
+    glm::vec3 mark{0.0f}; // where it was `time` seconds ago
+    float time = 0.0f;
+    glm::vec3 place{0.0f}; // where it was stopped first
+    int tries = 0, waits = 0;
+    float free = 0.0f; // seconds since it was last there
+    bool stuck = false;
+    std::vector<glm::vec3> way; // the points to go by, before it goes on
+    float wayTime = 0.0f;       // seconds left for the next of them
+    Entity passing = -1;        // whom it lets by, once there
+    glm::vec3 passingWay{0.0f};
+  };
+
   // What the crowd and the game's component know of one agent. The crowd's slot is -1 until the agent is on the map.
   struct AgentRecord {
     int slot = -1;
@@ -69,9 +98,76 @@ struct NavigationSystem::Impl {
     bool driving = false; // it wrote the character's `move` and has not zeroed it since
     AgentState state = AgentState::Idle;
     std::optional<Crossing> crossing; // out of the crowd meanwhile (slot is -1)
+    bool costs = false;               // the crowd has it choosing by the ground's costs
+    bool planning = false;            // and it has no whole way yet (planByCosts)
+    Unsticking unsticking;
+    bool onDetour() const { return !unsticking.way.empty() || unsticking.passing != -1; }
   };
 
   std::unordered_map<Entity, AgentRecord> agents;
+  Entity planned = -1; // who planByCosts had last
+  // The ways of the agents that heed the ground's costs. The crowd's own search gives up after 4096 polygons and calls
+  // the target unreachable; with a road somewhere, everything else costs more than the least a way may cost, and a
+  // search goes through most of a big map. This is findPath's, with room for all of it: a few polygons' worth a frame,
+  // and until its turn an agent walks by what the crowd found.
+  void planByCosts() {
+    std::vector<Entity> waiting;
+    for (auto &[entity, record] : agents) {
+      if (record.slot < 0 || !record.costs || !record.active) {
+        record.planning = false;
+        continue;
+      }
+      const dtCrowdAgent &agent = *record.map->crowd->getAgent(record.slot);
+      if (agent.targetState == DT_CROWDAGENT_TARGET_REQUESTING ||
+          agent.targetState == DT_CROWDAGENT_TARGET_WAITING_FOR_QUEUE ||
+          agent.targetState == DT_CROWDAGENT_TARGET_WAITING_FOR_PATH)
+        record.planning = true;
+      if (record.planning && agent.state == DT_CROWDAGENT_STATE_WALKING)
+        waiting.push_back(entity);
+    }
+    if (waiting.empty())
+      return;
+    std::sort(waiting.begin(), waiting.end());
+    std::rotate(waiting.begin(), std::upper_bound(waiting.begin(), waiting.end(), planned), waiting.end());
+    int visited = 0;
+    for (const Entity entity : waiting) {
+      if (visited >= kMostVisited)
+        break;
+      AgentRecord &record = agents.at(entity);
+      visited += plan(*record.map, *record.map->crowd->getEditableAgent(record.slot));
+      record.planning = false;
+      planned = entity;
+    }
+  }
+
+  // Gives an agent its way, as dtCrowd::updateMoveRequest does; how many polygons it looked at
+  static int plan(Map &map, dtCrowdAgent &agent) {
+    constexpr int kMost = 255; // the crowd's corridors hold one more: the rest is planned on the way
+    const dtPolyRef start = agent.corridor.getFirstPoly();
+    if (!map.mesh->isValidPolyRef(start) || !map.mesh->isValidPolyRef(agent.targetRef))
+      return 0; // a tile made again under it: the crowd looks after that
+    dtPolyRef way[kMost];
+    int count = 0;
+    const dtStatus status = map.query->findPath(start, agent.targetRef, agent.npos, agent.targetPos,
+                                                map.crowd->getFilter(agent.params.queryFilterType), way, &count, kMost);
+    const int looked = map.query->getNodePool()->getNodeCount();
+    float end[3];
+    dtVcopy(end, agent.targetPos);
+    if (dtStatusFailed(status) || count == 0 ||
+        (way[count - 1] != agent.targetRef &&
+         dtStatusFailed(map.query->closestPointOnPoly(way[count - 1], agent.targetPos, end, nullptr))))
+      return looked;
+    agent.corridor.setCorridor(end, way, count);
+    agent.boundary.reset();
+    agent.partial = dtStatusDetail(status, DT_PARTIAL_RESULT);
+    agent.targetState = DT_CROWDAGENT_TARGET_VALID;
+    agent.targetPathqRef = DT_PATHQ_INVALID;
+    agent.targetReplan = false;
+    agent.targetReplanTime = 0.0f;
+    return looked;
+  }
+
+  int searches = 0; // this frame, for ways past what is in the way
   bool warnedCrowdFull = false, warnedSize = false;
 
   Impl(PhysicsSystem &p, ComponentManager &c) : physics(p), components(c) {}
@@ -285,7 +381,8 @@ bool NavigationSystem::build(const glm::vec3 &min, const glm::vec3 &max, const N
       LOG_W("[Navigation] Not building: the navigation mesh could not be allocated");
       return false;
     }
-    map.syncLinks(first);
+    map.syncLinks();
+    map.syncAreas();
     map.pending.clear(); // all of them are made now
     std::vector<std::pair<int, int>> tiles;
     for (int tz = 0; tz < map.tilesZ; ++tz)
@@ -332,7 +429,8 @@ bool NavigationSystem::rebuild(const glm::vec3 &min, const glm::vec3 &max) {
     if (!any)
       m_physics.syncBodies();
     any = true;
-    map->syncLinks(map == m_impl->maps.front());
+    map->syncLinks();
+    map->syncAreas();
     map->finishTiles(true); // they are of before the change: in first, so the ones made now stay
     map->buildTiles(tiles, m_impl->workers());
     map->markIslands();
@@ -367,7 +465,7 @@ void NavigationSystem::update(bool inBackground) {
   }
   if (!m_built)
     return;
-  syncLinks();
+  syncChanges();
   // One map at a time (taking the triangles for the tiles is this thread's work), and after each batch it is the next
   // one's turn: with a level that keeps changing, the first would never be done and the others never begin
   const std::vector<std::unique_ptr<Map>> &maps = m_impl->maps;
@@ -546,11 +644,12 @@ std::vector<glm::vec3> NavigationSystem::findPath(const glm::vec3 &from, const g
 }
 
 void NavigationSystem::forEachPolygon(const glm::vec3 &center, float radius,
-                                      const std::function<void(const glm::vec3 *corners, int count)> &visit,
+                                      const std::function<void(const glm::vec3 *corners, int count, float cost)> &visit,
                                       const std::optional<NavigationAgentSize> &size) const {
   if (!m_built)
     return;
-  const dtNavMesh &mesh = *m_impl->mapFor(size).mesh;
+  const Map &map = m_impl->mapFor(size);
+  const dtNavMesh &mesh = *map.mesh;
   glm::vec3 corners[DT_VERTS_PER_POLYGON];
   for (int i = 0; i < mesh.getMaxTiles(); ++i) {
     const dtMeshTile *tile = mesh.getTile(i);
@@ -578,7 +677,7 @@ void NavigationSystem::forEachPolygon(const glm::vec3 &center, float radius,
       const float dx = std::max({lowX - center.x, 0.0f, center.x - highX});
       const float dz = std::max({lowZ - center.z, 0.0f, center.z - highZ});
       if (dx * dx + dz * dz <= radius * radius)
-        visit(corners, poly.vertCount);
+        visit(corners, poly.vertCount, map.costs[poly.getArea()]);
     }
   }
 }
@@ -586,7 +685,7 @@ void NavigationSystem::forEachPolygon(const glm::vec3 &center, float radius,
 // ---- Agents ----
 
 namespace {
-dtCrowdAgentParams crowdParams(const NavAgent &agent) {
+dtCrowdAgentParams crowdParams(const NavAgent &agent, bool costs) {
   dtCrowdAgentParams params{};
   params.radius = std::max(agent.radius, 0.05f);
   params.height = std::max(agent.height, 0.1f);
@@ -599,13 +698,16 @@ dtCrowdAgentParams crowdParams(const NavAgent &agent) {
   params.collisionQueryRange = std::min(params.radius * 12.0f, params.radius + kPerson * 11.0f); // (see seeAsFar)
   params.pathOptimizationRange = params.radius * 30.0f;
   params.separationWeight = std::max(agent.separation, 0.0f) * std::min(kPerson / params.radius, 1.0f);
-  params.updateFlags = DT_CROWD_ANTICIPATE_TURNS | DT_CROWD_OPTIMIZE_VIS | DT_CROWD_OPTIMIZE_TOPO;
+  params.updateFlags = DT_CROWD_ANTICIPATE_TURNS | DT_CROWD_OPTIMIZE_TOPO;
+  if (!costs) // it makes the way straight wherever the next corners are in sight, straight through the mud too
+    params.updateFlags |= DT_CROWD_OPTIMIZE_VIS;
   if (agent.avoidance != AgentAvoidance::Off)
     params.updateFlags |= DT_CROWD_OBSTACLE_AVOIDANCE;
   if (agent.separation > 0.0f)
     params.updateFlags |= DT_CROWD_SEPARATION;
   params.obstacleAvoidanceType = static_cast<unsigned char>(agent.avoidance);
-  params.queryFilterType = agent.useLinks ? 0 : kFilterNoLinks;
+  params.queryFilterType =
+      static_cast<unsigned char>((agent.useLinks ? 0 : kFilterNoLinks) | (agent.heedCosts ? 0 : kFilterNoCosts));
   return params;
 }
 
@@ -629,9 +731,11 @@ void faceAlong(const NavAgent &settings, Transform &transform, const glm::vec3 &
 
 // ---- Links ----
 
-void NavigationSystem::syncLinks() {
-  for (const std::unique_ptr<Map> &map : m_impl->maps)
-    map->syncLinks(map == m_impl->maps.front());
+void NavigationSystem::syncChanges() {
+  for (const std::unique_ptr<Map> &map : m_impl->maps) {
+    map->syncLinks();
+    map->syncAreas();
+  }
 }
 
 bool NavigationSystem::isLinkConnected(Entity link) const {
@@ -796,11 +900,213 @@ void NavigationSystem::crossLink(Entity entity, float deltaTime) {
     finishLink(entity);
 }
 
+// One frame of an agent that wants to walk: is it getting anywhere, and if not, what then
+void NavigationSystem::unstick(Entity entity, float deltaTime) {
+  Impl &impl = *m_impl;
+  Impl::AgentRecord &record = impl.agents.at(entity);
+  Impl::Unsticking &state = record.unsticking;
+  const NavAgent &settings = impl.components.get<NavAgent>(entity);
+  const Transform &transform = impl.components.get<Transform>(entity);
+  const CharacterController *character = impl.components.tryGet<CharacterController>(entity);
+  Map &map = *record.map;
+  const dtCrowdAgent &agent = *map.crowd->getAgent(record.slot);
+  const glm::vec3 at = toGlm(agent.npos);
+
+  const auto send = [&](const glm::vec3 &point) {
+    Map::Located goal;
+    if (map.locate(point, kSnapDistance, false, goal))
+      map.crowd->requestMoveTarget(record.slot, goal.ref, glm::value_ptr(goal.point));
+  };
+  const auto begin = [&](const glm::vec3 &point) {
+    state.wayTime = horizontalDistance(at, point) / std::max(settings.maxSpeed, 0.1f) * 2.0f + 1.0f;
+    send(point);
+  };
+  const auto goOn = [&] {
+    state.way.clear();
+    state.passing = -1;
+    state.mark = at;
+    state.time = 0.0f;
+    send(record.target);
+  };
+  if (!settings.unstick) {
+    if (record.onDetour())
+      goOn();
+    state = {};
+    return;
+  }
+
+  if (!state.way.empty()) {
+    state.wayTime -= deltaTime;
+    if (horizontalDistance(at, state.way.front()) <= kReached) {
+      state.way.erase(state.way.begin());
+      if (!state.way.empty())
+        begin(state.way.front());
+      else if (state.passing != -1)
+        state.wayTime = kLetPass;
+      else
+        goOn();
+    } else if (state.wayTime <= 0.0f) {
+      goOn(); // that way is no good either
+    }
+    return;
+  }
+  if (state.passing != -1) { // beside the way of somebody, until it is by
+    state.wayTime -= deltaTime;
+    const auto other = impl.agents.find(state.passing);
+    const Transform *there = impl.components.tryGet<Transform>(state.passing);
+    const NavAgent *they = impl.components.tryGet<NavAgent>(state.passing);
+    if (state.wayTime <= 0.0f || other == impl.agents.end() || !there || !they || !other->second.active ||
+        glm::dot(there->position - at, state.passingWay) > settings.radius + they->radius)
+      goOn();
+    return;
+  }
+
+  if (agent.targetState != DT_CROWDAGENT_TARGET_VALID && agent.targetState != DT_CROWDAGENT_TARGET_FAILED)
+    return; // its way is being worked out, over a few frames when it is a long one
+
+  // Away from where it was stopped it is stuck no more; but it may be back in a moment, with the same in its way
+  if (state.tries > 0 || state.waits > 0) {
+    if (horizontalDistance(at, state.place) <= kFreed) {
+      state.free = 0.0f;
+    } else {
+      state.stuck = false;
+      state.free += deltaTime;
+      if (state.free > kForgets)
+        state = {};
+    }
+  }
+  const float left =
+      std::min(horizontalDistance(at, record.target), horizontalDistance(at, toGlm(agent.corridor.getTarget())));
+  const bool walks = settings.maxSpeed > 0.05f && agent.targetState == DT_CROWDAGENT_TARGET_VALID &&
+                     (!character || (character->onGround && m_physics.isCharacterEnabled(entity)));
+  // Beside its target it is as good as there, whoever stands on it
+  if (!walks || left <= settings.stoppingDistance + settings.radius * 2.0f + 0.5f) {
+    state = {};
+    state.mark = at;
+    return;
+  }
+  const float enough =
+      std::min(settings.maxSpeed * kProgress * kStalled, settings.maxAcceleration * 0.25f * kStalled * kStalled);
+  state.time += deltaTime;
+  if (state.time < 0.0f)
+    return; // it looked for a way just now
+  if (state.time <= deltaTime || horizontalDistance(at, state.mark) >= enough) {
+    state.mark = at;
+    state.time = deltaTime;
+    return;
+  }
+  if (state.time < kStalled || impl.searches >= kSearches)
+    return;
+  ++impl.searches;
+  state.time = 0.0f;
+  state.mark = at;
+  if (state.free > 0.0f) // another place
+    state.tries = state.waits = 0;
+  if (state.tries == 0 && state.waits == 0) {
+    state.place = at;
+    state.free = 0.0f;
+  }
+
+  const glm::vec3 next = agent.ncorners > 0 ? toGlm(agent.cornerVerts) : record.target;
+  const glm::vec3 onward =
+      agent.ncorners > 0 ? toGlm(&agent.cornerVerts[static_cast<size_t>(agent.ncorners - 1) * 3]) : next;
+  glm::vec3 forward(next.x - at.x, 0.0f, next.z - at.z);
+  if (glm::length(forward) < 0.05f)
+    forward = glm::vec3(agent.dvel[0], 0.0f, agent.dvel[2]);
+  if (glm::length(forward) < 1e-3f)
+    return;
+  forward = glm::normalize(forward);
+
+  Map::Walker walker;
+  walker.entity = entity;
+  walker.feet = at;
+  walker.radius = settings.radius;
+  walker.height = settings.height;
+  walker.layers = m_physics.withoutRagdolls();
+  if (character) {
+    const glm::vec3 scale = glm::abs(transform.scale);
+    walker.radius = character->radius * std::max(scale.x, scale.z);
+    walker.height = character->height * scale.y;
+    walker.layers &= m_physics.layersStopping(character->layer);
+  }
+  // What a script or a file gave it may be no size at all
+  const auto usable = [](float value, float least) { return std::isfinite(value) ? std::max(value, least) : least; };
+  walker.radius = usable(walker.radius, 0.05f);
+  walker.height = usable(walker.height, 0.1f);
+
+  // Another agent right before it? They slow each other down well before they touch
+  Entity before = -1;
+  float nearest = std::numeric_limits<float>::max();
+  for (const auto &[other, theirs] : impl.agents) {
+    const Transform *there = impl.components.tryGet<Transform>(other);
+    const NavAgent *they = impl.components.tryGet<NavAgent>(other);
+    if (other == entity || !there || !they)
+      continue;
+    const glm::vec3 to(there->position.x - transform.position.x, 0.0f, there->position.z - transform.position.z);
+    const float distance = glm::length(to);
+    if (distance < nearest && distance < settings.radius + they->radius + kMeeting &&
+        std::abs(there->position.y - transform.position.y) < std::max(settings.height, they->height) &&
+        glm::dot(to, forward) > distance * 0.3f) {
+      nearest = distance;
+      before = other;
+    }
+  }
+  if (before != -1 && nearest > settings.radius + impl.components.get<NavAgent>(before).radius + 0.6f) {
+    // With something between them, that is what stops it
+    const glm::vec3 there = impl.components.get<Transform>(before).position;
+    const glm::vec3 to(there.x - at.x, 0.0f, there.z - at.z);
+    const float room = nearest - walker.radius - impl.components.get<NavAgent>(before).radius - 0.2f;
+    if (!map.clearTo(walker, at, at + glm::normalize(to) * room))
+      before = -1;
+  }
+  bool comes = false; // the other way, toward it
+  if (before != -1) {
+    const Impl::AgentRecord &other = impl.agents.at(before);
+    const NavAgent &theirs = impl.components.get<NavAgent>(before);
+    // They go to the same place, or are there: it waits, as one does in a crowd
+    if (other.hasTarget && horizontalDistance(other.target, record.target) < settings.radius + theirs.radius +
+                                                                                 settings.stoppingDistance +
+                                                                                 theirs.stoppingDistance + 1.0f)
+      return;
+    if (other.crossing || other.onDetour())
+      return; // it is getting out of the way
+    glm::vec3 theirWay = other.target - at;
+    if (other.slot >= 0 && other.map->crowd->getAgent(other.slot)->ncorners > 0)
+      theirWay = toGlm(other.map->crowd->getAgent(other.slot)->cornerVerts) -
+                 toGlm(other.map->crowd->getAgent(other.slot)->npos);
+    comes = other.active && glm::dot(theirWay, forward) < 0.0f;
+    if (other.active && !comes && !other.unsticking.stuck && theirs.unstick)
+      return; // a line of them
+  }
+
+  std::vector<glm::vec3> way = map.wayAround(walker, forward, next, onward, state.tries % 2 == 1);
+  if (way.empty() && comes) {
+    // One of the two makes room: the one that came later, unless the other never would or has not for a while
+    const NavAgent &theirs = impl.components.get<NavAgent>(before);
+    if (theirs.unstick && entity < before && ++state.waits < 3)
+      return;
+    way = map.wayAside(walker, forward, theirs.radius);
+    if (!way.empty()) {
+      state.passing = before;
+      state.passingWay = -forward;
+    }
+  }
+  if (++state.tries > kTries || way.empty())
+    state.stuck = true;
+  if (way.empty()) {
+    state.time = kStalled - kTryAgain;
+    return;
+  }
+  state.way = std::move(way);
+  begin(state.way.front());
+}
+
 void NavigationSystem::updateAgents(float deltaTime) {
   Impl &impl = *m_impl;
   ComponentManager &components = impl.components;
   const auto started = std::chrono::steady_clock::now();
   m_agentTime += std::max(deltaTime, 0.0f);
+  impl.searches = 0;
   if (deltaTime > 0.0f)
     updateClimbers(deltaTime);
 
@@ -870,10 +1176,12 @@ void NavigationSystem::updateAgents(float deltaTime) {
         record.slot = -1;
         --placed;
       } else {
-        if (!(record.applied == settings)) {
-          const dtCrowdAgentParams params = crowdParams(settings);
+        const bool costs = settings.heedCosts && map.hasCosts();
+        if (!(record.applied == settings) || record.costs != costs) {
+          const dtCrowdAgentParams params = crowdParams(settings, costs);
           crowd.updateAgentParameters(record.slot, &params);
           record.applied = settings;
+          record.costs = costs;
         }
         agent->corridor.movePosition(glm::value_ptr(feet), map.query, crowd.getFilter(agent->params.queryFilterType));
         dtVcopy(agent->npos, agent->corridor.getPos());
@@ -883,7 +1191,7 @@ void NavigationSystem::updateAgents(float deltaTime) {
       }
     }
     if (record.slot < 0) {
-      const dtCrowdAgentParams params = crowdParams(settings);
+      const dtCrowdAgentParams params = crowdParams(settings, settings.heedCosts && map.hasCosts());
       const int slot = placed < kMaxAgents ? crowd.addAgent(glm::value_ptr(feet), &params) : -1;
       if (slot < 0) {
         if (!impl.warnedCrowdFull)
@@ -895,6 +1203,9 @@ void NavigationSystem::updateAgents(float deltaTime) {
         record.slot = slot;
         record.map = &map;
         record.applied = settings;
+        record.costs = settings.heedCosts && map.hasCosts();
+        record.unsticking.way.clear();
+        record.unsticking.passing = -1;
         ++placed;
         // It goes on at the body's speed. One whose nearest ground is more than kAgentTeleport away (it grew beside a
         // wall) is placed every frame until it gets there, and would only crawl if it began from rest each time.
@@ -924,6 +1235,7 @@ void NavigationSystem::updateAgents(float deltaTime) {
     for (const auto &[entity, record] : impl.agents)
       if (record.slot >= 0)
         seeAsFar(record.map->crowd->getEditableAgent(record.slot)->params, widest);
+    impl.planByCosts();
     // Every map's are found before any crowd moves: what each sees of the others is of the same moment
     std::vector<std::vector<int>> passers;
     for (const std::unique_ptr<Map> &map : impl.maps)
@@ -951,14 +1263,16 @@ void NavigationSystem::updateAgents(float deltaTime) {
     }
     record.velocity = glm::vec3(agent->vel[0], 0.0f, agent->vel[2]);
 
-    if (record.active && deltaTime > 0.0f) {
+    if (record.active && deltaTime > 0.0f)
+      unstick(entity, deltaTime);
+    if (record.active && deltaTime > 0.0f && !record.onDetour()) {
       switch (agent->targetState) {
       case DT_CROWDAGENT_TARGET_FAILED:
         record.unreachable = true;
         record.active = false; // nowhere to go at all
         break;
       case DT_CROWDAGENT_TARGET_VALID:
-        record.unreachable = record.unreachable || agent->partial;
+        record.unreachable = record.unreachable || (agent->partial && !record.planning);
         if (horizontalDistance(toGlm(agent->npos), toGlm(agent->targetPos)) <= settings.stoppingDistance &&
             std::abs(agent->npos[1] - agent->targetPos[1]) <= kArrivalHeight) {
           record.active = false;
@@ -971,10 +1285,11 @@ void NavigationSystem::updateAgents(float deltaTime) {
       if (!record.active)
         record.velocity = glm::vec3(0.0f);
     }
-    record.state = record.unreachable ? AgentState::Unreachable
-                   : record.active    ? AgentState::Moving
-                   : record.hasTarget ? AgentState::Arrived
-                                      : AgentState::Idle;
+    record.state = record.unreachable                         ? AgentState::Unreachable
+                   : record.active && record.unsticking.stuck ? AgentState::Stuck
+                   : record.active                            ? AgentState::Moving
+                   : record.hasTarget                         ? AgentState::Arrived
+                                                              : AgentState::Idle;
 
     if (record.active) {
       if (character) {
@@ -1003,14 +1318,23 @@ bool NavigationSystem::moveAgent(Entity entity, const glm::vec3 &point) {
   if (!impl.findGoal(map, point, goal, tooBig))
     return false;
   Impl::AgentRecord &record = impl.agents[entity];
+  // A chase asks again all the time: it goes on past what is in the way as long as that is still the way
+  const glm::vec3 feet = impl.components.get<Transform>(entity).position -
+                         characterAboveFeet(impl.components.tryGet<CharacterController>(entity),
+                                            impl.components.get<Transform>(entity).scale);
+  glm::vec3 before = record.target - feet, now = goal.point - feet;
+  before.y = now.y = 0.0f;
+  const float alike = record.onDetour() ? 0.0f : 0.5f; // the cosine between them: up to 60 degrees off
+  if (!record.active || glm::dot(before, now) <= alike * glm::length(before) * glm::length(now))
+    record.unsticking = {};
   record.hasTarget = true;
   record.active = true;
   record.unreachable = tooBig;
   record.wanted = point;
   record.target = goal.point;
   record.size = map.size();
-  record.state = tooBig ? AgentState::Unreachable : AgentState::Moving;
-  if (record.slot >= 0 && record.map == &map)
+  record.state = tooBig ? AgentState::Unreachable : record.unsticking.stuck ? AgentState::Stuck : AgentState::Moving;
+  if (record.slot >= 0 && record.map == &map && !record.onDetour())
     map.crowd->requestMoveTarget(record.slot, goal.ref, glm::value_ptr(goal.point));
   return true;
 }
@@ -1034,6 +1358,7 @@ void NavigationSystem::stopAgent(Entity entity) {
   record.hasTarget = record.active = record.unreachable = false;
   record.velocity = glm::vec3(0.0f);
   record.state = AgentState::Idle;
+  record.unsticking = {};
   if (record.crossing && !record.crossing->started)
     record.crossing.reset(); // (one off the ground lands first)
 }
