@@ -290,7 +290,12 @@ GameEntity Engine::create(std::string_view name, const EntityDesc &desc) {
             static_cast<int>(name.size()), name.data());
     builder.withComponent<CharacterController>(*desc.character);
   } else if (desc.body) {
-    builder.withRigidBody(*desc.body, desc.shape, desc.mass);
+    RigidBody body;
+    body.type = *desc.body;
+    body.shape = desc.shape;
+    body.mass = desc.mass;
+    body.continuous = desc.continuous;
+    builder.withComponent<RigidBody>(body);
   }
   if (desc.agent)
     builder.withComponent<NavAgent>(*desc.agent);

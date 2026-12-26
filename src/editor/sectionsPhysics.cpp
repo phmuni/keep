@@ -54,6 +54,9 @@ void ComponentSections::draw(RigidBody &component, const CollisionLayers &layers
     ImGui::DragFloat("Mass##body", &body.mass, 0.1f, 0.0f, 100000.0f, body.mass > 0.0f ? "%.1f kg" : "from volume");
     ImGui::SliderFloat("Gravity##body", &body.gravityScale, -2.0f, 4.0f, "%.2fx");
     ImGui::Checkbox("Lock rotation##body", &body.lockRotation);
+    ImGui::Checkbox("Continuous##body", &body.continuous);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("For what is small and fast: it does not jump over thin walls (thin sensors it still can)");
   }
   ImGui::SliderFloat("Friction##body", &body.friction, 0.0f, 2.0f, "%.2f");
   ImGui::SliderFloat("Bounce##body", &body.restitution, 0.0f, 1.0f, "%.2f");

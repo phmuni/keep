@@ -283,6 +283,7 @@ EntityDesc LuaBindings::entityDesc(const sol::optional<sol::table> &options) {
                : shape == "mesh"       ? BodyShape::Mesh
                                        : BodyShape::Box;
   desc.mass = fieldOr(o, "mass", desc.mass);
+  desc.continuous = fieldOr(o, "continuous", desc.continuous);
   desc.collision = fieldOr(o, "collision", false);
   // socket = { target = entity, bone = "hand.r", offset = vec3, rotation = vec3, scale = vec3 }: the offset, rotation
   // and scale are the entity's place relative to the bone (the same as position, rotation and scale)

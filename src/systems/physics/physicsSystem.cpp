@@ -890,6 +890,10 @@ struct PhysicsSystem::Impl {
     return result.Get();
   }
 
+  static JPH::EMotionQuality motionQuality(const RigidBody &body) {
+    return body.continuous ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
+  }
+
   void createBody(Entity entity, const RigidBody &body, const Transform &transform) {
     JPH::ShapeRefC shape = buildShape(entity, body, transform.scale);
     const JPH::EMotionType motion = body.type == BodyType::Static    ? JPH::EMotionType::Static
@@ -905,6 +909,7 @@ struct PhysicsSystem::Impl {
     settings.mAngularDamping = body.angularDamping;
     settings.mGravityFactor = body.gravityScale;
     settings.mIsSensor = body.sensor;
+    settings.mMotionQuality = motionQuality(body);
     if (body.lockRotation)
       settings.mAllowedDOFs =
           JPH::EAllowedDOFs::TranslationX | JPH::EAllowedDOFs::TranslationY | JPH::EAllowedDOFs::TranslationZ;
@@ -1058,6 +1063,11 @@ struct PhysicsSystem::Impl {
                                      Layers::objectLayer(layers.resolve(body.layer), body.type != BodyType::Static));
         record.settings.layer = body.layer;
         layerMoved = true;
+      }
+      if (record.settings.continuous != body.continuous) {
+        if (body.type != BodyType::Static) // one that never moves has no such setting
+          bodyInterface.SetMotionQuality(record.id, motionQuality(body));
+        record.settings.continuous = body.continuous;
       }
       const JPH::RVec3 position(toJolt(transform->position));
       const JPH::Quat rotation = toJolt(rotationOf(*transform));

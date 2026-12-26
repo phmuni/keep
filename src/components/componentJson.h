@@ -238,7 +238,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(BodyShape, {{BodyShape::Box, "box"},
                                          {BodyShape::Mesh, "mesh"}})
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(RigidBody, type, shape, size, mass, friction, restitution,
                                                 linearDamping, angularDamping, gravityScale, lockRotation, sensor,
-                                                layer)
+                                                continuous, layer)
 NLOHMANN_JSON_SERIALIZE_ENUM(JointType, {{JointType::Hinge, "hinge"},
                                          {JointType::Fixed, "fixed"},
                                          {JointType::Distance, "distance"},

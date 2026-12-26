@@ -843,6 +843,11 @@ float angularDamping = 0.05f;
 float gravityScale = 1.0f;
 bool lockRotation = false; // only moves, never turns (dynamic)
 bool sensor = false; // reports contacts but lets things pass through
+// For what is small and fast (an arrow, a bullet; dynamic): what is on its way within a step is found, so it does not
+// jump over a thin wall. It costs a little more while it is fast. Sensors are not found so, and a sensor does not
+// look: a thin trigger can still be jumped over; and so can what comes the other way as fast, unless it is continuous
+// too. Changing it takes effect at once, as with the layer.
+bool continuous = false;
 // The collision layer it is on, by name (see CollisionLayers): which other layers it hits. Changing it takes effect
 // at once, without rebuilding the body.
 std::string layer = "default";

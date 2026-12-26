@@ -55,6 +55,27 @@ by game code or the editor's gizmo as teleports; changing a `RigidBody` (or the 
 components are saved in scenes and edited in the Properties panel, the simulation stands still while editing, and
 Stop rebuilds the bodies. [`examples/assets/scenes/physics.json`](../examples/assets/scenes/physics.json) is a small example.
 
+**Small and fast bodies.** A body moves a step at a time, 1/60 of a second: at 60 units per second that is a whole unit, and
+a wall thinner than that may be jumped over. `continuous` on a dynamic body makes it look at what is on its way in
+each step, stop there and report the contact, with walls, other bodies and characters:
+
+```lua
+local arrow = engine.create("Arrow", { model = "box", scale = vec3(0.05, 0.05, 0.6), position = bow, body = "dynamic",
+                                       continuous = true, layer = "projectile" })
+arrow.velocity = aim * 80
+```
+
+In C++ it is `EntityDesc::continuous`, or `RigidBody::continuous` of an entity there is, which takes effect at once; in the
+editor, "Continuous" in the Rigid Body section. It is for the few that need it: each costs a cast in every step it is
+fast in. Limits:
+
+- Only its movement is looked at, not its turning, and a thin sensor can still be jumped over.
+- What it may hit is looked at where that ends the step: something as fast coming the other way can be crossed, unless
+  it is dynamic and `continuous` too.
+- No body moves faster than 500 units per second.
+
+A weapon's [hitbox](characters.md#bone-sockets-weapon-hitboxes-and-hidden-parts) needs none of this.
+
 ### Joints
 
 A `Joint` joins an entity's physics body to another entity's body or to the world (a Jolt constraint). Put it on the

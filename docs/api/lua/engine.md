@@ -18,6 +18,7 @@ Options for engine.create. Everything is optional.
 | `body` | `"static"\|"dynamic"\|"kinematic"` (optional) | Gives it a physics body (any other string makes it dynamic) |
 | `shape` | `"box"\|"sphere"\|"capsule"\|"convexHull"\|"mesh"` (optional) | The body's shape. Defaults to "box" |
 | `mass` | `number` (optional) |  |
+| `continuous` | `boolean` (optional) | For a small and fast dynamic body (an arrow, a bullet): it does not jump over thin walls. Defaults to false |
 | `collision` | `boolean` (optional) | Adds collision from its model |
 | `hitbox` | `HitboxOptions\|boolean` (optional) | Adds a swept weapon capsule hitbox (true fits it to the model) |
 | `ragdoll` | `RagdollSettings\|boolean` (optional) | Adds the ragdoll settings (true: the defaults) |

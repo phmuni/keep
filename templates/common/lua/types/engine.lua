@@ -1048,6 +1048,7 @@ function Entity:sound(path, volume, pitch) end
 ---@field body? "static"|"dynamic"|"kinematic" Gives it a physics body (any other string makes it dynamic)
 ---@field shape? "box"|"sphere"|"capsule"|"convexHull"|"mesh" The body's shape. Defaults to "box"
 ---@field mass? number
+---@field continuous? boolean For a small and fast dynamic body (an arrow, a bullet): it does not jump over thin walls. Defaults to false
 ---@field collision? boolean Adds collision from its model
 ---@field hitbox? HitboxOptions|boolean Adds a swept weapon capsule hitbox (true fits it to the model)
 ---@field ragdoll? RagdollSettings|boolean Adds the ragdoll settings (true: the defaults)

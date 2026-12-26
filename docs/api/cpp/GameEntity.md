@@ -726,6 +726,7 @@ float glow = 1.5f;
 std::optional<BodyType> body; // a physics body, shaped by `shape` (see RigidBody) and `mass` (dynamic only)
 BodyShape shape = BodyShape::Box;
 float mass = 0.0f;
+bool continuous = false; // a fast body does not jump over thin walls (see RigidBody::continuous)
 bool collision = false; // a Collision box that hugs the model (see GameEntity::fitCollision)
 std::optional<HitboxOptions> hitbox; // a swept weapon capsule (see GameEntity::setHitbox)
 std::optional<RagdollSettings> ragdoll; // ragdoll settings (see GameEntity::setRagdollSettings)
