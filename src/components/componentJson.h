@@ -343,5 +343,6 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ParticleEmitter, emitRate, emiss
                                                 ringThickness, boxHalfExtents, maxParticles, active, additiveBlending,
                                                 attractMode, attractPointRelative, attractPoint, attractStrength,
                                                 tangentStrength, resetRadius, enableRecycling, distBasedColor,
-                                                colorRadius, friction)
+                                                colorRadius, friction, texture, columns, rows, frameRate, randomFrame,
+                                                angleVariance, spinVariance, lit, glow, softness)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Trail, start, tip, lifetime, startColor, endColor, additive, active)

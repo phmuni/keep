@@ -356,8 +356,11 @@ std::vector<int> Engine::noteOpenScenes() {
 void Engine::releaseClosedScenes() {
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
   auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
-  const auto held = [&renderSystem](const std::function<void(gpu::Texture)> &use) {
+  auto &particles = m_systemManager.getSystem<ParticleSystem>();
+  particles.forgetUnusedPictures(resources);
+  const auto held = [&](const std::function<void(gpu::Texture)> &use) {
     renderSystem.forEachHeldTexture(use);
+    particles.forEachTexture(use);
   };
   resources.releaseUnusedColors(held); // (these are made again from the materials' values, whatever refers to them)
   // Not while a scene is on its way (it may have found these loaded), the editor is open (it shows assets), or a copy

@@ -748,6 +748,20 @@ glm::vec3 boxHalfExtents = glm::vec3(1.0f);
 int maxParticles = 500;
 bool active = true;
 bool additiveBlending = true;
+// The picture on each particle, relative to assets/; none: a soft disc. Times the color. It
+// may be a sheet of columns x rows frames, read from the top left, a row at a time.
+std::string texture;
+int columns = 1, rows = 1; // 1 to kMaxSheetSide
+float frameRate = 0.0f; // frames per second, over and over; 0: all of them once in the particle's life
+bool randomFrame = false; // each starts on a frame of its own, and with no frameRate stays on it
+float angleVariance = 0.0f; // each is made turned by up to this many degrees, either way
+float spinVariance = 0.0f; // and goes on turning by up to this many degrees a second, either way
+static constexpr int kMaxSheetSide = 64;
+// Drawn as they are, over the finished picture, unless one of these puts them in the scene, where bright ones bloom
+bool lit = false; // the scene's lights, shadows and sky fall on it
+float glow = 0.0f; // light it gives off, times its color: 1 shows about that color, more blooms
+bool inScene() const;
+float softness = 0.0f; // it fades out over this distance to what is behind it, instead of ending in a line there
 bool attractMode = false;
 bool attractPointRelative = false;
 glm::vec3 attractPoint = glm::vec3(0.0f);

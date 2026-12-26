@@ -5,6 +5,7 @@
 #include "systems/render/resourceSystem.h"
 #include "components/decal.h"
 #include "components/model.h"
+#include "components/particleEmitter.h"
 #include "foundation/config.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/jsonFile.h"
@@ -667,6 +668,14 @@ void ResourceSystem::noteSceneAssets(int scene, const std::function<bool(Entity)
         if (!path.empty())
           assets.textures.insert(PathUtils::normalizeSeparators(EngineConfig::resolveAsset(path)));
   });
+  m_componentManager.forEachComponent<ParticleEmitter>([&](Entity entity, ParticleEmitter &emitter) {
+    if (inScene(entity) && !emitter.texture.empty())
+      assets.textures.insert(PathUtils::normalizeSeparators(EngineConfig::resolveAsset(emitter.texture)));
+  });
+}
+
+void ResourceSystem::doneWithTexture(std::string_view path) {
+  m_releasable.textures.insert(PathUtils::normalizeSeparators(std::string(path)));
 }
 
 void ResourceSystem::sceneClosed(int scene) {

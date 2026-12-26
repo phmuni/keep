@@ -328,14 +328,15 @@ void RenderSystem::Frame::drawView() {
   showsAo = aoActive && system.m_ssaoDebugView;
   showsSsr = !showsAo && ssrActive && system.m_ssrDebugView;
   if (!showsAo && !showsSsr) {
-    particlesSeen = systemManager.hasSystem<ParticleSystem>() && systemManager.getSystem<ParticleSystem>().anyVisible();
+    if (systemManager.hasSystem<ParticleSystem>())
+      particlesSeen = systemManager.getSystem<ParticleSystem>().seen();
     trailsSeen = systemManager.hasSystem<TrailSystem>() && systemManager.getSystem<TrailSystem>().anyVisible();
   }
   if (wireframe)
     prepareEdges();
   PostProcess &post = renderer.postProcess();
   PostProcess::SceneUse use;
-  use.readsDepth = air.enabled || taa || showsAo || showsSsr || particlesSeen || trailsSeen;
+  use.readsDepth = air.enabled || taa || showsAo || showsSsr || particlesSeen.any() || trailsSeen;
   use.interrupted = opaqueCopyWanted && prepassRan;
   use.keepsPreviousDepth = taa;
   {
@@ -381,7 +382,8 @@ void RenderSystem::Frame::resolveTaa(const shaders::FrameData &data) {
       each = each->second.frame < system.m_taa.frame() - 1 ? system.m_drawnModels.erase(each) : std::next(each);
 }
 
-// Tone mapped into the display target, where particles draw in display space, and then onto the screen
+// The particles that are part of the scene, over it; then all of it tone mapped into the display target, where the
+// other particles draw in display space, and onto the screen
 void RenderSystem::Frame::finish(const shaders::FrameData &data) {
   PostProcess &post = renderer.postProcess();
   const bool shown = showsAo || showsSsr;
@@ -394,15 +396,25 @@ void RenderSystem::Frame::finish(const shaders::FrameData &data) {
   if (taa)
     settings.fsr = false; // TAAU replaces FSR upscaling when TAA is on; sharpening uses m_taaSharpness
   settings.sharpening = taa ? system.m_taaSharpness : 0.0f;
-  settings.drawnOver = shown || particlesSeen || trailsSeen;
+  settings.drawnOver = shown || particlesSeen.display || trailsSeen;
 
   uint64_t pass = 0;
-  if (particlesSeen || trailsSeen) { // drawn after the temporal antialiasing: without its shift
+  ParticleSystem::View seenFrom;
+  if (particlesSeen.any() || trailsSeen) { // drawn after the temporal antialiasing: without its shift
     shaders::FrameData still = data;
     still.projection = unjitteredProjection;
     still.viewProjection = unjitteredProjection * view;
     still.pixel = 1.0f / glm::vec2(post.displayTargetSize());
+    still.opaqueDepth = post.sceneDepth();
     pass = gpu::allocateValue(still);
+    // Their sizes are in pixels of the view, which is the target's own size with TAAU
+    seenFrom = {pass, eye, data.forward, system.m_taaUpscaling ? 1.0f : renderer.getDrawScale(), &system.m_cubemaps};
+  }
+  if (particlesSeen.scene) {
+    PROFILE_GPU("particles");
+    post.beginOverScene();
+    systemManager.getSystem<ParticleSystem>().draw(renderer, seenFrom, ParticleSystem::Stage::Scene);
+    gpu::endPass();
   }
   {
     PROFILE_GPU("display");
@@ -413,13 +425,16 @@ void RenderSystem::Frame::finish(const shaders::FrameData &data) {
         system.m_ssao.drawDebug();
       if (showsSsr)
         system.m_ssr.drawDebug();
-      // Their sizes are in pixels of the view, which is the target's own size with TAAU
-      if (particlesSeen)
-        systemManager.getSystem<ParticleSystem>().draw(renderer, pass,
-                                                       system.m_taaUpscaling ? 1.0f : renderer.getDrawScale());
+      if (particlesSeen.display)
+        systemManager.getSystem<ParticleSystem>().draw(renderer, seenFrom, ParticleSystem::Stage::Display);
       if (trailsSeen)
         systemManager.getSystem<TrailSystem>().draw(renderer, pass);
       post.endDisplay();
+      if (particlesSeen.soft) {
+        post.beginOverDisplay();
+        systemManager.getSystem<ParticleSystem>().draw(renderer, seenFrom, ParticleSystem::Stage::SoftDisplay);
+        gpu::endPass();
+      }
     }
   }
   PROFILE_GPU("post");

@@ -267,6 +267,9 @@ public:
   // nothing uses any more, from memory and from the GPU: meshes, material files and textures. It is read again if it is
   // needed again. Kept: what no scene used (a game's own: it may be made again at any moment), models asked for with
   // keepModel, animated models (the animation system refers to their skeletons), and material files edited in memory.
+  // Something outside the scenes' models is done with a texture: it goes when the next scene closes, if nothing else
+  // draws with it by then (not at once: an effect may be back in a second)
+  void doneWithTexture(std::string_view path);
   void noteSceneAssets(int scene, const std::function<bool(Entity)> &inScene);
   void sceneClosed(int scene);
   void keepModel(std::string_view path);

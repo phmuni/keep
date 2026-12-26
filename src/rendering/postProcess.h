@@ -5,7 +5,8 @@
 // screen.
 //
 // A frame:
-//   the scene's pass (multisampled when MSAA is on: resolved as it ends) -> what is laid over it (fog, TAA) ->
+//   the scene's pass (multisampled when MSAA is on: resolved as it ends) -> what is laid over it (fog, TAA, the
+//   particles that are lit or glow) ->
 //   the display's pass (tone mapping, then particles) -> [FXAA] -> [FSR: EASU, RCAS] ->
 //   composite with the bloom of the HDR scene, onto the screen.
 // The bloom is added after the upscale, at screen size: it is soft light that the sharpening should not touch.
@@ -70,6 +71,9 @@ public:
   uint32_t sceneColorGeneration() const { return m_sceneGeneration; }
   // What to show in place of the HDR scene (RGBA16F), optionally at display size (TAAU), until the next beginScene
   void replaceScene(gpu::Texture color) { m_shown = color; }
+  // Opens a pass over the scene as it is shown, before its bloom, with no depth attached (sceneDepth() can be read);
+  // gpu::endPass closes it. What replaced the scene is copied first: the TAA goes on from its own.
+  void beginOverScene();
 
   // --- What is shown ---
 
@@ -77,6 +81,8 @@ public:
   // may not be needed: false then, no pass is open, and finish does the tone mapping.
   bool beginDisplay(const Settings &settings);
   void endDisplay();
+  // Opens another over what that one drew, with no depth attached, as beginOverScene
+  void beginOverDisplay();
   // The display target's size: the render size, or the display's when TAAU replaced the scene
   glm::ivec2 displayTargetSize() const;
   // Bloom of the HDR scene and the display image's filters (FXAA, FSR), composed onto `screen`. `staysOpen`: the caller
@@ -96,6 +102,7 @@ private:
   gpu::OwnedTexture m_sceneSoFar;                   // as it was when interrupted; takes turns with m_sceneColor
   gpu::OwnedTexture m_samplesColor, m_samplesDepth; // with MSAA, what it is drawn into
   gpu::Texture m_shown;                             // see replaceScene
+  gpu::OwnedTexture m_over;                         // its copy, see beginOverScene
 
   // Made when first needed
   gpu::OwnedTexture m_display;      // 8-bit, display values, of the size of what is shown

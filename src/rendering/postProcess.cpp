@@ -70,6 +70,7 @@ void PostProcess::resize(glm::ivec2 size, glm::ivec2 displaySize, int samples) {
   m_samplesColor.reset();
   m_samplesDepth.reset();
   m_sceneSoFar.reset();
+  m_over.reset();
   // 16-bit float color (alpha too, for blending) and depth. With MSAA these are what the samples resolve into.
   m_sceneColor = makeTarget("scene", kSceneFormat, size, gpu::Filter::Linear);
   m_sceneDepth = makeTarget("scene depth", gpu::Format::Depth, size);
@@ -195,6 +196,23 @@ bool PostProcess::beginDisplay(const Settings &settings) {
 }
 
 void PostProcess::endDisplay() { gpu::endPass(); }
+
+void PostProcess::beginOverScene() {
+  if (m_shown) {
+    ensureTarget(m_over, "scene and particles", kSceneFormat, sizeOf(m_shown));
+    gpu::copy(m_shown, m_over);
+    m_shown = m_over;
+  }
+  gpu::Target color{sceneColor()};
+  color.load = gpu::Load::Keep;
+  gpu::beginPass({{color}, {}, "over the scene"});
+}
+
+void PostProcess::beginOverDisplay() {
+  gpu::Target color{m_display};
+  color.load = gpu::Load::Keep;
+  gpu::beginPass({{color}, {}, "over the display"});
+}
 
 // The scene's highlights, spread: half its size. None when it is off or the scene is too small for any.
 gpu::Texture PostProcess::drawBloom(const Settings &settings) {

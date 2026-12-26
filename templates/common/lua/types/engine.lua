@@ -199,7 +199,7 @@ function vec3.lerp(a, b, t) end
 ---@field speed number Initial speed
 ---@field speedVariance number
 ---@field size number Initial size
----@field sizeDecay number Size at the end of life, as a fraction of the size at the start
+---@field sizeDecay number How much of its size a particle loses per second (below 0 it grows, like smoke)
 ---@field gravity vec3
 ---@field startColor vec3 Color at birth (rgb)
 ---@field startAlpha number
@@ -218,6 +218,16 @@ function vec3.lerp(a, b, t) end
 ---@field outerRadius number "ring"
 ---@field thickness number "ring": half its height
 ---@field halfExtents vec3 "box"
+---@field texture string The picture on each particle, relative to assets/, times its color ("": a soft disc). The change shows on the live ones too, like that of the next four
+---@field columns integer Frames across the texture, 1 to 64: it is then a sheet, read from the top left, a row at a time
+---@field rows integer Frames down the texture
+---@field frameRate number Frames per second, over and over (0: all of them once in the particle's life)
+---@field randomFrame boolean Each particle starts on a frame of its own, and with a frameRate of 0 stays on it
+---@field angleVariance number Each particle is made turned by up to this many degrees, either way
+---@field spinVariance number And goes on turning by up to this many degrees a second, either way
+---@field lit boolean The scene's lights, shadows and sky fall on the particles (false: they show their color as it is)
+---@field glow number Light they give off, times their color: 1 shows about that color, more blooms (0: none)
+---@field softness number They fade out over this distance to what is behind them, instead of ending in a line there (0: a line)
 ---@field count integer (read-only) particles alive now
 local ParticleEmitter = {}
 

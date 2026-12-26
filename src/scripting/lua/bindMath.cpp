@@ -149,7 +149,12 @@ void LuaBindings::bindMath() {
       field(&ParticleEmitter::friction), "radius", field(&ParticleEmitter::sphereRadius), "surfaceOnly",
       field(&ParticleEmitter::sphereSurfaceOnly), "innerRadius", field(&ParticleEmitter::ringInnerRadius),
       "outerRadius", field(&ParticleEmitter::ringOuterRadius), "thickness", field(&ParticleEmitter::ringThickness),
-      "halfExtents", field(&ParticleEmitter::boxHalfExtents), "shape",
+      "halfExtents", field(&ParticleEmitter::boxHalfExtents), "texture", field(&ParticleEmitter::texture), "columns",
+      field(&ParticleEmitter::columns), "rows", field(&ParticleEmitter::rows), "frameRate",
+      field(&ParticleEmitter::frameRate), "randomFrame", field(&ParticleEmitter::randomFrame), "angleVariance",
+      field(&ParticleEmitter::angleVariance), "spinVariance", field(&ParticleEmitter::spinVariance), "lit",
+      field(&ParticleEmitter::lit), "glow", field(&ParticleEmitter::glow), "softness",
+      field(&ParticleEmitter::softness), "shape",
       sol::property(
           [](const Emitter &e) {
             static const char *names[] = {"cone", "sphere", "box", "ring"};

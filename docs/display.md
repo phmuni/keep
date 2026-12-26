@@ -92,7 +92,8 @@ project's and the player's choices and use the defaults.
 
 - **Pipeline.** The lit passes draw into a multisampled RGBA16F color and depth target. It is resolved
   as its pass ends into the single-sample scene texture and depth texture that everything after reads (tone mapping,
-  bloom). Then: TAA, when on (on the HDR scene; with TAAU its output is already at screen size) -> tone map -> particles and trails
+  bloom). Then: TAA, when on (on the HDR scene; with TAAU its output is already at screen size) -> the particles that are lit or
+  glow -> tone map -> the other particles and trails
   (display space, not multisampled) -> FXAA -> FSR (EASU, then RCAS; not with TAA) -> composite with the bloom -> screen.
   The bloom is added after the upscale, at screen size: it is soft light that sharpening should not touch. FXAA runs
   before the upscale, at the render size (at screen size after TAAU), so EASU gets a clean image. Shadow maps stay
@@ -107,7 +108,7 @@ project's and the player's choices and use the defaults.
   MSAA 2x does; with both on, the costs add up. What moves by itself — rigid models, animated ones, and custom shaders
   with a `vertex()` function — is followed; see-through surfaces are not, so they soften a little more as they move.
   Previous-frame depth rejection clears disoccluded background without ghosting, and the blend weight rises with pixel
-  velocity to keep fast motion crisp. Particles are drawn after it.
+  velocity to keep fast motion crisp. Particles are drawn after it, over a copy: its history has none.
 - **TAAU (temporal upscaling)** turns on automatically whenever TAA is on and the render size is smaller than the
   display size (render scale below 1, or dynamic resolution stepping down): instead of resolving at the low resolution
   and stretching, TAA reconstructs directly at display resolution from jittered low-resolution frames, adjusting the

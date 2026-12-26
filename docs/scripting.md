@@ -88,6 +88,54 @@ boom.particles.endColor = vec3(0.3, 0.05, 0.03)
 boom:burst(35)
 ```
 
+**Pictures and flipbooks.** A particle is a soft disc until the emitter has a `texture` (relative to `assets/`; the
+Particle Emitter section has them all): a picture times the particle's color, transparent where its alpha says. With
+`columns` and `rows` (1 to 64) it is a sheet of frames, read from the top left, a row at a time:
+
+| Field | Default | |
+|---|---|---|
+| `frameRate` | 0 | frames per second, over and over; 0 plays all of them once in the particle's life, however long |
+| `randomFrame` | false | each particle starts on a frame of its own, and with a `frameRate` of 0 stays on it: a sheet of different puffs |
+| `angleVariance` | 0 | each is turned by up to this many degrees, either way (180: any angle) |
+| `spinVariance` | 0 | and goes on turning by up to this many degrees a second, either way |
+
+```lua
+local smoke = engine.create("Smoke", { position = position }):addParticles()
+smoke.texture, smoke.columns, smoke.randomFrame = "textures/particles/smoke.png", 4, true   -- four puffs side by side
+smoke.angleVariance, smoke.spinVariance = 180, 25
+smoke.additive, smoke.sizeDecay = false, -0.35                                              -- it covers, and grows
+```
+
+A scene's textures are read with it; that of a prefab spawned later is read when its emitter is first
+drawn. A missing file shows as magenta. `size` is that of the frame's longer side, and a sheet whose sides and counts are
+powers of two keeps its frames apart at any distance. When a script puts another texture in its place, the old one stays
+loaded, in case it comes back, until a scene closes.
+
+**Light, glow and soft edges.** Particles show their color as it is, over the finished picture, until one of the first
+two of these makes them part of the scene:
+
+| Field | Default | |
+|---|---|---|
+| `lit` | false | the scene's lights, their shadows, the sky, cubemaps and light probes fall on them: for smoke and dust |
+| `glow` | 0 | light they give off, times their color: 1 shows about that color, and what is past 1.5 blooms: for fire and sparks |
+| `softness` | 0 | they fade out over this distance to what is behind them, instead of ending in a line where they meet it |
+
+```lua
+smoke.lit, smoke.softness = true, 0.6
+fire.glow, fire.softness = 2, 0.3
+```
+
+Those in the scene mix toward the fog's color, where the others fade out in it. Particles that cover (`additive` off)
+are drawn the farthest first, with all the others of the scene, or of the picture over it, in the same order. The
+cheapest are those that only add, with none of these fields and no texture; there may be a hundred thousand of them.
+
+**Limits.** The light on a particle is worked out at its four corners, so a shadow's edge does not show inside one, and
+particles cast no shadows. A `glow` lights nothing around it: put a `Light` beside it. Particles that are part of the scene
+are behind the others, and all are in front of glass and water. Cubemaps and what glass refracts have none, and
+reflections made on the screen have only those of the scene, as if painted on what is behind them.
+[`examples/assets/scenes/particles.json`](../examples/assets/scenes/particles.json) has a fire and two kinds of smoke, with
+the sheets [`tools/generateParticleSheets.py`](../tools/generateParticleSheets.py) makes.
+
 ### Trails and camera shake
 
 A `Trail` is a ribbon behind an edge that moves. `entity:addTrail()` adds one (with a hitbox, along the blade), and `entity.trail` is it (nil without one): `active`, `start` and `tip` (the edge, in the entity's own space), `lifetime`, `startColor`/`startAlpha`, `endColor`/`endAlpha`, `additive`. It is also in the editor's Add component menu and saved with the scene. A teleport leaves no ribbon across the map.

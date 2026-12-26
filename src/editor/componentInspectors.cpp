@@ -31,38 +31,40 @@
 #include <string>
 #include <vector>
 
+// An image's path: typed, dropped from Assets or picked. `id` tells the fields of one component from another's.
+void EditorUISystem::drawImagePath(Engine &engine, const std::string &id, const char *label, std::string &path) {
+  char text[512];
+  std::strncpy(text, path.c_str(), sizeof(text) - 1);
+  text[sizeof(text) - 1] = '\0';
+  ImGui::SetNextItemWidth(ImGui::CalcItemWidth() - ImGui::GetFrameHeight() * 1.5f);
+  ImGui::InputText(("##" + id + label).c_str(), text, sizeof(text));
+  if (ImGui::IsItemDeactivatedAfterEdit())
+    path = text;
+  if (ImGui::BeginDragDropTarget()) {
+    if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(AssetBrowser::kPayload))
+      path = static_cast<const char *>(payload->Data);
+    ImGui::EndDragDropTarget();
+  }
+  char picked[512] = "";
+  pickFileButton((id + "_" + label).c_str(), picked, sizeof(picked), m_window);
+  if (picked[0]) {
+    engine.editing().endCheckpoint();
+    engine.editing().beginCheckpoint();
+    path = EngineConfig::relativePath(picked);
+  }
+  ImGui::SameLine();
+  ImGui::TextUnformatted(label);
+}
+
 // The Decal section of the Properties panel
 void EditorUISystem::drawDecal(Engine &engine, Decal &decal) {
   const auto tip = [](const char *text) {
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("%s", text);
   };
-  const auto image = [&](const char *label, std::string &path) {
-    char text[512];
-    std::strncpy(text, path.c_str(), sizeof(text) - 1);
-    text[sizeof(text) - 1] = '\0';
-    ImGui::SetNextItemWidth(ImGui::CalcItemWidth() - ImGui::GetFrameHeight() * 1.5f);
-    ImGui::InputText((std::string("##decal") + label).c_str(), text, sizeof(text));
-    if (ImGui::IsItemDeactivatedAfterEdit())
-      path = text;
-    if (ImGui::BeginDragDropTarget()) {
-      if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(AssetBrowser::kPayload))
-        path = static_cast<const char *>(payload->Data);
-      ImGui::EndDragDropTarget();
-    }
-    char picked[512] = "";
-    pickFileButton((std::string("decal_") + label).c_str(), picked, sizeof(picked), m_window);
-    if (picked[0]) {
-      engine.editing().endCheckpoint();
-      engine.editing().beginCheckpoint();
-      path = EngineConfig::relativePath(picked);
-    }
-    ImGui::SameLine();
-    ImGui::TextUnformatted(label);
-  };
   ImGui::TextDisabled("Paints the ground and the models\ninside its box, down its Y");
-  image("Texture", decal.texture);
-  image("Normal map", decal.normalMap);
+  drawImagePath(engine, "decal", "Texture", decal.texture);
+  drawImagePath(engine, "decal", "Normal map", decal.normalMap);
   ImGui::ColorEdit3("Color##decal", &decal.color.x);
   ImGui::SliderFloat("Opacity##decal", &decal.opacity, 0.0f, 1.0f, "%.2f");
   ImGui::DragFloat2("Size##decal", &decal.size.x, 0.02f, 0.01f, 100.0f, "%.2f");
@@ -614,11 +616,45 @@ bool EditorUISystem::renderParticleInspector(Engine &engine, Entity entity, Comp
 
   ImGui::Text("Appearance");
   ImGui::DragFloat("Size##pe", &p.size, 0.01f, 0.01f, 10.0f);
-  ImGui::DragFloat("Size Decay", &p.sizeDecay, 0.1f, 0.0f, 20.0f);
+  ImGui::DragFloat("Size Decay", &p.sizeDecay, 0.05f, -5.0f, 20.0f);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("How much of its size a particle loses per second. Below 0 it grows, like smoke");
   ImGui::ColorEdit4("Start Color", &p.startColor.x);
   ImGui::ColorEdit4("End Color", &p.endColor.x);
   ImGui::Checkbox("Distance-Based Color##pe", &p.distBasedColor);
   ImGui::DragFloat("Color Radius##pe", &p.colorRadius, 1.0f, 0.1f, 500.0f);
+  drawImagePath(engine, "pe", "Texture", p.texture);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("The picture on each particle, times its color. None: a soft disc");
+  if (!p.texture.empty()) {
+    ImGui::DragInt("Columns##pe", &p.columns, 0.1f, 1, ParticleEmitter::kMaxSheetSide);
+    ImGui::DragInt("Rows##pe", &p.rows, 0.1f, 1, ParticleEmitter::kMaxSheetSide);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Of the frames in the texture, played from the top left, a row at a time");
+    if (p.columns > 1 || p.rows > 1) {
+      ImGui::DragFloat("Frame Rate##pe", &p.frameRate, 0.1f, 0.0f, 120.0f);
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Frames per second, over and over. 0: all of them once in the particle's life");
+      ImGui::Checkbox("Random Frame##pe", &p.randomFrame);
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Each particle starts on a frame of its own, and with a frame rate of 0 stays on it");
+    }
+    ImGui::DragFloat("Angle Variance##pe", &p.angleVariance, 1.0f, 0.0f, 180.0f, "%.0f");
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Each particle is turned by up to this many degrees, either way");
+    ImGui::DragFloat("Spin Variance##pe", &p.spinVariance, 1.0f, 0.0f, 720.0f, "%.0f");
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("And goes on turning by up to this many degrees a second, either way");
+  }
+  ImGui::Checkbox("Lit##pe", &p.lit);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("The scene's lights, shadows and sky fall on the particles");
+  ImGui::DragFloat("Glow##pe", &p.glow, 0.05f, 0.0f, 100.0f);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Light they give off, times their color: 1 shows about that color, more blooms");
+  ImGui::DragFloat("Softness##pe", &p.softness, 0.01f, 0.0f, 10.0f);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("They fade out over this distance to what is behind them, instead of ending in a line there");
   ImGui::Separator();
 
   ImGui::Text("Attraction");

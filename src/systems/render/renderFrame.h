@@ -13,6 +13,7 @@
 #include "systems/app/cameraSystem.h"
 #include "systems/app/stateSystem.h"
 #include "systems/render/lightSystem.h"
+#include "systems/render/particleSystem.h"
 #include "systems/render/renderHelpers.h"
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
@@ -48,7 +49,8 @@ private:
   bool shadowsEnabled = false;
   bool gammaCorrect = false;
   bool wireframe = false;
-  bool particlesSeen = false, trailsSeen = false;
+  ParticleSystem::Seen particlesSeen;
+  bool trailsSeen = false;
 
   bool begin(); // false when there is no camera to draw from
   void placeJoints();

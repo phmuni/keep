@@ -36,6 +36,31 @@ test.run(function()
   test.ok(not pcall(function() p.shape = "cube" end), "a shape that is not one is an error")
   test.eq(p.shape, "sphere", "and changes nothing")
 
+  -- The picture and its frames
+  test.eq(p.texture, "", "a soft disc by default")
+  test.eq(p.columns, 1)
+  p.texture = "textures/decals/soot.png"
+  p.columns = 4
+  p.rows = 2
+  p.frameRate = 12
+  p.randomFrame = true
+  p.angleVariance = 180
+  p.spinVariance = 30
+  test.eq(p.lit, false, "unlit by default")
+  p.lit = true
+  p.glow = 2.5
+  p.softness = 0.5
+  test.eq(fx.particles.texture, "textures/decals/soot.png")
+  test.eq(fx.particles.columns, 4)
+  test.eq(fx.particles.rows, 2)
+  test.eq(fx.particles.frameRate, 12)
+  test.eq(fx.particles.randomFrame, true)
+  test.eq(fx.particles.angleVariance, 180)
+  test.eq(fx.particles.spinVariance, 30)
+  test.eq(fx.particles.lit, true)
+  test.eq(fx.particles.glow, 2.5)
+  test.eq(fx.particles.softness, 0.5)
+
   -- Colors: rgb as a vec3, the alpha apart, so setting the color keeps the alpha
   p.startColor = vec3(1, 0.5, 0.25)
   test.eq(p.startColor, vec3(1, 0.5, 0.25))

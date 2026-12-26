@@ -1991,6 +1991,13 @@ SceneSerializer::Needs SceneSerializer::needsOf(const json &scene) {
     if (const auto lightmap = components.find("Lightmap"); lightmap != components.end() && lightmap->is_object())
       if (const auto file = lightmap->find("bakedPath"); file != lightmap->end() && file->is_string())
         needs.lightmaps.push_back(file->get<std::string>());
+    if (const auto emitter = components.find("ParticleEmitter"); emitter != components.end() && emitter->is_object())
+      if (const auto file = emitter->find("texture");
+          file != emitter->end() && file->is_string() && !file->get_ref<const std::string &>().empty()) {
+        std::string resolved = EngineConfig::resolveAsset(file->get<std::string>());
+        if (textures.insert(resolved).second)
+          needs.textures.emplace_back(std::move(resolved), TextureKind::Color);
+      }
     const auto model = components.find("Model");
     if (model == components.end() || !model->is_object() || !model->contains("path") || !(*model)["path"].is_string())
       continue;

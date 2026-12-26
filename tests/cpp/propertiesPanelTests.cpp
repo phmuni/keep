@@ -205,8 +205,18 @@ TEST_CASE(properties_panel_picks_a_ring_emitter_and_the_surface_of_a_sphere) {
     CHECK(!emitter().sphereSurfaceOnly);
     testing::widgets::press(kProperties, {std::string("Surface Only##pe")});
   });
-  steps.step(3, [&engine, emitter] {
+  steps.step(3, [emitter] {
     CHECK(emitter().sphereSurfaceOnly);
+    emitter().texture = "textures/decals/soot.png";
+    emitter().columns = 2;
+  });
+  steps.step(3, [emitter] { testing::widgets::press(kProperties, {std::string("Random Frame##pe")}); });
+  steps.step(3, [emitter] {
+    CHECK(emitter().randomFrame);
+    testing::widgets::press(kProperties, {std::string("Lit##pe")});
+  });
+  steps.step(3, [&engine, emitter] {
+    CHECK(emitter().lit);
     engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);
   });
 }

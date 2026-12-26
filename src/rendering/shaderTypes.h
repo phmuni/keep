@@ -247,6 +247,17 @@ struct Particle {
   glm::vec4 color;
   float size;
 };
+constexpr uint8_t kParticleAdds = 1, kParticleLit = 2;
+struct ParticlePicture { // the rest of a Particle, when it is more than a disc that adds its color
+  float angle;           // radians
+  gpu::Texture texture;  // none: a soft disc
+  uint32_t cell;         // the frame shown, of `sheet` columns and rows of them, from the top left
+  glm::u8vec2 sheet;
+  uint8_t flags; // kParticleAdds, kParticleLit
+  uint8_t unused;
+  float softness, glow;
+  uint32_t probes; // the cubemaps around, as Instance::probes
+};
 struct TrailVertex {
   glm::vec3 position;
   glm::vec4 color;
@@ -255,6 +266,7 @@ struct TrailVertex {
 struct ParticlePush {
   uint64_t pass = 0;      // FrameData
   uint64_t particles = 0; // Particle
+  uint64_t pictures = 0;  // ParticlePicture, one for each (PICTURES)
   float scale = 1.0f;
   float lensRadius = 0.0f;
   glm::vec3 lensPosition{0.0f};

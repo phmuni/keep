@@ -12,6 +12,7 @@
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
 #include "systems/render/lightSystem.h"
+#include "systems/render/particleSystem.h"
 #include "systems/render/renderFrame.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/render/sceneSky.h"
@@ -599,6 +600,8 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
   }
   m_decals.update(componentManager, systemManager.getSystem<ResourceSystem>(), m_shaderTime, m_decalSurfaces,
                   m_decalRunning);
+  if (systemManager.hasSystem<ParticleSystem>())
+    systemManager.getSystem<ParticleSystem>().loadTextures(systemManager.getSystem<ResourceSystem>());
   m_lightProbes.updateFlickers(componentManager, m_shaderTime);
   m_lightmaps.updateFlickers(componentManager, m_shaderTime);
   systemManager.getSystem<LightSystem>().setTime(m_shaderTime);

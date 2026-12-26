@@ -44,7 +44,8 @@ engine.setAmbient(vec3(0.5, 0.6, 0.8), 0.3)
 ```
 
 The fog is in the lit shader behind one branch (nothing to pay while it is off), the sky itself is not fogged,
-and particles fade out with distance instead of mixing toward the fog color, as they are drawn after tone mapping.
+and particles fade out with distance instead of mixing toward the fog color, as they are drawn after tone mapping
+(those that are `lit` or `glow` are drawn before it, and mix).
 Ambient is a scene-wide term (lights have none of their own; older scene files are converted when loaded); 0, the default, adds nothing. The Skybox panel in the
 editor edits all of it.
 

@@ -419,6 +419,7 @@ private:
   Entity m_markerCamera = -1;                                // the camera being dragged by its marker
   void drawSelectionBoxes(SystemManager &systemManager, ComponentManager &componentManager);
   void drawDecalBox(SystemManager &systemManager, ComponentManager &componentManager, Entity entity);
+  void drawImagePath(Engine &engine, const std::string &id, const char *label, std::string &path);
   void drawDecal(Engine &engine, struct Decal &decal);
   void drawProbeBox(SystemManager &systemManager, ComponentManager &componentManager, Entity entity);
   // The Cubemap section of the Properties panel (its fields, whether the baked file is up to date, Bake)
