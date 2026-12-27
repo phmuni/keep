@@ -48,7 +48,8 @@ template <typename Input> void markKinds(rcCompactHeightfield &field, const Inpu
   for (int z = 0; z < field.height; ++z)
     for (int x = 0; x < field.width; ++x) {
       const rcCompactCell &cell = field.cells[x + z * field.width];
-      for (unsigned i = cell.index; i < cell.index + cell.count; ++i) {
+      const unsigned first = cell.index, count = cell.count;
+      for (unsigned i = first; i < first + count; ++i) {
         if (field.areas[i] == RC_NULL_AREA)
           continue;
         const glm::vec3 at(field.bmin[0] + (static_cast<float>(x) + 0.5f) * field.cs,

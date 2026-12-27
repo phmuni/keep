@@ -35,7 +35,7 @@ std::unique_ptr<MusicSource> MusicSource::open(ma_engine &engine, const std::vec
   std::unique_ptr<MusicSource> music(new MusicSource(engine, beat));
   music->m_looping = loop;
   // Said now, not only once a sound plays it: what is read ahead, up to two seconds, would stop at the end of the file
-  const ma_uint32 flags = kFlags | (loop ? MA_RESOURCE_MANAGER_DATA_SOURCE_FLAG_LOOPING : 0u);
+  const ma_uint32 flags = kFlags | (loop ? static_cast<ma_uint32>(MA_RESOURCE_MANAGER_DATA_SOURCE_FLAG_LOOPING) : 0u);
   for (const File &file : files) {
     auto layer = std::make_unique<Layer>();
     layer->path = file.path;
@@ -247,8 +247,8 @@ ma_uint64 MusicSource::readyFrames(ma_uint64 most, bool &over) {
     while (layer->extra > 0) {
       ma_uint64 there = 0, thrown = 0;
       ma_resource_manager_data_source_get_available_frames(layer->file.get(), &there);
-      ma_resource_manager_data_source_read_pcm_frames(layer->file.get(), nullptr, std::min(there, layer->extra),
-                                                      &thrown);
+      ma_resource_manager_data_source_read_pcm_frames(layer->file.get(), nullptr,
+                                                      std::min<ma_uint64>(there, layer->extra), &thrown);
       if (thrown == 0) { // not read from the disk yet
         over = false;
         return 0;

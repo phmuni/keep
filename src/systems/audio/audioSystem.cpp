@@ -585,7 +585,8 @@ struct AudioSystem::Impl {
   bool soundOf(Track &track, const char *name) {
     auto sound = std::make_unique<ma_sound>();
     // (looping from the first: a sound made without it stops its source from doing so)
-    const ma_uint32 flags = MA_SOUND_FLAG_NO_SPATIALIZATION | (track.loop ? MA_SOUND_FLAG_LOOPING : 0u);
+    const ma_uint32 flags =
+        MA_SOUND_FLAG_NO_SPATIALIZATION | (track.loop ? static_cast<ma_uint32>(MA_SOUND_FLAG_LOOPING) : 0u);
     const ma_result result =
         ma_sound_init_from_data_source(&engine, track.music->source(), flags, &tracks, sound.get());
     if (result != MA_SUCCESS) {
