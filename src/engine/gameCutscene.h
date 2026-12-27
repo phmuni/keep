@@ -15,6 +15,7 @@
 
 #include "components/camera.h"
 #include "engine/cutscene.h"
+#include "engine/cutsceneView.h"
 #include "engine/gameEntity.h"
 #include <functional>
 #include <map>
@@ -62,9 +63,7 @@ private:
   // An entity a shot is about: where it was last, for when it goes away
   struct Anchor {
     Entity entity = -1;
-    bool known = false; // it was there once
-    glm::vec3 position{0.0f};
-    float yaw = 0.0f;
+    std::optional<ShotSpace::Anchor> place; // nothing: it never was there
   };
   struct Move {
     GameEntity entity;
@@ -108,7 +107,7 @@ private:
   void finish(const std::shared_ptr<Run> &run, bool skipped);
   void clearEffects(Run &run, float seconds);
   GameEntity named(Run &run, const std::string &name);
-  const Anchor *anchor(Run &run, const std::string &name);
+  std::optional<ShotSpace::Anchor> anchor(Run &run, const std::string &name);
   // What the run shows now; nothing while it leaves the game's camera. `cut`: it is another place at once.
   std::optional<Camera> shownBy(Run &run, const Camera &game, bool &cut);
 

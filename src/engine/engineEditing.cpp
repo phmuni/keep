@@ -1,5 +1,6 @@
 // EngineEditing: Play and Stop, undo and redo, the debug views and the MCP server. See engineEditing.h.
 
+#include "engine/cutscenePreview.h"
 #include "engine/engine.h"
 
 #include "components/camera.h"
@@ -52,7 +53,8 @@
 #include <sstream>
 #include <utility>
 
-EngineEditing::EngineEditing(Engine &engine) : m_engine(engine) {}
+EngineEditing::EngineEditing(Engine &engine)
+    : m_engine(engine), m_cutscenePreview(std::make_unique<CutscenePreview>(engine)) {}
 EngineEditing::~EngineEditing() = default;
 
 void EngineEditing::newScene() { m_engine.m_newScenePending = true; }

@@ -8,6 +8,7 @@
 #include "components/particleEmitter.h"
 #include "components/rigidBody.h"
 #include "editor/editorUISystem.h"
+#include "engine/cutscenePreview.h"
 #include "engine/gameBehaviors.h"
 #include "engine/gameProgress.h"
 #include "engine/loadingScreen.h"
@@ -447,6 +448,7 @@ void Engine::updateAnimation() {
   // Skeletons posed from their clips (time stands still while paused or editing)
   auto &animationSystem = m_systemManager.getSystem<AnimationSystem>();
   m_systemManager.getSystem<RagdollSystem>().pose();
+  m_editing.cutscenePreview().pose();
   {
     PROFILE_SCOPE("animation");
     AnimationSystem::View view;
@@ -672,8 +674,11 @@ void Engine::render() {
     renderSystem.setShaderTime(m_editing.m_playMode == EngineEditing::PlayMode::Editing ? m_previewTime
                                                                                         : m_time.elapsed());
     // As the game's UI: what is edited is seen in the scene's own colors, and it is there again when the game goes on
-    renderSystem.setScreenEffect(m_editing.m_playMode == EngineEditing::PlayMode::Editing ? ColorGrading()
-                                                                                          : m_graphics.shownEffects());
+    CutscenePreview &preview = m_editing.cutscenePreview();
+    renderSystem.setScreenEffect(preview.isShown() ? preview.effect()
+                                 : m_editing.m_playMode == EngineEditing::PlayMode::Editing
+                                     ? ColorGrading()
+                                     : m_graphics.shownEffects());
     renderSystem.setEditorGridEnabled(m_editing.m_playMode == EngineEditing::PlayMode::Editing &&
                                       editorUI.editorGridShown());
     renderSystem.setFrameSeconds(m_systemManager.getSystem<TimeSystem>().getUnscaledDeltaTime());
@@ -686,7 +691,9 @@ void Engine::render() {
     const bool spread = !m_deterministic && m_lastLoadStreamed && !isHoldingForAreas();
     renderSystem.setSpreadWork(spread, !m_deterministic, spread && m_sceneCame);
     m_sceneCame = false;
+    preview.place(); // for the picture alone: what is edited and saved stays where the scene has it
     renderSystem.renderPipeline(m_systemManager, m_componentManager);
+    preview.restore();
 
     {
       // Game UI over the scene, debug panels over the game UI

@@ -34,6 +34,7 @@
 #include "systems/scene/saveData.h"
 #include <RmlUi/Core.h>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -384,6 +385,18 @@ struct ScriptSystem::Impl : LuaHost {
     for (const auto &[key, value] : table.as<sol::table>())
       if (key.get_type() == sol::type::string && value.is<sol::protected_function>())
         names.push_back(key.as<std::string>());
+    std::sort(names.begin(), names.end());
+    return names;
+  }
+
+  std::vector<std::string> functions(Entity entity) {
+    std::vector<std::string> names;
+    if (const Instance *instance = declaredBy(entity))
+      for (const auto &[key, value] : instance->environment)
+        if (key.get_type() == sol::type::string && value.is<sol::protected_function>())
+          if (const auto name = key.as<std::string>();
+              name.rfind("on", 0) != 0 || name.size() < 3 || std::islower(static_cast<unsigned char>(name[2])))
+            names.push_back(name);
     std::sort(names.begin(), names.end());
     return names;
   }
@@ -761,6 +774,7 @@ std::optional<bool> ScriptSystem::checkCondition(Entity entity, const std::strin
 }
 
 std::vector<std::string> ScriptSystem::behaviorFunctions(Entity entity) { return m_impl->behaviorFunctions(entity); }
+std::vector<std::string> ScriptSystem::functions(Entity entity) { return m_impl->functions(entity); }
 
 sol::state &ScriptSystem::lua() { return m_impl->lua; }
 const std::string &ScriptSystem::getLastError() const { return m_impl->lastError; }

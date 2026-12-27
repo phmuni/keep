@@ -1,7 +1,8 @@
 # Cutscenes
 
 The entrance of a boss, a door that opens somewhere else, the end of a fight: camera shots, with a timeline of
-animations, sounds, moves and calls to scripts. One is a file under `assets/`, or a Lua table of the same shape.
+animations, sounds, moves and calls to scripts. One is a file under `assets/`, made in the [editor](#the-editor) or by
+hand, or a Lua table of the same shape.
 
 ```lua
 cutscene.play("cutscenes/boss_intro.json", {
@@ -113,6 +114,45 @@ effects that did not come do not. An event with `"whenSkipped": false` is only f
 that starts a line of dialogue.
 
 `cutscene.stop()` ends it where it is instead: nothing else happens, and `onEnd` is not called.
+
+## The editor
+
+![The Cutscene window, with a gate that opens on a guardian](images/cutscene-window.png)
+
+**Create > Cutscene** in Assets makes a file, and a double click opens a `.cutscene.json`, or any `.json` in a
+`cutscenes/` folder, in the Cutscene window (**View > Cutscene**). Open the scene it happens in too.
+
+**To film a shot**, fly to where the camera is to be (right button and WASD) and press **+ Shot**. Fly on and press
+**+ View from here**, and the camera goes from one to the other. **Use this view** puts the selected view where you are
+now. With an entity in **Looks at**, the camera keeps to it wherever it goes; with one in **Moves with**, its views go
+along with it.
+
+**The timeline** has the shots on its first row and a row for each type of event.
+
+| Do this | To get |
+|---|---|
+| Drag along the ruler | The scene as it is then |
+| Drag a shot or an event; its right end | It begins at another time; it lasts longer. The shots after one follow it, unless they say their own `at` |
+| Drag a mark in a shot | That view comes sooner or later |
+| Double-click a row | An event of its type there, or a shot. On an item: go to it |
+| Right-click | The menu: add, copy, duplicate, delete, and the order of the shots |
+| Wheel, `Shift` + wheel or middle button, `F` | Zoom, pan, all of it in sight. The wheel over the names of the rows scrolls them |
+| `Space`, arrows, `Home`, `End` | Play or stop, a step, the beginning, the end |
+
+The keys are the timeline's while the mouse is over it: also `Ctrl` + `C`, `X`, `V` and `D`, and `Delete`, which takes
+the view whose mark was clicked last, or else the whole shot or event. Times snap to a twentieth of a second, and to the playhead and what is near (`Alt`: neither). With nothing selected, the
+fields on the right are the cutscene's own. An event that names an entity begins with the one selected in the scene, and
+a **move** where it is: put the entity where it is to go, press **=**, and take it back with `Ctrl` + `Z`.
+
+**The preview** shows the scene at the playhead while you edit: the camera, characters in the pose of their clip, what
+moves, and the screen effects. None of it is saved with the scene. Flying leaves the cutscene's camera and keeps the rest
+(**Its camera** takes it back). Seen from outside, the selected shot has its path drawn in the scene, and **Edit in
+viewport** puts handles on its views and on what they look at.
+
+- Sounds, shakes, triggers and calls are not in the preview, and a clip is shown without its `fade`. Press Play in the
+  bar of the Game view, then **Play in the game** in this window, to have them all.
+- An event moves an entity from where the scene has it now, not from where the game will have taken it by then.
+- An item in red has a mistake, which its fields tell. It can be saved like that, but the game does not play it.
 
 ## In a script
 

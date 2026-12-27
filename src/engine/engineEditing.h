@@ -26,6 +26,7 @@
 #include <utility>
 #include <vector>
 
+class CutscenePreview;
 class Engine;
 class McpService;
 
@@ -42,6 +43,9 @@ public:
   // pause() freezes a Running game without saving anything (Editing), and resume() unfreezes it. Each takes effect
   // at the start of the next frame.
   enum class PlayMode { Running, Editing, Testing, Paused };
+
+  // A cutscene at one moment, shown in the scene that stands still (the editor's Cutscene window)
+  CutscenePreview &cutscenePreview() { return *m_cutscenePreview; }
 
   // Places a child relative to its parent or bone (an entity without one: in the world)
   void setLocalTransform(Entity entity, const Transform &local);
@@ -307,6 +311,7 @@ private:
   std::optional<Camera> m_playView; // where the editor was looking from at Play (CameraSystem::editorView)
   std::unique_ptr<Checkpoint> m_openCheckpoint;
   std::unique_ptr<McpService> m_mcp;
+  std::unique_ptr<CutscenePreview> m_cutscenePreview;
   bool m_pendingApplySceneWorld = false;
   uint64_t m_undoSequence = 0;           // the last number given to a step (see undoSequence)
   std::deque<SceneSnapshot> m_undoStack; // oldest first; each is the scene before an edit

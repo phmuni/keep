@@ -109,6 +109,8 @@ public:
   std::optional<bool> checkCondition(Entity entity, const std::string &name, const std::string &with);
   // The names of those functions, for the editor; reads the file as getProperties does
   std::vector<std::string> behaviorFunctions(Entity entity);
+  // The functions its script defines, but for those the engine calls (onStart, onUpdate...), for the Cutscene window
+  std::vector<std::string> functions(Entity entity);
 
   // An entity is being destroyed: what its script opened (documents, menus, music, timers, tweens, click handlers)
   // goes with it. SceneSystem calls it for every entity it destroys; update() also catches any that were removed

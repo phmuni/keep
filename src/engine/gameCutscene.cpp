@@ -6,6 +6,7 @@
 #include "components/animator.h"
 #include "components/model.h"
 #include "components/transform.h"
+#include "engine/cutsceneView.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
 #include "foundation/logger.h"
@@ -25,47 +26,6 @@ namespace {
 // The press that started the cutscene (opening the door) does not skip it too, nor the one after it of a player who was
 // pressing away
 constexpr float kNoSkipSeconds = 0.5f;
-
-// The entity itself or the first below it that is animated: a character's model is often a child
-template <typename Has> GameEntity firstWith(const GameEntity &root, Has &&has) {
-  std::vector<GameEntity> waiting = {root};
-  for (size_t i = 0; i < waiting.size(); ++i) {
-    if (has(waiting[i].id()))
-      return waiting[i];
-    const std::vector<GameEntity> children = waiting[i].children();
-    waiting.insert(waiting.end(), children.begin(), children.end());
-  }
-  return {};
-}
-
-float smooth(float share) {
-  share = std::clamp(share, 0.0f, 1.0f);
-  return share * share * (3.0f - 2.0f * share);
-}
-
-glm::vec3 turned(const glm::vec3 &offset, float yaw) {
-  const float angle = glm::radians(yaw), s = std::sin(angle), c = std::cos(angle);
-  return {offset.x * c + offset.z * s, offset.y, offset.z * c - offset.x * s};
-}
-
-// From a (0) to b (1), turned the short way round, and level all along between two level views
-Camera blended(const Camera &a, const Camera &b, float share) {
-  Camera camera = b;
-  camera.position = glm::mix(a.position, b.position, share);
-  camera.yaw = a.yaw + std::remainder(b.yaw - a.yaw, 360.0f) * share;
-  camera.pitch = glm::mix(a.pitch, b.pitch, share);
-  camera.updateFront();
-  const glm::vec3 up = glm::mix(glm::normalize(a.up), glm::normalize(b.up), share);
-  camera.up = glm::dot(up, up) > 1e-6f ? up : b.up;
-  camera.fov = glm::mix(a.fov, b.fov, share);
-  return camera;
-}
-
-bool isFinite(const Camera &camera) {
-  const float sum = glm::dot(camera.position, glm::vec3(1.0f)) + glm::dot(camera.front, glm::vec3(1.0f)) +
-                    glm::dot(camera.up, glm::vec3(1.0f)) + camera.fov;
-  return std::isfinite(sum);
-}
 } // namespace
 
 bool GameCutscene::play(std::string_view path, const CutsceneOptions &options) {
@@ -194,10 +154,7 @@ void GameCutscene::happen(Run &run, const Cutscene::Event &event, bool skipped) 
   }
   switch (event.type) {
   case Type::Animation: {
-    const GameEntity animated = firstWith(entity, [this](Entity one) {
-      const Model *model = m_engine.tryGet<Model>(one);
-      return model && m_engine.getSystemManager().getSystem<ResourceSystem>().getMesh(model->meshHandle).getAnimation();
-    });
+    const GameEntity animated = animatedEntity(m_engine, entity);
     if (!animated.valid()) {
       LOG_W("[Cutscene] \"%s\" has no animated model to play \"%s\"", event.entity.c_str(), event.name.c_str());
       return;
@@ -364,16 +321,15 @@ void GameCutscene::clearEffects(Run &run, float seconds) {
 // The camera
 // -----------------------------------------------------------------------------------------------------------
 
-const GameCutscene::Anchor *GameCutscene::anchor(Run &run, const std::string &name) {
+std::optional<ShotSpace::Anchor> GameCutscene::anchor(Run &run, const std::string &name) {
+  if (name.empty())
+    return std::nullopt;
   Anchor &one = run.anchors[name];
   if (!m_engine.entity(one.entity).valid())
     one.entity = named(run, name).id();
-  if (const Transform *transform = m_engine.tryGet<Transform>(one.entity)) {
-    one.position = transform->position;
-    one.yaw = transform->rotation.y;
-    one.known = true;
-  }
-  return one.known ? &one : nullptr;
+  if (const Transform *transform = m_engine.tryGet<Transform>(one.entity))
+    one.place = ShotSpace::Anchor::of(*transform);
+  return one.place;
 }
 
 std::optional<Camera> GameCutscene::shownBy(Run &run, const Camera &game, bool &cut) {
@@ -391,24 +347,13 @@ std::optional<Camera> GameCutscene::shownBy(Run &run, const Camera &game, bool &
     cut = shot.blend <= 0.0f;
   }
   const float into = run.time - shot.at;
-  Cutscene::Key key = shot.sample(into, game.fov);
-  const Anchor *around = shot.around.empty() ? nullptr : anchor(run, shot.around);
-  const Anchor *target = shot.target.empty() ? nullptr : anchor(run, shot.target);
-  if ((!shot.around.empty() && !around) || (!shot.target.empty() && !target))
+  const ShotSpace space{anchor(run, shot.around), anchor(run, shot.target)};
+  if (!space.holds(shot))
     return last; // nobody to look at: what was seen stays
-  if (around)
-    key.position = around->position + turned(key.position, around->yaw);
-  if (target)
-    key.look += target->position;
-  else if (around)
-    key.look = around->position + turned(key.look, around->yaw);
-
-  Camera view = last; // it keeps looking where it did when what it looks at is on the camera
-  view.lookAt(key.position, key.look);
-  view.fov = key.fov;
+  Camera view = shotView(shot, into, space, last, game.fov);
   if (into < shot.blend)
-    view = blended(run.from, view, smooth(into / shot.blend));
-  return isFinite(view) ? view : last; // an entity may be nowhere
+    view = blendedView(run.from, view, smoothShare(into / shot.blend));
+  return isFiniteView(view) ? view : last; // an entity may be nowhere
 }
 
 void GameCutscene::updateView(float seconds) {
@@ -425,7 +370,7 @@ void GameCutscene::updateView(float seconds) {
     if (m_run) {
       shown = shownBy(*m_run, *game, cut);
     } else if (m_backTime < m_backSeconds) {
-      shown = blended(m_backFrom, *game, smooth(m_backTime / m_backSeconds));
+      shown = blendedView(m_backFrom, *game, smoothShare(m_backTime / m_backSeconds));
       m_backTime += std::max(seconds, 0.0f);
     }
     if (shown) { // how far it sees and the shape of the picture are the game's

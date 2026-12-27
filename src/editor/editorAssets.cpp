@@ -160,6 +160,18 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
     setStatus("Created " + created);
     return;
   }
+  if (event.type == AssetBrowser::Event::Type::CreateCutscene) {
+    const std::string created = CutsceneWindow::createFile(event.path);
+    if (created.empty()) {
+      setStatus("Could not create a cutscene", true);
+      return;
+    }
+    m_assets.refresh();
+    m_assets.reveal(created);
+    openCutscene(created);
+    setStatus("Created " + created);
+    return;
+  }
   if (event.type == AssetBrowser::Event::Type::CreateShaderGraph) {
     const std::string created = createShaderGraphFile(event.path);
     if (!created.empty()) {
@@ -219,6 +231,9 @@ void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManag
     break;
   case Kind::Behavior:
     openBehavior(engine, event.path);
+    break;
+  case Kind::Cutscene:
+    openCutscene(event.path);
     break;
   case Kind::Shader:
     if (isShaderGraphPath(event.path))

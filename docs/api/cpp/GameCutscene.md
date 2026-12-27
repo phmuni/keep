@@ -77,6 +77,7 @@ struct Shot {
   std::string target; // looks at this entity wherever it goes; the keys' `look` is then an offset from it
   std::string around; // `position` (and `look`, without a target) relative to this entity: x right, y up, z behind it
   std::vector<Key> keys; // one: still; more: a smooth path through them. Never empty, their times rising
+  int source = -1;       // its place in the file's list; -1 for one made in code
 
   // Its key at some seconds into it, along the path. Keys without a field of view take `fov`.
   Key sample(float seconds, float fov) const;
@@ -96,6 +97,7 @@ struct Event {
   Ease ease = Ease::Linear;                           // of a move
   ColorGrading effect;
   nlohmann::json with; // what a call is given
+  int source = -1;     // as a shot's
 };
 std::vector<Shot> shots; // by time
 std::vector<Event> events; // by time
@@ -111,4 +113,17 @@ bool hideUI = true; // the game's documents are not drawn (an open menu is)
 bool prepare(std::string &error);
 // Reads one; nothing, with the reason in `error`, when something in it is wrong
 static std::optional<Cutscene> parse(const nlohmann::json &data, std::string &error);
+// All that is wrong with one, for the editor, which shows it while it is being made
+struct Problem {
+  enum class In { File, Shots, Events };
+  In in = In::File;
+  int index = -1; // of the shot or the event in the file
+  std::string text;
+};
+struct Span {
+  float at = 0.0f, seconds = 0.0f;
+};
+struct Reading;
+// It goes on after a mistake: see Reading
+static Reading read(const nlohmann::json &data);
 ```

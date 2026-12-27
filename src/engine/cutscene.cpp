@@ -103,6 +103,18 @@ private:
   std::string m_where;
 };
 
+// Runs a part of the reading; what it finds wrong goes to the list, and the reading goes on
+template <typename Read>
+bool attempt(std::vector<Cutscene::Problem> &problems, Cutscene::Problem::In in, int index, Read &&read) {
+  try {
+    read();
+    return true;
+  } catch (const std::exception &wrong) { // (nlohmann's too: a number too large for a float...)
+    problems.push_back({in, index, wrong.what()});
+    return false;
+  }
+}
+
 // The view of a key: its place, what it looks at and how wide
 void readView(const Fields &fields, const Cutscene::Shot &shot, Cutscene::Key &key) {
   const std::optional<glm::vec3> position = fields.vector("position"), look = fields.vector("look");
@@ -188,24 +200,34 @@ void readKeys(Draft &draft) {
   spreadTimes(fields, shot, timed);
 }
 
-std::vector<Cutscene::Shot> readShots(const Fields &all) {
+void readShots(const Fields &all, Cutscene::Reading &reading) {
+  using In = Cutscene::Problem::In;
   std::vector<Draft> drafts;
   float begins = 0.0f; // of a shot that does not say: where the one before it ends
   all.each("shots", "shot", [&](const json &entry, const std::string &where) {
-    drafts.push_back(readShot(entry, where, begins));
-    begins = drafts.back().shot.at + drafts.back().shot.seconds;
+    const int index = static_cast<int>(reading.shots.size());
+    Cutscene::Span span{begins, Cutscene::Shot().seconds};
+    if (attempt(reading.problems, In::Shots, index, [&] { drafts.push_back(readShot(entry, where, begins)); })) {
+      drafts.back().shot.source = index;
+      span = {drafts.back().shot.at, drafts.back().shot.seconds};
+    }
+    reading.shots.push_back(span);
+    begins = span.at + span.seconds;
   });
   std::stable_sort(drafts.begin(), drafts.end(), [](const Draft &a, const Draft &b) { return a.shot.at < b.shot.at; });
-  std::vector<Cutscene::Shot> shots;
   for (size_t i = 0; i < drafts.size(); ++i) {
-    if (i > 0 && drafts[i].shot.at == drafts[i - 1].shot.at)
-      drafts[i].fields.fail("begins at the same time as another");
-    if (!drafts[i].timed && i + 1 < drafts.size())
-      drafts[i].shot.seconds = drafts[i + 1].shot.at - drafts[i].shot.at;
-    readKeys(drafts[i]);
-    shots.push_back(std::move(drafts[i].shot));
+    Draft &draft = drafts[i];
+    const int index = draft.shot.source;
+    if (!draft.timed && i + 1 < drafts.size())
+      draft.shot.seconds = drafts[i + 1].shot.at - draft.shot.at;
+    reading.shots[static_cast<size_t>(index)].seconds = draft.shot.seconds;
+    attempt(reading.problems, In::Shots, index, [&] {
+      if (i > 0 && draft.shot.at == drafts[i - 1].shot.at)
+        draft.fields.fail("begins at the same time as another");
+      readKeys(draft);
+      reading.scene.shots.push_back(draft.shot);
+    });
   }
-  return shots;
 }
 
 ColorGrading readEffect(const Fields &fields) {
@@ -382,29 +404,72 @@ bool Cutscene::prepare(std::string &error) {
   return true;
 }
 
-std::optional<Cutscene> Cutscene::parse(const json &data, std::string &error) {
-  try {
-    const Fields fields(
-        data, "it",
-        {"format", "length", "blendOut", "skippable", "skipAction", "blockInput", "hideUI", "shots", "events"});
+const std::vector<std::string> &cutsceneEventTypes() {
+  static const std::vector<std::string> types = {"animation", "trigger", "sound", "move", "effect", "shake", "call"};
+  return types;
+}
+
+Cutscene::Reading Cutscene::read(const json &data) {
+  using In = Problem::In;
+  Reading reading;
+  std::vector<Problem> &problems = reading.problems;
+  Cutscene &scene = reading.scene;
+  static const std::vector<std::string_view> known = {"format",     "length", "blendOut", "skippable", "skipAction",
+                                                      "blockInput", "hideUI", "shots",    "events"};
+  if (!attempt(problems, In::File, -1, [&] { Fields(data, "it", known); }) && !data.is_object())
+    return reading;
+  std::vector<std::string_view> all = known; // the rest of one with a field that is none is read too
+  for (const auto &[key, value] : data.items())
+    all.push_back(key);
+  const Fields fields(data, "it", all);
+  const auto part = [&](auto &&read) { attempt(problems, In::File, -1, read); };
+  part([&] {
     if (fields.has("format") && fields.text("format") != "keep-cutscene")
       fields.fail("is not a \"keep-cutscene\"");
-    Cutscene scene;
-    scene.blendOut = fields.seconds("blendOut", scene.blendOut);
-    scene.skippable = fields.boolean("skippable", scene.skippable);
-    scene.skipAction = fields.text("skipAction");
-    scene.blockInput = fields.boolean("blockInput", scene.blockInput);
-    scene.hideUI = fields.boolean("hideUI", scene.hideUI);
-    scene.shots = readShots(fields);
-    fields.each("events", "event",
-                [&](const json &entry, const std::string &where) { scene.events.push_back(readEvent(entry, where)); });
-    scene.length = fields.seconds("length", 0.0f);
-    std::string reason;
-    if (!scene.prepare(reason))
-      fields.fail(reason);
-    return scene;
-  } catch (const std::exception &wrong) { // (nlohmann's too: a number too large for a float...)
-    error = wrong.what();
+  });
+  part([&] { scene.blendOut = fields.seconds("blendOut", scene.blendOut); });
+  part([&] { scene.skippable = fields.boolean("skippable", scene.skippable); });
+  part([&] { scene.skipAction = fields.text("skipAction"); });
+  part([&] { scene.blockInput = fields.boolean("blockInput", scene.blockInput); });
+  part([&] { scene.hideUI = fields.boolean("hideUI", scene.hideUI); });
+  part([&] { readShots(fields, reading); });
+  part([&] {
+    fields.each("events", "event", [&](const json &entry, const std::string &where) {
+      const int index = static_cast<int>(reading.events.size());
+      Span &span = reading.events.emplace_back();
+      if (attempt(problems, In::Events, index, [&] { scene.events.push_back(readEvent(entry, where)); })) {
+        scene.events.back().source = index;
+        span = {scene.events.back().at, scene.events.back().seconds};
+      } else if (entry.is_object()) {
+        const auto number = [&](const char *key) {
+          const auto found = entry.find(key);
+          const float value = found != entry.end() && found->is_number() ? found->get<float>() : 0.0f;
+          return value >= 0.0f && value <= kMostSeconds ? value : 0.0f;
+        };
+        span = {number("at"), number("seconds")};
+      }
+    });
+  });
+  part([&] { scene.length = fields.seconds("length", 0.0f); });
+  // Of one with mistakes, what is right is put in order all the same
+  std::string reason;
+  const bool whole = problems.empty();
+  if (!scene.prepare(reason)) {
+    if (whole)
+      problems.push_back({In::File, -1, "it " + reason});
+    if (scene.length > 0.0f) { // it ends before something in it
+      scene.length = 0.0f;
+      scene.prepare(reason);
+    }
+  }
+  return reading;
+}
+
+std::optional<Cutscene> Cutscene::parse(const json &data, std::string &error) {
+  Reading reading = read(data);
+  if (!reading.problems.empty()) {
+    error = reading.problems.front().text;
     return std::nullopt;
   }
+  return std::move(reading.scene);
 }

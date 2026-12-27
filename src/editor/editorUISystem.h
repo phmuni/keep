@@ -8,6 +8,7 @@
 #include "editor/assetHistory.h"
 #include "editor/behaviorWindow.h"
 #include "editor/componentHandles.h"
+#include "editor/cutsceneWindow.h"
 #include "editor/editorView.h"
 #include "editor/frameStats.h"
 #include "editor/imguiRenderer.h"
@@ -215,6 +216,10 @@ public:
   void closeBehavior(Engine &engine) { m_behavior.close(engine); }
   BehaviorWindow &behaviorWindow() { return m_behavior; }
 
+  // The Cutscene window (editor/cutsceneWindow.h)
+  void openCutscene(const std::string &asset) { m_cutscene.open(asset); }
+  CutsceneWindow &cutsceneWindow() { return m_cutscene; }
+
   // The Shader Graph window (editor/shaderGraphWindow.h)
   void openShaderGraph(Engine &engine, const std::string &asset) { m_shaderGraph.open(engine, asset); }
   void closeShaderGraph(Engine &engine) { m_shaderGraph.close(engine); }
@@ -240,9 +245,12 @@ public:
   // The entity's own gizmo again, whichever component's handles were in its place
   void stopViewportEdit() {
     m_jointEdit = m_navLinkEdit = false;
+    m_cutscene.editInView(false);
     m_offsetHandle = OffsetHandle::None;
   }
-  bool viewportEditOn() const { return m_jointEdit || m_navLinkEdit || m_offsetHandle != OffsetHandle::None; }
+  bool viewportEditOn() const {
+    return m_jointEdit || m_navLinkEdit || m_offsetHandle != OffsetHandle::None || m_cutscene.viewEditOn();
+  }
   // The handle on a point or a direction of the selected entity's Light, Particle Emitter, Hitbox or Hurtboxes in place
   // of its gizmo ("Edit in viewport" of their sections; None: the gizmo again)
   void editOffset(OffsetHandle handle);
@@ -505,6 +513,7 @@ private:
   ShaderGraphWindow m_shaderGraph{*this, m_assetHistory, m_assets};
   UiWindow m_ui{*this, m_assetHistory};
   BehaviorWindow m_behavior{*this, m_assetHistory};
+  CutsceneWindow m_cutscene{*this, m_assetHistory};
   // Edit in viewport (the Joint section; editor/jointEditor.cpp): the joint's handles replace the entity's gizmo
   bool m_jointEdit = false;
   enum class JointHandle { Anchor, TargetAnchor, Axis };

@@ -240,6 +240,7 @@ void EditorUISystem::buildDefaultLayout(ImGuiID dockSpace, float width, float he
   ImGui::DockBuilderDockWindow("Animator", bottom); // likewise
   ImGui::DockBuilderDockWindow("Shader Graph", bottom);
   ImGui::DockBuilderDockWindow("Behavior Tree", bottom);
+  ImGui::DockBuilderDockWindow("Cutscene", bottom);
   ImGui::DockBuilderDockWindow(kGamePanel, center);
   ImGui::DockBuilderFinish(dockSpace);
 }
@@ -487,6 +488,11 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     m_behavior.draw(engine, m_uiScale);
   else
     m_behavior.releaseKeys();
+  if (panels)
+    m_cutscene.draw(engine, m_uiScale);
+  else
+    m_cutscene.releaseKeys();
+  m_cutscene.drawPath(engine, toolView());
   renderPlayToolbar(engine, systemManager);
   m_gizmo.newFrame();
   m_gizmo.updateBodyGrab(engine, m_viewForEditor);
@@ -494,6 +500,9 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     renderPropertiesPanel(engine, systemManager, componentManager); // always there, so its dock slot is not empty
   if (m_selectedSceneArea >= 0) {
     renderWorldAreaGizmo(engine, systemManager, componentManager); // the selected area takes the gizmo's place
+  } else if (m_cutscene.editsInView(engine)) {
+    drawSelectionBoxes(systemManager, componentManager);
+    m_cutscene.drawHandles(engine, m_handles, toolView()); // likewise the selected shot's views
   } else if (jointEditActive(engine, componentManager)) {
     drawSelectionBoxes(systemManager, componentManager);
     renderJointGizmo(engine, systemManager, componentManager);

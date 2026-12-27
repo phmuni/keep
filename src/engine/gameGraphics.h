@@ -8,13 +8,13 @@
 
 #include "components/skybox.h"
 #include "components/ssrSettings.h"
+#include "engine/screenEffects.h"
 #include "rendering/dynamicResolution.h"
 #include "rendering/gpuFrameTimer.h"
 #include "rendering/graphicsSettings.h"
 #include "rendering/ssao.h"
 #include "rendering/volumetricFog.h"
 #include <glm/glm.hpp>
-#include <map>
 #include <string>
 
 class Engine;
@@ -187,9 +187,9 @@ private:
   void start() { apply(m_config); }
   void beginFrame(); // before the frame is drawn: picks its draw scale and starts timing it
   void endFrame();
-  void updateScreenEffects(float seconds);
+  void updateScreenEffects(float seconds) { m_effects.advance(seconds); }
   void clearScreenEffects() { m_effects.clear(); }
-  ColorGrading shownEffects() const; // all of them, as far as each is
+  ColorGrading shownEffects() const { return m_effects.shown(); }
 
   Engine &m_engine;
   AntialiasingSettings m_config; // from configure() before the engine started
@@ -197,10 +197,5 @@ private:
   DynamicResolution m_dynamicResolution;
   GpuFrameTimer m_frameTimer;
   bool m_timingFrame = false;
-  struct ScreenEffect {
-    ColorGrading wanted, before, shown;  // what was asked for, what was shown then, and what is now
-    float length = 0.0f, elapsed = 0.0f; // of the change, in seconds
-    void advance(float seconds);
-  };
-  std::map<std::string, ScreenEffect> m_effects; // by name
+  ScreenEffects m_effects;
 };

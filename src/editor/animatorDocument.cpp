@@ -1,5 +1,6 @@
 #include "editor/animatorDocument.h"
 
+#include "foundation/jsonFile.h"
 #include "systems/animation/animationGraph.h"
 #include <algorithm>
 #include <cmath>
@@ -13,70 +14,7 @@
 using json = nlohmann::ordered_json;
 
 namespace {
-constexpr size_t kLineWidth = 110; // what fits on one line (the save layout)
 constexpr float kColumnWidth = 240.0f, kRowHeight = 110.0f, kOrigin = 40.0f;
-
-// The one-line form of an object or array: `{ "clip": "Idle", "at": 0 }`, `[1, 2]`. Numbers are written as the
-// shortest text that reads back as the same value (nlohmann's dump), so nothing is rounded.
-std::string flatText(const json &value) {
-  if (value.is_object()) {
-    if (value.empty())
-      return "{}";
-    std::string text = "{ ";
-    bool first = true;
-    for (auto it = value.begin(); it != value.end(); ++it) {
-      text += (first ? "" : ", ") + nlohmann::json(it.key()).dump() + ": " + flatText(it.value());
-      first = false;
-    }
-    return text + " }";
-  }
-  if (value.is_array()) {
-    if (value.empty())
-      return "[]";
-    std::string text = "[";
-    bool first = true;
-    for (const json &item : value) {
-      text += (first ? "" : ", ") + flatText(item);
-      first = false;
-    }
-    return text + "]";
-  }
-  return value.dump();
-}
-
-// Writes `value`, which starts at `column` of its line: on one line when that fits, otherwise one member or item a
-// line, indented two spaces per `depth`
-void writeValue(std::string &out, const json &value, size_t column, size_t depth) {
-  if ((value.is_object() || value.is_array()) && !value.empty()) {
-    const std::string line = flatText(value);
-    if (column + line.size() <= kLineWidth) {
-      out += line;
-      return;
-    }
-    const std::string pad((depth + 1) * 2, ' ');
-    const bool object = value.is_object();
-    out += object ? "{\n" : "[\n";
-    bool first = true;
-    if (object) {
-      for (auto it = value.begin(); it != value.end(); ++it) {
-        out += (first ? "" : ",\n") + pad;
-        const std::string key = nlohmann::json(it.key()).dump() + ": ";
-        out += key;
-        writeValue(out, it.value(), pad.size() + key.size(), depth + 1);
-        first = false;
-      }
-    } else {
-      for (const json &item : value) {
-        out += (first ? "" : ",\n") + pad;
-        writeValue(out, item, pad.size(), depth + 1);
-        first = false;
-      }
-    }
-    out += "\n" + std::string(depth * 2, ' ') + (object ? "}" : "]");
-    return;
-  }
-  out += value.dump();
-}
 
 bool hasState(const json &states, const std::string &name) {
   for (const json &state : states)
@@ -162,11 +100,7 @@ float timeAt(float x, float left, float width) { return width <= 0.0f ? 0.0f : c
 float xAt(float time, float left, float width) { return left + clamp01(time) * width; }
 } // namespace animatorTimeline
 
-std::string AnimatorDocument::format(const json &value) {
-  std::string out;
-  writeValue(out, value, 0, 0);
-  return out + "\n";
-}
+std::string AnimatorDocument::format(const json &value) { return JsonFile::compact(value); }
 
 // A change to the document: the revisions move on (a graph change also for the running machines), and the dirty flag
 // is the document against the file as it was last opened or saved

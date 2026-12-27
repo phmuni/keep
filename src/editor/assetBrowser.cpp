@@ -52,6 +52,8 @@ ImVec4 colorOf(AssetBrowser::Kind kind) {
     return ImVec4(0.95f, 0.75f, 0.55f, 1.0f);
   case AssetBrowser::Kind::Behavior:
     return ImVec4(0.55f, 0.85f, 0.65f, 1.0f);
+  case AssetBrowser::Kind::Cutscene:
+    return ImVec4(0.55f, 0.75f, 1.0f, 1.0f);
   case AssetBrowser::Kind::Other:
     break;
   }
@@ -85,6 +87,8 @@ AssetBrowser::Kind AssetBrowser::classify(const std::string &relativePath) {
       return Kind::Material;
     if (name.size() > 14 && name.compare(name.size() - 14, 14, ".behavior.json") == 0)
       return Kind::Behavior;
+    if (name.size() > 14 && name.compare(name.size() - 14, 14, ".cutscene.json") == 0)
+      return Kind::Cutscene;
     // The folder it is in says what it is, the nearest of them winning: "scenes/a.json", and a game's own
     // "games/knight/scenes/streaming/area_a.json" or "games/aliens/prefabs/alien.json" as well
     const fs::path folder = fs::path(relativePath).parent_path();
@@ -98,6 +102,8 @@ AssetBrowser::Kind AssetBrowser::classify(const std::string &relativePath) {
         return Kind::Scene;
       if (*part == "animators")
         return Kind::Animator;
+      if (*part == "cutscenes")
+        return Kind::Cutscene;
     }
     return Kind::Other;
   }
@@ -137,6 +143,8 @@ const char *AssetBrowser::kindName(Kind kind) {
     return "Texture";
   case Kind::Behavior:
     return "Behavior";
+  case Kind::Cutscene:
+    return "Cutscene";
   case Kind::UI:
     return "UI";
   case Kind::Animator:
@@ -380,7 +388,8 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
                                          {"Textures", static_cast<int>(Kind::Texture)},
                                          {"UI", static_cast<int>(Kind::UI)},
                                          {"Animators", static_cast<int>(Kind::Animator)},
-                                         {"Behaviors", static_cast<int>(Kind::Behavior)}};
+                                         {"Behaviors", static_cast<int>(Kind::Behavior)},
+                                         {"Cutscenes", static_cast<int>(Kind::Cutscene)}};
   for (const FilterChoice &filter : filters) {
     ImGui::SameLine();
     const bool active = m_filter == filter.kind;
@@ -485,6 +494,8 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
         event = {Event::Type::CreateUi, m_folder, Kind::UI};
       if (ImGui::MenuItem("Behavior Tree"))
         event = {Event::Type::CreateBehavior, m_folder, Kind::Behavior};
+      if (ImGui::MenuItem("Cutscene"))
+        event = {Event::Type::CreateCutscene, m_folder, Kind::Cutscene};
       ImGui::EndMenu();
     }
     ImGui::EndPopup();
@@ -561,6 +572,9 @@ void AssetBrowser::drawRow(int index, Event &event) {
     case Kind::Behavior:
       ImGui::TextDisabled("Double-click to edit; drop on an entity to have it decide what it does");
       break;
+    case Kind::Cutscene:
+      ImGui::TextDisabled("Double-click to edit");
+      break;
     case Kind::Sound:
       ImGui::TextDisabled("Drop on an entity to give it this sound");
       break;
@@ -616,6 +630,8 @@ void AssetBrowser::drawRow(int index, Event &event) {
           event = {Event::Type::CreateUi, entry.path, Kind::UI};
         if (ImGui::MenuItem("Behavior Tree"))
           event = {Event::Type::CreateBehavior, entry.path, Kind::Behavior};
+        if (ImGui::MenuItem("Cutscene"))
+          event = {Event::Type::CreateCutscene, entry.path, Kind::Cutscene};
         ImGui::EndMenu();
       }
     }

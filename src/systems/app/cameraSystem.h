@@ -29,19 +29,25 @@ public:
   // is a view of the editor's own: the scene's Camera stays where the game has it, and is what is seen again once the
   // game runs (Play, Resume), or by lookThrough.
   void setEditorNavigation(bool editing, bool editorShown);
-  // The camera the picture is seen with: the editor's own view once it was moved there, else what a cutscene shows,
-  // else the active one. Null without any.
+  // The camera the picture is seen with: the editor's preview of a cutscene, else its own view once it was moved
+  // there, else what a cutscene shows, else the active one. Null without any.
   const Camera *viewCamera() const;
   // A view (in the world) shown in place of the active camera's, whose component stays as the game has it; nothing: the
   // camera's again. GameCutscene sets it each frame.
   void setShownView(std::optional<Camera> view) { m_shownView = std::move(view); }
+  // The view of a cutscene's camera, shown while editing over the editor's own (CutscenePreview sets it each frame).
+  // The editor that moves (movableView) goes on from there with its own view, and with the preview's lens until
+  // keepPreviewLens(false); takeLeftPreview tells of it, once.
+  void setPreviewView(std::optional<Camera> view) { m_previewView = std::move(view); }
+  bool takeLeftPreview() { return std::exchange(m_leftPreview, false); }
+  void keepPreviewLens(bool keep) { m_previewFov = keep ? m_previewFov : 0.0f; }
   // The active camera in the world, whatever is shown; nothing without one
   std::optional<Camera> gameView() const;
   // The same for the editor to move: while editing its own view, which starts from where the picture is seen now;
   // otherwise the active camera's component.
   Camera *movableView();
   // Another number is another view, whose earlier frames say nothing about this one
-  Entity viewId() const { return ownView() ? kOwnViewId : m_activeCamera; }
+  Entity viewId() const { return m_previewView ? kPreviewViewId : ownView() ? kOwnViewId : m_activeCamera; }
   bool editorHasOwnView() const { return ownView() != nullptr; }
   // The editor sees what this camera sees, until it flies away from there
   void lookThrough(Entity camera);
@@ -112,7 +118,10 @@ private:
   bool m_editorShown = false;
   std::optional<Camera> m_ownView; // the editor's, in the world; seen only while editing with the editor shown
   std::optional<Camera> m_shownView;
-  static constexpr Entity kOwnViewId = -2;
+  std::optional<Camera> m_previewView;
+  bool m_leftPreview = false;
+  float m_previewFov = 0.0f; // of the preview the own view went on from; 0: none
+  static constexpr Entity kOwnViewId = -2, kPreviewViewId = -3;
   const Camera *ownView() const { return m_editing && m_editorShown && m_ownView ? &*m_ownView : nullptr; }
   void followLens();                 // what the own view takes from the active camera and `viewSettings`
   bool m_editorOverridesRig = false; // flown by hand in the editor: the rig stays off until the game runs again

@@ -646,6 +646,28 @@ void AnimationSystem::update(float deltaTime) {
     m_posed[entity] = {nullptr, 0.0f, 0.0f, m_updates};
     m_poseJobs.push_back(job);
   }
+  // Likewise a preview, of one that is only given its Animator once a clip is played on it
+  for (const auto &[entity, preview] : m_previews) {
+    const Model *model = m_componentManager.has<Animator>(entity) || m_overrides.count(entity) > 0
+                             ? nullptr
+                             : m_componentManager.tryGet<Model>(entity);
+    const MeshAnimation *animation = model ? m_resourceSystem.getMesh(model->meshHandle).getAnimation() : nullptr;
+    if (!animation || animation->skeleton.nodes.empty())
+      continue;
+    PoseJob job;
+    job.entity = entity;
+    job.animation = animation;
+    job.globals = &m_nodeGlobals[entity];
+    job.joints = &m_joints[entity];
+    job.deltaTime = deltaTime;
+    Animator shown;
+    shown.clip = preview.clip;
+    shown.time = preview.time;
+    shown.playing = false;
+    job.posed = advance(entity, 0, shown, *animation, 0.0f, true, job.base);
+    m_posed[entity] = {nullptr, 0.0f, 0.0f, m_updates};
+    m_poseJobs.push_back(job);
+  }
   runPoseJobs();
   for (const PoseJob &job : m_poseJobs)
     if (job.look && !job.look->targeted && InverseKinematics::angleOf(job.look->applied) < 1e-3f)

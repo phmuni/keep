@@ -45,6 +45,8 @@ void CameraSystem::update(float deltaTime, SystemManager &systemManager) {
 }
 
 const Camera *CameraSystem::viewCamera() const {
+  if (m_previewView)
+    return &*m_previewView;
   if (const Camera *own = ownView())
     return own;
   if (m_shownView)
@@ -72,6 +74,12 @@ std::optional<Camera> CameraSystem::gameView() const {
 Camera *CameraSystem::movableView() {
   if (!m_editing || !m_editorShown)
     return m_activeCamera != -1 ? m_componentManager.tryGet<Camera>(m_activeCamera) : nullptr;
+  if (m_previewView) {
+    m_previewFov = m_previewView->fov;
+    m_ownView = std::exchange(m_previewView, std::nullopt);
+    m_leftPreview = true;
+    followLens();
+  }
   if (!m_ownView) {
     const Camera *seen = viewCamera();
     if (!seen)
@@ -90,7 +98,7 @@ void CameraSystem::followLens() {
   const Camera &from = active ? *active : own;
   own.moveSpeed = viewSettings.speed > 0.0f ? viewSettings.speed : from.moveSpeed;
   own.mouseSensitivity = viewSettings.sensitivity > 0.0f ? viewSettings.sensitivity : from.mouseSensitivity;
-  own.fov = viewSettings.fov > 0.0f ? viewSettings.fov : from.fov;
+  own.fov = m_previewFov > 0.0f ? m_previewFov : viewSettings.fov > 0.0f ? viewSettings.fov : from.fov;
   own.smoothFactor = from.smoothFactor;
   own.aspectRatio = from.aspectRatio;
   own.viewDistance = from.viewDistance;
@@ -101,6 +109,8 @@ void CameraSystem::lookThrough(Entity camera) {
   const Camera *through = m_componentManager.tryGet<Camera>(camera);
   if (!through)
     return;
+  if (std::exchange(m_previewView, std::nullopt))
+    m_leftPreview = true;
   if (camera == m_activeCamera) {
     m_ownView.reset();
     m_editorOverridesRig = false; // its rig places it again, as in the game

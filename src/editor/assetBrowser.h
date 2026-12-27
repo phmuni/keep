@@ -28,6 +28,7 @@ public:
     UI,
     Animator,
     Behavior,
+    Cutscene,
     Other
   };
 
@@ -41,6 +42,7 @@ public:
       CreateShaderGraph,
       CreateUi,
       CreateBehavior,
+      CreateCutscene,
       Extract, // a model, or one material of it (modelMaterialOf)
       CreateMaterialFromTextureSet
     } type = Type::None;

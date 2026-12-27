@@ -10,4 +10,6 @@ namespace JsonFile {
 bool write(const std::string &diskPath, const nlohmann::json &data);
 // The same for a text that is ready (JSON whose fields keep their order)
 bool writeText(const std::string &diskPath, const std::string &text);
+// JSON as people write it: an object or a list that fits is on one line, any other has a member a line. Ends the line.
+std::string compact(const nlohmann::ordered_json &value);
 } // namespace JsonFile
