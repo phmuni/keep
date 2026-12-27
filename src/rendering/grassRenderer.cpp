@@ -175,8 +175,10 @@ void GrassRenderer::draw(Renderer &renderer, ComponentManager &componentManager,
 
     shaders::GrassData data;
     data.tufts = seen.tufts;
-    data.pushers = pushers.empty() ? 0 : gpu::allocate(pushers.data(), pushers.size()).address;
     data.pushing = static_cast<int>(pushers.size());
+    if (pushers.empty()) // never a null address: a software driver reads it even with none to go through
+      pushers.emplace_back(0.0f);
+    data.pushers = gpu::allocate(pushers.data(), pushers.size()).address;
     data.corner = seen.origin + glm::vec3(seen.place) * GrassData::kCell;
     data.cell = GrassData::kCell;
     data.tallest = GrassData::kTallest;
