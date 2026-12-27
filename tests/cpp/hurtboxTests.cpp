@@ -355,8 +355,8 @@ TEST_CASE(hurtboxes_are_separated_from_the_ragdoll_of_older_files) {
     components["Transform"] = json{{"position", {0, 0, 0}}, {"rotation", {0, 0, 0}}, {"scale", {1, 1, 1}}};
     return json{{"name", name}, {"components", std::move(components)}};
   };
-  write(folder + "/on.json", sceneOf({entity("On", {{"Ragdoll", ragdoll(true)}})}));
-  write(folder + "/off.json", sceneOf({entity("Off", {{"Ragdoll", ragdoll(false)}})}));
+  write(folder + "/on.json", sceneOf(json::array({entity("On", {{"Ragdoll", ragdoll(true)}})})));
+  write(folder + "/off.json", sceneOf(json::array({entity("Off", {{"Ragdoll", ragdoll(false)}})})));
   const auto instance = [&](const std::string &name, const std::string &file, bool on, json overrides) {
     json components = {{"PrefabInstance", {{"path", folder + "/" + file}, {"overrides", std::move(overrides)}}},
                        {"PrefabPart", {{"index", 0}}}};

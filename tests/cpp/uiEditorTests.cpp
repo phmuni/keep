@@ -190,6 +190,14 @@ TEST_CASE(ui_preview_draws_what_is_not_saved) {
     files.texts[EngineConfig::resolveAsset(sheetOf(asset))] = kSheet + "p { colour: red; }";
     CHECK(preview->load(document, files));
     CHECK(!preview->problems().empty());
+    // On a Windows drive, on any system: nothing to say, and its sheet is found beside it
+    UiPreview::Files drive;
+    drive.url = "C:/Games/ui/page.rml";
+    drive.texts["C:/Games/ui/page.rcss"] = kSheet;
+    CHECK(preview->load(document, drive));
+    CHECK_EQ(preview->problems().size(), size_t(0));
+    CHECK(preview->element(box) && UiPreview::box(*preview->element(box), low, high));
+    CHECK_NEAR(low, glm::vec2(200.0f, 100.0f), 0.1f);
     // The lines of a list, with what is in each
     const uiSource::Document list("<rml><head/><body><p data-for=\"a : all\"><b>{{ a.name }}</b></p></body></rml>");
     CHECK(preview->load(list, files));

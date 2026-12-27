@@ -69,6 +69,7 @@ struct FakeGame : BehaviorHost {
 
 json action(const char *name) { return {{"type", "action"}, {"name", name}}; }
 json condition(const char *name) { return {{"type", "condition"}, {"name", name}}; }
+// One child goes in json::array({child}): in braces alone MSVC takes it for the list
 json with(const char *type, json children, json fields = json::object()) {
   fields["type"] = type;
   fields["children"] = std::move(children);
@@ -243,19 +244,19 @@ TEST_CASE(behavior_random_follows_the_weights_and_tries_another) {
 }
 
 TEST_CASE(behavior_modifiers_change_how_a_child_ends) {
-  Scene invert(with("invert", {condition("dark")}));
+  Scene invert(with("invert", json::array({condition("dark")})));
   invert.tick();
   CHECK(invert.root() == kWorks);
   invert.game.passing = {"dark"};
   invert.tick();
   CHECK(invert.root() == kFails);
 
-  Scene succeed(with("succeed", {action("try")}));
+  Scene succeed(with("succeed", json::array({action("try")})));
   succeed.game.answers["try"] = kFails;
   succeed.tick();
   CHECK(succeed.root() == kWorks);
 
-  Scene repeat(with("repeat", {action("hit")}, {{"times", 3}}));
+  Scene repeat(with("repeat", json::array({action("hit")}), {{"times", 3}}));
   repeat.game.answers["hit"] = kWorks;
   repeat.tick(2);
   CHECK(repeat.root() == kBusy);
@@ -263,25 +264,25 @@ TEST_CASE(behavior_modifiers_change_how_a_child_ends) {
   CHECK(repeat.root() == kWorks);
   CHECK_EQ(repeat.said(), std::string("hit, hit, hit"));
 
-  Scene limit(with("limit", {action("think")}, {{"seconds", 0.35}}));
+  Scene limit(with("limit", json::array({action("think")}), {{"seconds", 0.35}}));
   limit.tick(4);
   CHECK(limit.root() == kBusy);
   limit.tick();
   CHECK(limit.root() == kFails);
   CHECK_EQ(limit.said(), std::string("think, stop think"));
 
-  Scene never(with("chance", {action("roar")}, {{"percent", 0}}));
+  Scene never(with("chance", json::array({action("roar")}), {{"percent", 0}}));
   never.tick(20);
   CHECK_EQ(never.said(), std::string());
-  Scene always(with("chance", {action("roar")}, {{"percent", 100}}));
+  Scene always(with("chance", json::array({action("roar")}), {{"percent", 100}}));
   always.tick(20);
   CHECK_EQ(always.said(), std::string("roar"));
 }
 
 TEST_CASE(behavior_cooldown_counts_from_the_end_and_only_after_a_try) {
-  Scene scene(
-      with("selector", {with("cooldown", {with("sequence", {condition("near"), action("slam")})}, {{"seconds", 1}}),
-                        action("rest")}));
+  Scene scene(with("selector", {with("cooldown", json::array({with("sequence", {condition("near"), action("slam")})}),
+                                     {{"seconds", 1}}),
+                                action("rest")}));
   scene.game.answers["slam"] = kWorks;
   scene.tick(5);
   scene.game.passing = {"near"}; // a check that did not pass was no try
@@ -557,7 +558,7 @@ TEST_CASE(behavior_files_with_problems_are_refused) {
   CHECK_EQ(problem(file(7)), std::string("0 a node must be an object"));
   CHECK_EQ(problem(file({{"type", "dance"}})), std::string("0 there is no node of type \"dance\""));
   CHECK_EQ(problem(file(with("selector", json::array()))), std::string("0 it needs a child"));
-  CHECK_EQ(problem(file(with("selector", {with("invert", {condition("a"), condition("b")})}))),
+  CHECK_EQ(problem(file(with("selector", json::array({with("invert", {condition("a"), condition("b")})})))),
            std::string("1 it can only have one child"));
   CHECK_EQ(problem(file(with("selector", {condition("a"), condition("")}))), std::string("2 \"name\" is empty"));
   CHECK_EQ(problem(file({{"type", "wait"}, {"seconds", -1}})),
@@ -566,7 +567,7 @@ TEST_CASE(behavior_files_with_problems_are_refused) {
   CHECK_EQ(problem(file({{"type", "near"}, {"when", "soon"}})), std::string("0 \"when\" has a value it does not know"));
   json deep = {{"type", "wait"}};
   for (int i = 0; i < 100; ++i)
-    deep = with("succeed", {deep});
+    deep = with("succeed", json::array({deep}));
   CHECK(problem(file(deep)).find("too big") != std::string::npos);
 }
 
@@ -574,7 +575,7 @@ TEST_CASE(behavior_a_tree_runs_others_but_not_itself) {
   std::map<std::string, json> files = {
       {"main", file(with("selector", {json{{"type", "tree"}, {"file", "strike"}}, action("rest")}))},
       {"strike", file(with("sequence", {condition("near"), action("hit")}))},
-      {"loop", file(with("selector", {json{{"type", "tree"}, {"file", "loop"}}}))},
+      {"loop", file(with("selector", json::array({json{{"type", "tree"}, {"file", "loop"}}})))},
       {"lost", file({{"type", "tree"}, {"file", "missing"}})}};
   const auto load = [&](const std::string &path, std::string &error) -> const json * {
     const auto found = files.find(path);

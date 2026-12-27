@@ -167,9 +167,8 @@ TEST_CASE(behavior_document_saves_what_it_opened) {
   BehaviorDocument again;
   CHECK(again.open(path, error));
   CHECK(again.data() == document.data());
-  std::ifstream in(path);
   std::stringstream written;
-  written << in.rdbuf();
+  written << std::ifstream(path).rdbuf(); // closed at once: Windows does not replace an open file
   CHECK(written.str().find("\"format\"") < written.str().find("\"root\"")); // in the order of the file
 
   for (const char *bad : {"", "{", "[]", "{\"format\": \"keep-behavior\"}",

@@ -29,6 +29,14 @@ std::string focus(Engine &engine) {
   return found->GetId() + (found->IsPseudoClassSet("focus-visible") ? "*" : "");
 }
 
+// The system says that the pointer moved when a window opens under it (Windows, some frames later), and the menu then
+// takes the player for one with a mouse
+void ignoreMouseMoves(bool ignore) {
+  SDL_SetEventFilter(ignore ? [](void *, SDL_Event *event) { return event->type != SDL_EVENT_MOUSE_MOTION; }
+                            : SDL_EventFilter(nullptr),
+                     nullptr);
+}
+
 void tap(Engine &engine, const char *button) {
   CHECK(engine.input().simulateGamepad(button, 1.0f));
   CHECK(engine.input().simulateGamepad(button, 0.0f));
@@ -43,6 +51,7 @@ void tapThen(testing::Steps &steps, Engine *game, const char *button, const std:
 
 TEST_CASE(menu_gamepad_moves_presses_and_goes_back) {
   Engine *game = &engine;
+  ignoreMouseMoves(true);
   auto actions = std::make_shared<std::string>();
   engine.ui().onMenuAction([actions](const std::string &, const std::string &name) { *actions += name + ";"; });
   engine.input().bindAction("jump", {InputBinding::gamepad(SDL_GAMEPAD_BUTTON_SOUTH)});
@@ -75,6 +84,7 @@ TEST_CASE(menu_gamepad_moves_presses_and_goes_back) {
   steps.step(4, [game, menu] {
     CHECK(menu->isOpen());
     CHECK_EQ(focus(*game), std::string("pad_over*"));
+    ignoreMouseMoves(false);
     game->input().simulateMouseMove(5.0f, 400.0f);
   });
   // simulateMouseMove has no movement of its own: the device changes with a click
@@ -99,6 +109,7 @@ TEST_CASE(menu_gamepad_moves_presses_and_goes_back) {
 // Held, a direction moves once, waits, and goes on; one held since before the menu opened is not for it
 TEST_CASE(menu_gamepad_stick_repeats) {
   Engine *game = &engine;
+  ignoreMouseMoves(true);
   engine.input().simulateGamepad("lefty", 1.0f);
   auto menu = std::make_shared<Menu *>(nullptr);
   steps.step(3, [game, menu] { *menu = &game->ui().menu(kMenu); });
@@ -118,6 +129,7 @@ TEST_CASE(menu_gamepad_stick_repeats) {
 // A slider moves by a twentieth of its range, not by its step of a hundredth
 TEST_CASE(menu_gamepad_slider_and_settings) {
   Engine *game = &engine;
+  ignoreMouseMoves(true);
   engine.settings().set("masterVolume", 0.5);
   engine.ui().menu(kMenu);
   steps.step(2, [game] { tap(*game, "dpdown"); });
@@ -140,6 +152,7 @@ TEST_CASE(menu_gamepad_slider_and_settings) {
 // The list follows the focus, and the right stick moves a text with nothing to focus
 TEST_CASE(menu_gamepad_scrolls) {
   Engine *game = &engine;
+  ignoreMouseMoves(true);
   Menu *menu = &engine.ui().menu(kMenu);
   menu->show("second");
   steps.step(2, [game] { tap(*game, "leftshoulder"); });
@@ -170,6 +183,7 @@ TEST_CASE(menu_gamepad_scrolls) {
 // Start opens and closes the pause menu, unless the game reads that button
 TEST_CASE(menu_gamepad_start_is_the_pause_menu) {
   Engine *game = &engine;
+  ignoreMouseMoves(true);
   steps.step(1, [game] { tap(*game, "start"); });
   steps.step(3, [game] {
     CHECK(!game->ui().pauseMenu().isOpen()); // not enabled
@@ -232,6 +246,7 @@ TEST_CASE(menu_arrows_and_enter) {
 // A menu that leaves the input to the game leaves it the gamepad
 TEST_CASE(menu_gamepad_not_for_a_menu_that_lets_the_game_play) {
   Engine *game = &engine;
+  ignoreMouseMoves(true);
   engine.input().bindAction("jump", {InputBinding::gamepad(SDL_GAMEPAD_BUTTON_SOUTH)});
   MenuOptions options;
   options.blockInput = false;
@@ -255,6 +270,7 @@ TEST_CASE(menu_gamepad_not_for_a_menu_that_lets_the_game_play) {
 // Unplugged with a direction held: nothing goes on moving
 TEST_CASE(menu_gamepad_removed_while_held) {
   Engine *game = &engine;
+  ignoreMouseMoves(true);
   engine.ui().menu(kMenu);
   steps.step(3, [game] { tap(*game, "leftshoulder"); });
   steps.step(3, [game] { game->input().simulateGamepad("dpdown", 1.0f); });
@@ -273,6 +289,7 @@ TEST_CASE(menu_gamepad_removed_while_held) {
 // A slider that stands up moves with up and down, and left and right leave it
 TEST_CASE(menu_gamepad_vertical_slider) {
   Engine *game = &engine;
+  ignoreMouseMoves(true);
   engine.settings().set("masterVolume", 0.5);
   Menu *menu = &engine.ui().menu(kMenu);
   menu->show("vertical");
@@ -308,6 +325,7 @@ TEST_CASE(input_binding_names_round_trip) {
 // The Options of a new project: the pad reaches every control that is enabled. From each one found, all four ways.
 TEST_CASE(menu_gamepad_reaches_all_of_the_template_options) {
   Engine *game = &engine;
+  ignoreMouseMoves(true);
   Menu *menu = &engine.ui().menu("../templates/lua/assets/ui/options.rml");
   struct Walk {
     std::vector<Rml::Element *> found; // the ones after `next` are still to be tried

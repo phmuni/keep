@@ -431,10 +431,14 @@ TEST_CASE(lighting_bake_shows_in_the_editor) {
   };
   const auto status = [&engine]() { return engine.getSystemManager().getSystem<EditorUISystem>().statusMessage(); };
   steps.step(0, [&engine]() { engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true); });
-  steps.step(3, [&engine, file, shown]() {
+  auto others = std::make_shared<std::vector<Entity>>();
+  steps.step(3, [&engine, file, shown, others]() {
     CHECK(!shown());
     makeRoom(engine);
-    makeVolume(engine, file, 0.1f); // far more points than a few frames can bake, even slow ones
+    // Far more points than a few frames can bake, even with the GPU's work done in software: two seconds each there
+    makeVolume(engine, file, 0.1f);
+    for (int i = 0; i < 7; ++i)
+      others->push_back(makeVolume(engine, file + std::to_string(i), 0.1f));
     CHECK(engine.editing().startLightingBake());
   });
   steps.step(3, [&engine, shown]() {
@@ -442,10 +446,12 @@ TEST_CASE(lighting_bake_shows_in_the_editor) {
     CHECK(shown());
     testing::widgets::press("Baking", {"Cancel"});
   });
-  steps.step(3, [&engine, shown, status]() {
+  steps.step(3, [&engine, shown, status, others]() {
     CHECK_NEAR(engine.editing().lightingBakeProgress(), -1.0f, 1e-6f);
     CHECK(!shown());
     CHECK(status().find("cancelled") != std::string::npos);
+    for (const Entity volume : *others)
+      GameEntity(engine, volume).destroy();
     engine.get<LightProbeVolume>(engine.find("Volume").id()).spacing = 8.0f;
     CHECK(engine.editing().startLightingBake());
   });

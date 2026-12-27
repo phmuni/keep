@@ -136,7 +136,9 @@ bool UiPreview::load(const uiSource::Document &document, const Files &files, con
   // Kept by RmlUi by path: neither the last text of a sheet for this one, nor this one's for the game
   Rml::Factory::ClearStyleSheetCache();
   Rml::Factory::ClearTemplateCache();
-  m_document = m_context->LoadDocumentFromMemory(prepared(document, sample), files.url);
+  // (in a URL the colon of a Windows drive would end a protocol: RmlUi writes it this way)
+  m_document =
+      m_context->LoadDocumentFromMemory(prepared(document, sample), Rml::StringUtilities::Replace(files.url, ':', '|'));
   Rml::Factory::ClearStyleSheetCache();
   Rml::Factory::ClearTemplateCache();
   m_files.setTexts({});
