@@ -502,10 +502,13 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
       float effects = audio.getBusVolume(AudioSystem::Bus::Effects);
       if (ImGui::SliderFloat("Effects", &effects, 0.0f, 1.0f, "%.2f"))
         audio.setBusVolume(AudioSystem::Bus::Effects, effects);
+      float voices = audio.getBusVolume(AudioSystem::Bus::Voice);
+      if (ImGui::SliderFloat("Voices", &voices, 0.0f, 1.0f, "%.2f"))
+        audio.setBusVolume(AudioSystem::Bus::Voice, voices);
       float music = audio.getBusVolume(AudioSystem::Bus::Music);
       if (ImGui::SliderFloat("Music", &music, 0.0f, 1.0f, "%.2f"))
         audio.setBusVolume(AudioSystem::Bus::Music, music);
-      ImGui::Text("Voices: %zu", audio.getVoiceCount());
+      ImGui::Text("Sounds playing: %zu", audio.getVoiceCount());
     }
   }
 

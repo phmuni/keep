@@ -51,7 +51,7 @@ public:
   bool loadDocument(const std::string &path);
   bool unloadDocument(const std::string &path); // closes it for every holder
   Menu &openMenu(const std::string &path, const MenuOptions &options);
-  uint32_t playMusic(std::string_view path, float volume, bool loop);
+  uint32_t playMusic(std::string_view path, const MusicOptions &options);
   // A track pushed on the music stack: popped (with its crossfade) when its entity goes, the track below resuming
   uint32_t pushMusic(std::string_view path, const MusicOptions &options);
   int after(float seconds, std::function<void()> action);

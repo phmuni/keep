@@ -37,6 +37,7 @@ An entity. Any other key is the entity's own Lua field (`self.speed = 5`, `other
 | `audioPitch` | `number` | Its AudioSource's pitch, 1 is as recorded |
 | `audioLoop` | `boolean` | Whether its AudioSource starts over when it ends |
 | `audioOcclusion` | `boolean` | Whether walls muffle its spatial AudioSource (true by default) |
+| `audioSpeech` | `boolean` | Whether its AudioSource is what someone says: on the player's volume for voices, not the effects' one (false by default) |
 
 ### `Entity:destroy()`
 

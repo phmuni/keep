@@ -695,6 +695,16 @@ void GameEntity::setAudioOcclusion(bool occlusion) {
     source->occlusion = occlusion;
 }
 
+bool GameEntity::audioSpeech() const {
+  const AudioSource *source = m_engine ? m_engine->tryGet<AudioSource>(m_id) : nullptr;
+  return source && source->speech;
+}
+
+void GameEntity::setAudioSpeech(bool speech) {
+  if (AudioSource *source = m_engine ? m_engine->tryGet<AudioSource>(m_id) : nullptr)
+    source->speech = speech;
+}
+
 uint32_t GameEntity::sound(const std::string &path, float volume, float pitch) {
   return m_engine ? m_engine->sound().playAt(path, position(), volume, pitch) : 0;
 }

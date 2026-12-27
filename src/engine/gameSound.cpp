@@ -17,6 +17,14 @@ uint32_t GameSound::playAt(std::string_view path, glm::vec3 position, float volu
   return audio().playOneShot(std::string(path), position, volume, pitch, occlusion);
 }
 
+uint32_t GameSound::playVoice(std::string_view path, float volume, float pitch) {
+  return audio().playOneShot(std::string(path), std::nullopt, volume, pitch, true, AudioSystem::Bus::Voice);
+}
+
+uint32_t GameSound::playVoiceAt(std::string_view path, glm::vec3 position, float volume, float pitch, bool occlusion) {
+  return audio().playOneShot(std::string(path), position, volume, pitch, occlusion, AudioSystem::Bus::Voice);
+}
+
 void GameSound::stop(uint32_t sound) { audio().stopVoice(sound); }
 void GameSound::setVolume(uint32_t sound, float volume) { audio().setVoiceVolume(sound, volume); }
 
@@ -27,11 +35,23 @@ uint32_t GameSound::playMusic(std::string_view path, float volume, bool loop) {
   return audio().playMusic(std::string(path), volume, loop);
 }
 
+uint32_t GameSound::playMusic(std::string_view path, const MusicOptions &options) {
+  return audio().playMusic(std::string(path), options);
+}
+
 uint32_t GameSound::pushMusic(std::string_view path, const MusicOptions &options) {
   return audio().pushMusic(std::string(path), options);
 }
 
-void GameSound::popMusic(uint32_t music, std::optional<float> fade) { audio().popMusic(music, fade); }
+void GameSound::popMusic(uint32_t music, std::optional<float> fade, MusicAt at) { audio().popMusic(music, fade, at); }
+
+bool GameSound::setMusicLayer(std::string_view layer, float volume, float seconds, MusicAt at, uint32_t music) {
+  return audio().setMusicLayer(std::string(layer), volume, seconds, at, music);
+}
+
+uint32_t GameSound::playStinger(std::string_view path, const StingerOptions &options) {
+  return audio().playStinger(std::string(path), options);
+}
 
 uint32_t GameSound::currentMusic() { return audio().currentMusic(); }
 std::vector<MusicState> GameSound::musicStack() { return audio().musicStack(); }

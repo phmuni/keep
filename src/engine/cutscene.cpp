@@ -282,12 +282,13 @@ Cutscene::Event readEvent(const json &data, const std::string &where) {
     fields.neededText("entity");
     event.name = fields.neededText("name");
   } else if (type == "sound") {
-    const Fields fields = fieldsWith({"path", "volume"});
+    const Fields fields = fieldsWith({"path", "volume", "voice"});
     common(fields);
     event.type = Type::Sound;
     event.whenSkipped = false;
     event.name = fields.neededText("path");
     event.strength = fields.number("volume", 1.0f, 0.0f, 10.0f);
+    event.voice = fields.boolean("voice", false);
   } else if (type == "move") {
     const Fields fields = fieldsWith({"position", "rotation", "scale", "seconds", "ease"});
     common(fields);

@@ -713,7 +713,7 @@ void stopAudio();
 void pauseAudio();
 ```
 
-### `isAudioPlaying`, `audioVolume`, `setAudioVolume`, `audioPitch`, `setAudioPitch`, `audioLoop`, `setAudioLoop`, `audioOcclusion`, `setAudioOcclusion`
+### `isAudioPlaying`, `audioVolume`, `setAudioVolume`, `audioPitch`, `setAudioPitch`, `audioLoop`, `setAudioLoop`, `audioOcclusion`, `setAudioOcclusion`, `audioSpeech`, `setAudioSpeech`
 
 Playing and not paused: false once a sound that does not loop has ended
 
@@ -727,6 +727,8 @@ bool audioLoop() const;
 void setAudioLoop(bool loop);
 bool audioOcclusion() const;
 void setAudioOcclusion(bool occlusion);
+bool audioSpeech() const; // on the player's volume for voices instead of the effects' one
+void setAudioSpeech(bool speech);
 ```
 
 ### `sound`

@@ -213,6 +213,10 @@ void ComponentSections::draw(AudioSource &src, Engine &engine, Entity entity, SD
   ImGui::Checkbox("Loop##audio", &src.loop);
   ImGui::SameLine();
   ImGui::Checkbox("Spatial##audio", &src.spatial);
+  ImGui::Checkbox("Speech##audio", &src.speech);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("What someone says: on the player's volume for voices, not the effects' one");
+  ImGui::SameLine();
   ImGui::Checkbox("Occlusion##audio", &src.occlusion);
   if (!engine.editing().isFrozen() && src.spatial) {
     const auto &audioSystem = engine.getSystemManager().getSystem<AudioSystem>();

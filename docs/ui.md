@@ -415,7 +415,7 @@ under the key it has always had, so saves from before keep working.
 
 | Name | Type | Range or choices | Save key |
 | --- | --- | --- | --- |
-| `masterVolume`, `musicVolume`, `effectsVolume` | number | 0 to 1, step 0.01 | `engine.volume.master`, `.music`, `.effects` |
+| `masterVolume`, `musicVolume`, `effectsVolume`, `voiceVolume` | number | 0 to 1, step 0.01 | `engine.volume.master`, `.music`, `.effects`, `.voice` |
 | `resolution` | choice | the window sizes that fit the display (`"1920 x 1080"`) and the window's own | `engine.window.width`, `engine.window.height` |
 | `renderScale` | number | 0.5 to 2, step 0.05 | `engine.renderScale` |
 | `dynamicResolution` | bool | | `engine.dynamicResolution` |

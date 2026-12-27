@@ -104,6 +104,7 @@ struct Event {
   float seconds = 0.0f;  // of a move, an effect coming in or a shake; the crossfade of an animation
   float strength = 1.0f; // the volume of a sound, the degrees of a shake
   bool loop = true;      // an animation
+  bool voice = false;    // a sound that someone says
   std::optional<glm::vec3> position, rotation, scale; // of a move
   Ease ease = Ease::Linear;                           // of a move
   ColorGrading effect;

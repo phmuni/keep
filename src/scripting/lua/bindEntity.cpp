@@ -760,6 +760,7 @@ void LuaBindings::bindEntity() {
       "audioPitch", sol::property(&GameEntity::audioPitch, &GameEntity::setAudioPitch),
       "audioLoop", sol::property(&GameEntity::audioLoop, &GameEntity::setAudioLoop),
       "audioOcclusion", sol::property(&GameEntity::audioOcclusion, &GameEntity::setAudioOcclusion),
+      "audioSpeech", sol::property(&GameEntity::audioSpeech, &GameEntity::setAudioSpeech),
       "sound", [](GameEntity &e, const std::string &path, Optional<float> volume, Optional<float> pitch) {
         return e.sound(path, volume.value_or(1.0f), pitch.value_or(1.0f));
       });

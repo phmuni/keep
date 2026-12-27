@@ -196,6 +196,9 @@ struct PlayerSettings::Impl {
     addVolume(
         "effectsVolume", "engine.volume.effects", [this] { return audio().getBusVolume(AudioSystem::Bus::Effects); },
         [this](float volume) { audio().setBusVolume(AudioSystem::Bus::Effects, volume); });
+    addVolume(
+        "voiceVolume", "engine.volume.voice", [this] { return audio().getBusVolume(AudioSystem::Bus::Voice); },
+        [this](float volume) { audio().setBusVolume(AudioSystem::Bus::Voice, volume); });
 
     // The window's size: the 16:9 sizes that fit the display, and the window's own when it is not one of them (it was
     // dragged). Kept as the two keys the engine also remembers the window's place under (Engine::startWindow).

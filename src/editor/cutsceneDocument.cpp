@@ -123,6 +123,8 @@ std::map<std::string, std::vector<CutsceneField>> eventFields() {
                      {"volume", "Volume", Kind::Number, 1, false, 0.0f, 10.0f},
                      {"entity", "From", Kind::Entity, "", false, 0.0f, 0.0f,
                       "The entity it is heard from. Empty: everywhere, as music is."},
+                     {"voice", "Speech", Kind::Flag, false, false, 0.0f, 0.0f,
+                      "What someone says: on the player's volume for voices, not the effects' one"},
                      kNote};
   fields["move"] = {
       entity,

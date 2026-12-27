@@ -17,8 +17,8 @@ test.run(function()
 
   -- The registry
   local names = settings.names()
-  test.eq(#names, 24)
-  for _, name in ipairs({ "masterVolume", "musicVolume", "effectsVolume", "fullscreen", "vsync", "resolution",
+  test.eq(#names, 25)
+  for _, name in ipairs({ "masterVolume", "musicVolume", "effectsVolume", "voiceVolume", "fullscreen", "vsync", "resolution",
                           "renderScale", "msaa", "fxaa", "fsr", "fsrSharpness", "ssao", "ssaoQuality", "ssaoMethod", "depthOfField", "lodBias",
                           "taa", "ssr", "ssrQuality", "ssrHalfResolution", "volumetricFog",
                           "occlusionCulling", "dynamicResolution", "targetFps" }) do
@@ -53,6 +53,8 @@ test.run(function()
   settings.set("effectsVolume", 0.5)
   test.eq(save.get("engine.volume.music"), 0.25)
   test.eq(save.get("engine.volume.effects"), 0.5)
+  settings.set("voiceVolume", 0.75)
+  test.eq(save.get("engine.volume.voice"), 0.75)
 
   -- Render scale and FSR's sharpness
   settings.set("renderScale", 0.75)

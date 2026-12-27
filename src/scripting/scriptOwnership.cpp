@@ -42,8 +42,8 @@ Menu &ScriptOwnership::openMenu(const std::string &path, const MenuOptions &opti
   return menu;
 }
 
-uint32_t ScriptOwnership::playMusic(std::string_view path, float volume, bool loop) {
-  const uint32_t handle = m_engine.sound().playMusic(path, volume, loop);
+uint32_t ScriptOwnership::playMusic(std::string_view path, const MusicOptions &options) {
+  const uint32_t handle = m_engine.sound().playMusic(path, options);
   if (m_current != -1 && handle != 0)
     m_owners[m_current].music = handle;
   return handle;
@@ -203,4 +203,5 @@ void ScriptOwnership::releaseDead() {
 void ScriptOwnership::releaseAll() {
   while (!m_owners.empty())
     release(m_owners.begin()->first);
+  m_engine.getSystemManager().getSystem<AudioSystem>().stopStingers(); // nobody's, and would go on in the next session
 }

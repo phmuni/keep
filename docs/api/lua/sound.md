@@ -36,6 +36,32 @@ Plays a sound from a position in the world.
 
 Returns `integer` handle As sound.play returns.
 
+### `sound.playVoice(path, volume, pitch)`
+
+Plays what someone says: as sound.play, but on the player's volume for voices (settings' voiceVolume).
+
+| Argument | Type | |
+| --- | --- | --- |
+| `path` | `string` |  |
+| `volume` | `number` (optional) | Defaults to 1 |
+| `pitch` | `number` (optional) | Defaults to 1 |
+
+Returns `integer` handle As sound.play returns.
+
+### `sound.playVoiceAt(path, position, volume, pitch, options)`
+
+Plays what someone says from a position in the world: as sound.playAt, but on the player's volume for voices.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `path` | `string` |  |
+| `position` | `vec3` |  |
+| `volume` | `number` (optional) | Defaults to 1 |
+| `pitch` | `number` (optional) | Defaults to 1 |
+| `options` | `SoundPlayAtOptions` (optional) |  |
+
+Returns `integer` handle As sound.play returns.
+
 ### `sound.stop(handle)`
 
 Stops a sound that is playing (nothing for one that ended).
@@ -73,12 +99,12 @@ Reads a sound in the background, so its first play does not wait for the file.
 
 ### `sound.music(path, volume, loop)`
 
-Plays music as the base track of the music stack, replacing the base track there (it is audible at once unless a pushed track is over it, and then it waits under it). Started by an entity script, it stops when the entity goes (if it still plays). See sound.pushMusic for tracks over it.
+Plays music as the base track of the music stack, replacing the base track there (it is audible at once unless a pushed track is over it, and then it waits under it). Started by an entity script, it stops when the entity goes (if it still plays). See sound.pushMusic for tracks over it. With a table instead of the volume it takes the options of sound.pushMusic (but the priority): layers, a tempo, and `at` to wait for the beat or bar of the base it replaces.
 
 | Argument | Type | |
 | --- | --- | --- |
 | `path` | `string` |  |
-| `volume` | `number` (optional) | Defaults to 1 |
+| `volume` | `number\|MusicPushOptions` (optional) | Defaults to 1 |
 | `loop` | `boolean` (optional) | Defaults to true |
 
 Returns `integer` handle For the music calls below, so a handle of replaced music leaves the newer alone (0: nothing played).
@@ -118,10 +144,27 @@ Returns `boolean`.
 | `loop` | `boolean` (optional) | Defaults to true |
 | `priority` | `integer` (optional) | The highest priority plays; ties go to the newest. Defaults to 0; the base track (sound.music) is below any |
 | `fade` | `number` (optional) | Seconds of the crossfade this push starts, and of the one back when it is popped. Defaults to 1; set, it also fades the track in over silence |
+| `layers` | `table<string, string\|MusicLayerOptions>` (optional) | Files that play along with it, by the name sound.setMusicLayer takes: as long as the track, from the same start |
+| `bpm` | `number` (optional) | Its tempo, in beats a minute: what says "beat" or "bar" waits for it |
+| `beats` | `integer` (optional) | Beats of a bar. Defaults to 4 |
+| `offset` | `number` (optional) | Seconds into the file where the first bar begins. Defaults to 0 |
+| `at` | `"now"\|"beat"\|"bar"` (optional) | When it takes over from the track that is heard: on that one's next beat or bar (if its bpm is known) it comes in whole while the other fades out. Defaults to "now" |
+
+### MusicLayerOptions
+
+| Field | Type | |
+| --- | --- | --- |
+| `path` | `string` |  |
+| `volume` | `number` (optional) | At first. Defaults to 0 |
 
 ### `sound.pushMusic(path, options)`
 
-Pushes a music track over the stack and returns a handle. The audible track is the one with the highest priority (the newest of equals); the others stay paused where they were (their position is kept), and the switch crossfades. When the audible track is popped (sound.popMusic, or the entity script that pushed it goes away) the next one fades back in from where it paused; the base track (sound.music) is the bottom of the stack. The music still pauses with the pause menu and the editor's freeze, and the crossfades stand still then. One audible track at a time: there are no layered stems, no bar-synced transitions and no stingers.
+Pushes a music track over the stack and returns a handle. The audible track is the one with the highest priority (the newest of equals); the others stay paused where they were (their position is kept), and the switch crossfades. When the audible track is popped (sound.popMusic, or the entity script that pushed it goes away) the next one fades back in from where it paused; the base track (sound.music) is the bottom of the stack. The music still pauses with the pause menu and the editor's freeze, and the crossfades stand still then. A track with a bpm goes on from the start of the bar it was held in.
+
+```
+local fight = sound.pushMusic("music/boss.flac", { bpm = 90, layers = { choir = "music/boss_choir.flac" } })
+sound.setMusicLayer("choir", 1, { time = 2, at = "bar" })   -- its second phase
+```
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -130,7 +173,7 @@ Pushes a music track over the stack and returns a handle. The audible track is t
 
 Returns `integer` handle (0: nothing played).
 
-### `sound.popMusic(handle, fade)`
+### `sound.popMusic(handle, fade, at)`
 
 Takes a track off the stack (the base track too) with a crossfade to the one below, which resumes where it paused. A handle that is not in the stack does nothing. sound.stopMusic(handle) removes it without the fade.
 
@@ -138,6 +181,46 @@ Takes a track off the stack (the base track too) with a crossfade to the one bel
 | --- | --- | --- |
 | `handle` | `integer` |  |
 | `fade` | `number` (optional) | Seconds; defaults to the track's own fade |
+| `at` | `"now"\|"beat"\|"bar"` (optional) | Heard until its next beat or bar (if its bpm is known). Defaults to "now" |
+
+### MusicLayerChange
+
+| Field | Type | |
+| --- | --- | --- |
+| `time` | `number` (optional) | Seconds it takes. Defaults to 1 |
+| `at` | `"now"\|"beat"\|"bar"` (optional) | When it begins: on the next beat or bar of the track. Defaults to "now" |
+| `music` | `integer` (optional) | The track, by its handle. Defaults to the audible one |
+
+### `sound.setMusicLayer(layer, volume, options)`
+
+Brings a layer of a track in or out (see MusicPushOptions.layers). The layers play in step all the time, the silent ones too, so one comes in where the music is. On a track that is held it happens once it plays.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `layer` | `string` |  |
+| `volume` | `number` |  |
+| `options` | `MusicLayerChange` (optional) |  |
+
+Returns `boolean` found False (and a warning) when the track has no layer of that name.
+
+### StingerOptions
+
+| Field | Type | |
+| --- | --- | --- |
+| `volume` | `number` (optional) | Defaults to 1 |
+| `duck` | `number` (optional) | The share of its volume the music keeps meanwhile, 0 to 1. Defaults to 0.35 |
+| `at` | `"now"\|"beat"\|"bar"` (optional) | On the next beat or bar of the music that is heard (if its bpm is known). Defaults to "now" |
+
+### `sound.playStinger(path, options)`
+
+Plays a short piece over the music, as when a boss falls; the music goes down until it ends. It plays to its end even if the entity whose script plays it goes away.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `path` | `string` |  |
+| `options` | `StingerOptions` (optional) |  |
+
+Returns `integer` handle For sound.stopMusic and sound.isMusicPlaying (0: nothing played).
 
 ### `sound.currentMusic()`
 
@@ -155,7 +238,10 @@ Returns `integer`.
 | `gain` | `number` | 0 to 1: how far its crossfade is (1 is the audible track) |
 | `playing` | `boolean` | Its stream runs; a track held under another is paused |
 | `leaving` | `boolean` | Popped and fading out |
+| `waiting` | `boolean` | It waits for a beat or a bar to take over |
 | `cursor` | `number` | How far into its file it is, in PCM frames |
+| `beats` | `number` | How far it is in beats, from its first bar (0 without a bpm) |
+| `layers` | `table<string, number>` | The volume each of its layers has now |
 | `volume` | `number` | Its own volume |
 
 ### `sound.musicStack()`

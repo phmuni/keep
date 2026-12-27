@@ -14,6 +14,7 @@
 #include "systems/app/cameraSystem.h"
 #include "systems/app/timeSystem.h"
 #include "systems/audio/audioReverb.h"
+#include "systems/audio/musicSource.h"
 #include "systems/physics/physicsSystem.h"
 #include <algorithm>
 #include <array>
@@ -29,7 +30,15 @@
 
 namespace {
 constexpr ma_uint32 kEffectFlags = MA_SOUND_FLAG_DECODE | MA_SOUND_FLAG_ASYNC;
-constexpr ma_uint32 kMusicFlags = MA_SOUND_FLAG_STREAM | MA_SOUND_FLAG_ASYNC | MA_SOUND_FLAG_NO_SPATIALIZATION;
+
+// What waits for a beat is handed to the audio thread this many seconds before it, for it to start on the frame; and
+// how fast the music goes down for a stinger and comes back
+constexpr double kCueAhead = 0.1;
+// Seconds of a fade as asked for (none, or not a number: `other`)
+float fadeSeconds(const std::optional<float> &asked, float other = kDefaultMusicFade) {
+  return asked && std::isfinite(*asked) ? std::max(*asked, 0.0f) : other;
+}
+constexpr float kDuckSeconds = 0.08f, kUnduckSeconds = 0.8f;
 
 // A sound cut dead (stopped, paused, jumping back to its start) or whose volume steps is heard as a click: those take
 // this long instead. A sound's own start is not faded, which would take the punch out of a shot or a hit.
@@ -159,6 +168,7 @@ struct AudioSystem::Impl {
         lpf;                // created lazily the first time occlusion rises above kOcclusionFilterThreshold
     Entity owner = -1;      // -1 for one-shots, which are freed when they end
     std::string sourcePath; // AudioSource::path as written, to notice when it changes
+    Bus bus = Bus::Effects;
     bool wantPlaying = false;
     bool fresh = true; // at its beginning: it starts without a fade
     uint64_t seenFrame = 0;
@@ -185,6 +195,7 @@ struct AudioSystem::Impl {
   struct EndingVoice {
     std::unique_ptr<ma_sound> sound;
     std::unique_ptr<OcclusionLpfNode> lpf; // kept alive while sound fades out, freed right after sound
+    std::unique_ptr<MusicSource> music;    // likewise
   };
 
   struct PendingOcclusion {
@@ -200,8 +211,10 @@ struct AudioSystem::Impl {
   ma_context context{}; // only for the null backend: the engine makes its own otherwise
   bool hasContext = false;
   ma_engine engine{};
-  ma_sound_group effects{};
-  ma_sound_group music{};
+  // Effects and voices -> world -> reverb -> out; tracks -> music -> out, and the stingers into music. A pause and the
+  // time scale are world's, the music's going down for a stinger is tracks'.
+  ma_sound_group world{}, effects{}, speech{};
+  ma_sound_group music{}, tracks{};
   bool ready = false;
 
   std::unordered_map<uint32_t, Voice> voices;
@@ -224,6 +237,9 @@ struct AudioSystem::Impl {
   struct Track {
     uint32_t handle = 0; // from the same counter as the voices
     std::unique_ptr<ma_sound> sound;
+    std::unique_ptr<MusicSource> music; // what it plays; outlives it
+    std::vector<std::string> layers;    // names, of the music's from its second file on
+    bool loop = true;
     float volume = 1.0f;
     float fade = kDefaultMusicFade;
     bool fadeGiven = false;
@@ -232,17 +248,41 @@ struct AudioSystem::Impl {
     uint64_t order = 0; // newest wins ties
     float gain = 0.0f;
     bool started = false;
+    MusicAt at = MusicAt::Now; // when it takes over, until it did
+    // Popped, and heard until its next beat or bar
+    bool popping = false;
+    MusicAt popAt = MusicAt::Now;
+    float popFade = 0.0f;
   };
   std::vector<Track> stack;   // the base track and the pushed ones
   std::vector<Track> leaving; // popped, fading out (their stream runs until the gain reaches 0)
+  uint32_t audible = 0;       // the one that is heard (0: none), until another takes over
+  // The change that waits for a beat, once the audio thread has it
+  struct Cue {
+    uint32_t track = 0;  // that takes over; 0: none
+    uint64_t time = 0;   // the engine's, in frames
+    bool starts = false; // it comes in whole there; else it was still fading out, and fades back in from there
+  };
+  std::optional<Cue> cue;
   uint64_t trackOrder = 0;
+  struct Stinger {
+    uint32_t handle = 0;
+    std::unique_ptr<ma_sound> sound;
+    float duck = 1.0f;
+    MusicAt at = MusicAt::Now;
+    bool started = false;
+    uint64_t time = 0; // when it starts
+  };
+  std::vector<Stinger> stingers;
+  float duck = 1.0f;
   float crossfadeRate = 1.0f / kDefaultMusicFade; // gain per second of the transition in progress
   std::chrono::steady_clock::time_point lastUpdate = std::chrono::steady_clock::now();
 
   float masterVolume = 1.0f;
   float effectsVolume = 1.0f;
   float musicVolume = 1.0f;
-  bool paused = false;      // the effects group is stopped
+  float voiceVolume = 1.0f;
+  bool paused = false;      // the world group is stopped
   bool musicPaused = false; // the music group is stopped
 
   ~Impl() {
@@ -262,11 +302,19 @@ struct AudioSystem::Impl {
       destroySound(track.sound);
     for (Track &track : leaving)
       destroySound(track.sound);
+    for (Stinger &stinger : stingers)
+      destroySound(stinger.sound);
     for (EndingVoice &item : ending) {
       destroySound(item.sound);
       destroyLpf(item.lpf);
     }
+    stack.clear(); // their sources before the engine
+    leaving.clear();
+    ending.clear();
     ma_sound_group_uninit(&effects);
+    ma_sound_group_uninit(&speech);
+    ma_sound_group_uninit(&world);
+    ma_sound_group_uninit(&tracks);
     ma_sound_group_uninit(&music);
     if (reverb)
       ma_node_uninit(&reverb->base, nullptr);
@@ -292,7 +340,9 @@ struct AudioSystem::Impl {
 
   using Clock = std::chrono::steady_clock;
   // When a bus was resumed, until its fade is done with
-  std::optional<Clock::time_point> effectsResumed, musicResumed;
+  std::optional<Clock::time_point> worldResumed, musicResumed;
+
+  ma_sound_group &groupOf(Bus bus) { return bus == Bus::Music ? music : bus == Bus::Voice ? speech : effects; }
 
   void resumeBus(ma_sound_group &bus, std::optional<Clock::time_point> &resumed) {
     startAgain(&bus, false);
@@ -310,7 +360,8 @@ struct AudioSystem::Impl {
   }
 
   // Lets go of a sound (and its optional low-pass node) without a click: it fades out and is freed by a later update
-  void endVoice(std::unique_ptr<ma_sound> &sound, std::unique_ptr<OcclusionLpfNode> &lpf) {
+  void endVoice(std::unique_ptr<ma_sound> &sound, std::unique_ptr<OcclusionLpfNode> &lpf,
+                std::unique_ptr<MusicSource> source = nullptr) {
     if (!sound) {
       destroyLpf(lpf);
       return;
@@ -321,12 +372,12 @@ struct AudioSystem::Impl {
       return;
     }
     stopFading(sound.get());
-    ending.push_back({std::move(sound), std::move(lpf)});
+    ending.push_back({std::move(sound), std::move(lpf), std::move(source)});
   }
 
-  void endSound(std::unique_ptr<ma_sound> &sound) {
+  void endTrack(Track &track) {
     std::unique_ptr<OcclusionLpfNode> none;
-    endVoice(sound, none);
+    endVoice(track.sound, none, std::move(track.music));
   }
 
   void resetVoiceOcclusion(Voice &voice) {
@@ -358,14 +409,14 @@ struct AudioSystem::Impl {
       const double initCutoff = beforeStart ? clampedCutoff : std::min<double>(kMaxCutoffHz, maxSafeCutoff);
       auto lpf = createLpfNode(ma_engine_get_node_graph(&engine), channels, sampleRate, initCutoff);
       if (lpf) {
-        const ma_result attachOut = ma_node_attach_output_bus(&lpf->base, 0, &effects, 0);
+        const ma_result attachOut = ma_node_attach_output_bus(&lpf->base, 0, &groupOf(voice.bus), 0);
         const ma_result attachIn =
             attachOut == MA_SUCCESS ? ma_node_attach_output_bus(sound, 0, &lpf->base, 0) : attachOut;
         if (attachOut == MA_SUCCESS && attachIn == MA_SUCCESS) {
           voice.lpf = std::move(lpf);
           voice.appliedCutoff = beforeStart ? cutoff : kMaxCutoffHz;
         } else {
-          ma_node_attach_output_bus(sound, 0, &effects, 0);
+          ma_node_attach_output_bus(sound, 0, &groupOf(voice.bus), 0);
           destroyLpf(lpf);
         }
       }
@@ -475,15 +526,17 @@ struct AudioSystem::Impl {
   }
 
   // An effect voice: shares the decoded data of `path`
-  std::unique_ptr<ma_sound> createEffect(const std::string &path) {
+  std::unique_ptr<ma_sound> createEffect(const std::string &path, Bus bus) {
     ensureDecoded(path);
-    return decoded.count(path) ? createSound(path, kEffectFlags, &effects) : nullptr;
+    return decoded.count(path) ? createSound(path, kEffectFlags, &groupOf(bus)) : nullptr;
   }
 
-  // The audible track: the highest priority, the newest of equals (the base is below every priority)
+  // The track to be heard: the highest priority, the newest of equals (the base is below every priority)
   Track *top() {
     Track *best = nullptr;
     for (Track &track : stack) {
+      if (track.popping)
+        continue;
       const long long rank = track.base ? LLONG_MIN : track.priority;
       const long long bestRank = !best ? LLONG_MIN : (best->base ? LLONG_MIN : best->priority);
       if (!best || rank > bestRank || (rank == bestRank && track.order > best->order))
@@ -492,10 +545,8 @@ struct AudioSystem::Impl {
     return best;
   }
   Track *findTrack(uint32_t handle) {
-    if (handle == 0)
-      return top();
     for (Track &track : stack)
-      if (track.handle == handle)
+      if (track.handle == (handle == 0 ? audible : handle))
         return &track;
     return nullptr;
   }
@@ -512,32 +563,199 @@ struct AudioSystem::Impl {
     ma_sound_set_volume(track.sound.get(), std::max(track.volume, 0.0f) * track.gain);
   }
 
-  std::unique_ptr<ma_sound> openMusic(const std::string &path, bool loop) {
-    auto sound = createSound(EngineConfig::resolveAsset(path), kMusicFlags, &music);
-    if (sound)
-      ma_sound_set_looping(sound.get(), loop);
-    return sound;
+  // Opens the file and its layers into `track`; false when there is nothing to play
+  bool openMusic(Track &track, const std::string &path, const MusicOptions &options) {
+    std::vector<MusicSource::File> files{{EngineConfig::resolveAsset(path), 1.0f}};
+    if (!ready || !exists(files.front().path))
+      return false;
+    for (const MusicLayer &layer : options.layers) {
+      const std::string file = EngineConfig::resolveAsset(layer.path);
+      if (!exists(file))
+        continue; // (with a warning) the rest is heard
+      files.push_back({file, layer.volume});
+      track.layers.push_back(layer.name);
+    }
+    track.music = MusicSource::open(engine, files, options.beat, options.loop);
+    if (!track.music)
+      return false;
+    track.loop = options.loop;
+    return soundOf(track, path.c_str());
+  }
+  // The sound that plays its music
+  bool soundOf(Track &track, const char *name) {
+    auto sound = std::make_unique<ma_sound>();
+    // (looping from the first: a sound made without it stops its source from doing so)
+    const ma_uint32 flags = MA_SOUND_FLAG_NO_SPATIALIZATION | (track.loop ? MA_SOUND_FLAG_LOOPING : 0u);
+    const ma_result result =
+        ma_sound_init_from_data_source(&engine, track.music->source(), flags, &tracks, sound.get());
+    if (result != MA_SUCCESS) {
+      LOG_W("[AudioSystem] Could not play %s: %s", name, ma_result_description(result));
+      return false;
+    }
+    track.sound = std::move(sound);
+    return true;
+  }
+
+  void start(Track &track, uint64_t time = 0) {
+    if (track.started)
+      return;
+    track.started = true;
+    if (ma_sound_at_end(track.sound.get()))
+      return; // over, and silent until popped: starting it would play it again
+    ma_sound_set_start_time_in_pcm_frames(track.sound.get(), time);
+    track.music->resumed();
+    ma_sound_start(track.sound.get());
+  }
+  // Paused where it is, or at the start of that bar: its music goes on from there
+  void park(Track &track) {
+    ma_sound_stop(track.sound.get());
+    track.started = false;
+    if (!track.music->beat().known() || ma_sound_at_end(track.sound.get()))
+      return;
+    ma_uint64 cursor = 0;
+    ma_sound_get_cursor_in_pcm_frames(track.sound.get(), &cursor);
+    // A sound goes elsewhere only once it plays again, and after what it had read ahead: too late to come in on a beat.
+    // So its music goes there now, and it gets a new sound.
+    const uint64_t bar = track.music->beat().barStart(cursor, track.music->rate());
+    std::unique_ptr<ma_sound> old = std::move(track.sound);
+    if (!soundOf(track, "the music again")) {
+      track.sound = std::move(old);
+      ma_sound_seek_to_pcm_frame(track.sound.get(), bar);
+      return;
+    }
+    destroySound(old);
+    track.music->goTo(bar);
+  }
+
+  // Whether `track` has beats that can be waited for
+  static bool keepsTime(const Track &track) {
+    return track.started && track.music->beat().known() && !ma_sound_at_end(track.sound.get());
+  }
+
+  // Not to happen on that beat after all. What it was to start has not been heard yet.
+  void dropCue() {
+    Track *next = cue && cue->starts && cue->track != 0 ? findTrack(cue->track) : nullptr;
+    if (next && next->handle != audible) {
+      ma_sound_stop(next->sound.get());
+      next->started = false;
+      next->gain = 0.0f;
+      setTrackVolume(*next);
+    }
+    cue.reset();
+  }
+
+  // `next` is heard from now on (null: nothing), and what waited to be popped fades out
+  void takeOver(Track *next) {
+    audible = next ? next->handle : 0;
+    if (next) {
+      next->at = MusicAt::Now;
+      start(*next);
+    }
+    for (auto it = stack.begin(); it != stack.end();)
+      if (it->popping) {
+        leaving.push_back(std::move(*it));
+        it = stack.erase(it);
+      } else {
+        ++it;
+      }
+  }
+
+  // Has the track that is to be heard take over from the one that is: at once, or on its beat
+  void follow() {
+    Track *now = findTrack(audible), *next = top();
+    if (now == next) {
+      dropCue();
+      return;
+    }
+    const MusicAt at = !now ? MusicAt::Now : now->popping ? now->popAt : next ? next->at : MusicAt::Now;
+    if (!now || at == MusicAt::Now || !keepsTime(*now)) {
+      dropCue();
+      if (now && now->popping)
+        crossfadeRate = 1.0f / std::max(now->popFade, 0.01f);
+      else if (next && next->at != MusicAt::Now) // what it waited for is gone
+        crossfadeRate = 1.0f / std::max(next->fade, 0.01f);
+      takeOver(next);
+      return;
+    }
+    const uint64_t time = ma_engine_get_time_in_pcm_frames(&engine);
+    const uint32_t handle = next ? next->handle : 0;
+    if (cue && cue->track == handle) {
+      if (time >= cue->time) {
+        cue.reset();
+        crossfadeRate = 1.0f / std::max(now->popping ? now->popFade : next->fade, 0.01f);
+        takeOver(next);
+      } else if (musicPaused) {
+        dropCue(); // the clock goes on, the music does not
+      }
+      return;
+    }
+    dropCue();
+    const std::optional<uint64_t> beat = musicPaused ? std::nullopt : now->music->timeOf(at);
+    if (!beat || *beat > time + cueAhead() || (next && !next->music->ready()))
+      return; // (one that is not open yet would come in late: it takes the next beat)
+    cue = Cue{handle, *beat, next && !next->started};
+    if (cue->starts) {
+      next->gain = 1.0f;
+      setTrackVolume(*next);
+      start(*next, *beat);
+    }
+  }
+  uint64_t cueAhead() const { return static_cast<uint64_t>(kCueAhead * ma_engine_get_sample_rate(&engine)); }
+
+  void updateStingers(float seconds) {
+    const uint64_t time = ma_engine_get_time_in_pcm_frames(&engine);
+    const Track *now = findTrack(audible);
+    float level = 1.0f;
+    for (auto it = stingers.begin(); it != stingers.end();) {
+      Stinger &stinger = *it;
+      if (stinger.started && musicPaused && stinger.time > time) { // see dropCue
+        ma_sound_stop(stinger.sound.get());
+        stinger.started = false;
+      }
+      if (!stinger.started && !musicPaused) {
+        const bool waits = stinger.at != MusicAt::Now && now && keepsTime(*now);
+        const std::optional<uint64_t> beat = waits ? now->music->timeOf(stinger.at) : std::nullopt;
+        if (!waits || (beat && *beat <= time + cueAhead())) {
+          stinger.time = beat.value_or(time);
+          ma_sound_set_start_time_in_pcm_frames(stinger.sound.get(), beat.value_or(0));
+          ma_sound_start(stinger.sound.get());
+          stinger.started = true;
+        }
+      }
+      if (stinger.started && ma_sound_at_end(stinger.sound.get())) {
+        destroySound(stinger.sound);
+        it = stingers.erase(it);
+        continue;
+      }
+      if (stinger.started && stinger.time <= time)
+        level = std::min(level, stinger.duck);
+      ++it;
+    }
+    duck = duck > level ? std::max(duck - seconds / kDuckSeconds, level)
+                        : std::min(duck + seconds / kUnduckSeconds, level);
+    ma_sound_group_set_volume(&tracks, duck);
   }
 
   // Moves the gains toward the audible track's, `seconds` of game-independent time at a time: the others fade out and
   // park paused, the audible one fades in and plays on from its cursor
   void updateMusic(float seconds) {
-    Track *audible = top();
+    follow();
     const float step = crossfadeRate * seconds;
     for (Track &track : stack) {
-      const float target = &track == audible ? 1.0f : 0.0f;
+      track.music->report();
+      if (cue && cue->starts && track.handle == cue->track)
+        continue; // it starts by itself
+      const float target = track.handle == audible ? 1.0f : 0.0f;
       if (track.gain < target)
         track.gain = std::min(track.gain + step, target);
       else if (track.gain > target)
         track.gain = std::max(track.gain - step, target);
-      if (track.gain > 0.0f || &track == audible) {
-        if (!track.started) {
-          ma_sound_start(track.sound.get());
-          track.started = true;
-        }
-      } else if (track.started) {
-        ma_sound_stop(track.sound.get()); // paused where it is: start() continues from the cursor
-        track.started = false;
+      if (track.gain > 0.0f || track.handle == audible)
+        start(track);
+      else if (track.started) {
+        park(track);
+        if (cue && cue->track == track.handle)
+          cue.reset(); // silent before its beat after all: it can come in whole there
       }
       setTrackVolume(track);
     }
@@ -555,6 +773,8 @@ struct AudioSystem::Impl {
 
   // Takes a track out of the stack: faded out when `fade` is given, else cut. The new audible one crossfades in.
   void removeTrack(uint32_t handle, std::optional<float> fade) {
+    if (cue && cue->track == handle)
+      dropCue(); // not heard yet: it is not to be
     for (auto it = stack.begin(); it != stack.end(); ++it) {
       if (it->handle != handle)
         continue;
@@ -565,7 +785,7 @@ struct AudioSystem::Impl {
         leaving.push_back(std::move(track));
       } else {
         crossfadeRate = 1.0f / std::max(fade.value_or(track.fade), 0.01f);
-        endSound(track.sound);
+        endTrack(track);
       }
       return;
     }
@@ -588,9 +808,11 @@ AudioSystem::AudioSystem(ComponentManager &cm) : m_impl(std::make_unique<Impl>()
     LOG_W("[AudioSystem] No audio device, sound disabled: %s", ma_result_description(result));
     return;
   }
-  ma_sound_group_init(&m_impl->engine, 0, nullptr, &m_impl->effects);
+  ma_sound_group_init(&m_impl->engine, 0, nullptr, &m_impl->world);
+  ma_sound_group_init(&m_impl->engine, 0, &m_impl->world, &m_impl->effects);
+  ma_sound_group_init(&m_impl->engine, 0, &m_impl->world, &m_impl->speech);
   ma_sound_group_init(&m_impl->engine, 0, nullptr, &m_impl->music);
-  // Effects -> reverb -> out (music goes straight out)
+  ma_sound_group_init(&m_impl->engine, 0, &m_impl->music, &m_impl->tracks);
   {
     const ma_uint32 channels = ma_engine_get_channels(&m_impl->engine);
     auto reverb = std::make_unique<ReverbNode>();
@@ -601,7 +823,7 @@ AudioSystem::AudioSystem(ComponentManager &cm) : m_impl(std::make_unique<Impl>()
     if (reverb->reverb.init(ma_engine_get_sample_rate(&m_impl->engine), channels) &&
         ma_node_init(ma_engine_get_node_graph(&m_impl->engine), &nodeConfig, nullptr, &reverb->base) == MA_SUCCESS) {
       ma_node_attach_output_bus(&reverb->base, 0, ma_engine_get_endpoint(&m_impl->engine), 0);
-      ma_node_attach_output_bus(&m_impl->effects, 0, &reverb->base, 0);
+      ma_node_attach_output_bus(&m_impl->world, 0, &reverb->base, 0);
       m_impl->reverb = std::move(reverb);
     } else {
       LOG_W("[AudioSystem] No reverb zones: the reverb could not start (it takes 1 or 2 channels; the device has %u)",
@@ -646,9 +868,9 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
   if (paused != impl.paused) {
     impl.paused = paused;
     if (paused)
-      stopFading(&impl.effects);
+      stopFading(&impl.world);
     else
-      impl.resumeBus(impl.effects, impl.effectsResumed);
+      impl.resumeBus(impl.world, impl.worldResumed);
   }
   if (musicPaused != impl.musicPaused) {
     impl.musicPaused = musicPaused;
@@ -656,19 +878,22 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
       stopFading(&impl.music);
     else
       impl.resumeBus(impl.music, impl.musicResumed);
+    for (Impl::Track &track : impl.stack)
+      track.music->resumed();
   }
   if (!impl.paused)
-    impl.finishResume(impl.effects, impl.effectsResumed);
+    impl.finishResume(impl.world, impl.worldResumed);
   if (!impl.musicPaused)
     impl.finishResume(impl.music, impl.musicResumed);
   if (timeScale > 0.0f) // at 0 they are paused: fading out, which a bend down would be heard in
-    ma_sound_group_set_pitch(&impl.effects, std::max(timeScale, 0.01f));
+    ma_sound_group_set_pitch(&impl.world, std::max(timeScale, 0.01f));
 
   // Crossfades run on the wall clock (the time scale never touches music) and stand still while music is paused
   const auto now = std::chrono::steady_clock::now();
   const float seconds = std::min(std::chrono::duration<float>(now - impl.lastUpdate).count(), 0.25f);
   impl.lastUpdate = now;
   impl.updateMusic(impl.musicPaused ? 0.0f : seconds);
+  impl.updateStingers(impl.musicPaused ? 0.0f : seconds);
 
   // Listener where the picture is seen from
   auto &cameraSystem = systemManager.getSystem<CameraSystem>();
@@ -712,6 +937,7 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
   // Sources
   m_componentManager.forEachComponent<AudioSource>([&](Entity entity, AudioSource &source) {
     auto it = impl.voices.find(source.voice);
+    const Bus bus = source.speech ? Bus::Voice : Bus::Effects;
     if (it != impl.voices.end() && (it->second.owner != entity || it->second.sourcePath != source.path))
       it = impl.voices.end(); // copied from another entity, or given a new file: the old voice is freed below
 
@@ -729,7 +955,7 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
       source.rewind = false; // a new voice starts at the beginning anyway
       if (!source.playing || source.path.empty())
         return;
-      auto sound = impl.createEffect(EngineConfig::resolveAsset(source.path));
+      auto sound = impl.createEffect(EngineConfig::resolveAsset(source.path), bus);
       if (!sound) {
         source.playing = false;
         return;
@@ -739,6 +965,7 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
       created.sound = std::move(sound);
       created.owner = entity;
       created.sourcePath = source.path;
+      created.bus = bus;
       it = impl.voices.emplace(id, std::move(created)).first;
       source.voice = id;
     }
@@ -746,6 +973,11 @@ void AudioSystem::update(SystemManager &systemManager, bool paused, bool editorF
     Impl::Voice &voice = it->second;
     voice.seenFrame = impl.frame;
     ma_sound *sound = voice.sound.get();
+    if (voice.bus != bus) { // it goes on, on the other volume
+      voice.bus = bus;
+      ma_node *last = voice.lpf ? static_cast<ma_node *>(&voice.lpf->base) : static_cast<ma_node *>(sound);
+      ma_node_attach_output_bus(last, 0, &impl.groupOf(bus), 0);
+    }
 
     voice.baseVolume = source.volume > 0.0f ? source.volume : 0.0f;
     ma_sound_set_volume(sound, voice.baseVolume * (1.0f - voice.occlusion * kOcclusionVolumeScale));
@@ -900,9 +1132,10 @@ void AudioSystem::preload(const std::string &path) {
 }
 
 uint32_t AudioSystem::playOneShot(const std::string &path, std::optional<glm::vec3> position, float volume, float pitch,
-                                  bool occlusion) {
+                                  bool occlusion, Bus bus) {
   auto &impl = *m_impl;
-  auto sound = impl.ready ? impl.createEffect(EngineConfig::resolveAsset(path)) : nullptr;
+  bus = bus == Bus::Voice ? bus : Bus::Effects; // the music has its own calls
+  auto sound = impl.ready ? impl.createEffect(EngineConfig::resolveAsset(path), bus) : nullptr;
   if (!sound)
     return 0;
   if (position && !isFiniteVec3(*position))
@@ -924,6 +1157,7 @@ uint32_t AudioSystem::playOneShot(const std::string &path, std::optional<glm::ve
   Impl::Voice voice;
   voice.sound = std::move(sound);
   voice.owner = -1;
+  voice.bus = bus;
   voice.wantPlaying = true;
   voice.fresh = false;
   voice.seenFrame = impl.frame;
@@ -978,78 +1212,155 @@ bool AudioSystem::isVoicePlaying(uint32_t voice) const {
 }
 
 uint32_t AudioSystem::playMusic(const std::string &path, float volume, bool loop) {
+  MusicOptions options;
+  options.volume = volume;
+  options.loop = loop;
+  return playMusic(path, options);
+}
+
+uint32_t AudioSystem::playMusic(const std::string &path, const MusicOptions &options) {
   auto &impl = *m_impl;
   if (!impl.ready)
     return 0;
-  for (auto it = impl.stack.begin(); it != impl.stack.end(); ++it)
-    if (it->base) {
-      impl.endSound(it->sound);
-      impl.stack.erase(it);
-      break;
+  const float fade = fadeSeconds(options.fade);
+  bool waits = false;
+  for (auto it = impl.stack.begin(); it != impl.stack.end();) {
+    if (!it->base) {
+      ++it;
+    } else if (options.at != MusicAt::Now && it->handle == impl.audible && Impl::keepsTime(*it)) {
+      it->popping = waits = true;
+      it->popAt = options.at;
+      it->popFade = fade;
+      ++it;
+    } else {
+      impl.endTrack(*it);
+      it = impl.stack.erase(it);
     }
-  auto sound = impl.openMusic(path, loop);
-  if (!sound)
-    return 0;
+  }
   Impl::Track track;
+  if (!impl.openMusic(track, path, options)) {
+    impl.follow();
+    return 0;
+  }
   track.handle = impl.nextVoice++;
-  track.sound = std::move(sound);
-  track.volume = volume;
+  track.volume = options.volume;
+  track.fade = fade;
   track.base = true;
   track.order = impl.trackOrder++;
+  const uint32_t handle = track.handle;
   impl.stack.push_back(std::move(track));
   // The base is audible at once when nothing is pushed over it (as music always was), else it waits paused under them
   Impl::Track &added = impl.stack.back();
-  if (impl.top() == &added) {
+  if (!waits && impl.top() == &added)
     added.gain = 1.0f;
-    ma_sound_start(added.sound.get());
-    added.started = true;
-  }
   impl.setTrackVolume(added);
-  return added.handle;
+  impl.follow();
+  return handle;
 }
 
 uint32_t AudioSystem::pushMusic(const std::string &path, const MusicOptions &options) {
   auto &impl = *m_impl;
   if (!impl.ready)
     return 0;
-  auto sound = impl.openMusic(path, options.loop);
-  if (!sound)
+  Impl::Track track;
+  if (!impl.openMusic(track, path, options))
     return 0;
   const bool silent = !impl.anyAudible();
-  Impl::Track track;
   track.handle = impl.nextVoice++;
-  track.sound = std::move(sound);
   track.volume = options.volume;
-  track.fade = std::max(options.fade.value_or(kDefaultMusicFade), 0.0f);
+  track.fade = fadeSeconds(options.fade);
   track.fadeGiven = options.fade.has_value();
   track.priority = options.priority;
   track.order = impl.trackOrder++;
+  track.at = options.at;
   // Over nothing audible it starts at full volume, unless a fade was asked for
   track.gain = silent && !track.fadeGiven ? 1.0f : 0.0f;
+  const uint32_t handle = track.handle;
   impl.stack.push_back(std::move(track));
   Impl::Track &added = impl.stack.back();
-  if (impl.top() == &added) {
-    impl.crossfadeRate = 1.0f / std::max(added.fade, 0.01f);
-    ma_sound_start(added.sound.get());
-    added.started = true;
+  const Impl::Track *first = impl.top();
+  for (Impl::Track &held : impl.stack)
+    if (&held != first)
+      held.at = MusicAt::Now; // held under another: it is no longer its push that brings it back
+  if (Impl::Track *now = impl.findTrack(impl.audible); now && now->popping && first == &added) {
+    now->popAt = added.at; // the new one says when, and how, the old goes
+    now->popFade = added.fade;
   }
+  if (const Impl::Track *now = impl.findTrack(impl.audible);
+      first == &added && (added.at == MusicAt::Now || !now || !Impl::keepsTime(*now)))
+    impl.crossfadeRate = 1.0f / std::max(added.fade, 0.01f);
   impl.setTrackVolume(added);
-  return added.handle;
+  impl.follow();
+  return handle;
 }
 
-void AudioSystem::popMusic(uint32_t music, std::optional<float> fade) {
-  if (music == 0 || !m_impl->findTrack(music))
+void AudioSystem::popMusic(uint32_t music, std::optional<float> fade, MusicAt at) {
+  Impl::Track *track = music == 0 ? nullptr : m_impl->findTrack(music);
+  if (!track)
     return;
-  const Impl::Track *track = m_impl->findTrack(music);
-  m_impl->removeTrack(music, fade.value_or(track->fade));
+  if (at != MusicAt::Now && track->handle == m_impl->audible && Impl::keepsTime(*track)) {
+    track->popping = true;
+    track->popAt = at;
+    track->popFade = fadeSeconds(fade, track->fade);
+  } else {
+    m_impl->removeTrack(music, fadeSeconds(fade, track->fade));
+  }
+  m_impl->follow();
 }
 
 void AudioSystem::stopMusic(uint32_t music) {
-  Impl::Track *track = m_impl->findTrack(music);
+  auto &impl = *m_impl;
+  for (auto it = impl.stingers.begin(); music != 0 && it != impl.stingers.end(); ++it)
+    if (it->handle == music) {
+      std::unique_ptr<OcclusionLpfNode> none;
+      impl.endVoice(it->sound, none);
+      impl.stingers.erase(it);
+      return;
+    }
+  Impl::Track *track = impl.findTrack(music);
   if (!track)
     return;
-  m_impl->removeTrack(track->handle, std::nullopt);
+  impl.removeTrack(track->handle, std::nullopt);
+  impl.follow();
 }
+
+bool AudioSystem::setMusicLayer(const std::string &layer, float volume, float seconds, MusicAt at, uint32_t music) {
+  Impl::Track *track = m_impl->findTrack(music);
+  if (!track)
+    return false;
+  const auto found = std::find(track->layers.begin(), track->layers.end(), layer);
+  if (found == track->layers.end()) {
+    LOG_W("[AudioSystem] The music has no layer \"%s\"", layer.c_str());
+    return false;
+  }
+  track->music->setLayer(static_cast<size_t>(found - track->layers.begin()) + 1, volume, seconds, at);
+  return true;
+}
+
+uint32_t AudioSystem::playStinger(const std::string &path, const StingerOptions &options) {
+  auto &impl = *m_impl;
+  auto sound = impl.ready ? impl.createEffect(EngineConfig::resolveAsset(path), Bus::Music) : nullptr;
+  if (!sound)
+    return 0;
+  ma_sound_set_spatialization_enabled(sound.get(), MA_FALSE);
+  ma_sound_set_volume(sound.get(), options.volume > 0.0f ? options.volume : 0.0f);
+  Impl::Stinger stinger;
+  stinger.handle = impl.nextVoice++;
+  stinger.sound = std::move(sound);
+  stinger.duck = std::isfinite(options.duck) ? std::clamp(options.duck, 0.0f, 1.0f) : 1.0f;
+  stinger.at = options.at;
+  impl.stingers.push_back(std::move(stinger));
+  const uint32_t handle = impl.stingers.back().handle;
+  impl.updateStingers(0.0f);
+  return handle;
+}
+
+void AudioSystem::stopStingers() {
+  while (!m_impl->stingers.empty())
+    stopMusic(m_impl->stingers.back().handle);
+}
+
+float AudioSystem::musicDuck() const { return m_impl->duck; }
 
 void AudioSystem::setMusicVolume(float volume, uint32_t music) {
   if (Impl::Track *track = m_impl->findTrack(music)) {
@@ -1059,12 +1370,15 @@ void AudioSystem::setMusicVolume(float volume, uint32_t music) {
 }
 
 bool AudioSystem::isMusicPlaying(uint32_t music) const {
+  for (const Impl::Stinger &stinger : m_impl->stingers)
+    if (stinger.handle == music)
+      return !stinger.started || !ma_sound_at_end(stinger.sound.get());
   const Impl::Track *track = m_impl->findTrack(music);
   return track && !ma_sound_at_end(track->sound.get());
 }
 
 uint32_t AudioSystem::currentMusic() const {
-  auto *track = const_cast<Impl &>(*m_impl).top();
+  const Impl::Track *track = m_impl->findTrack(0);
   return track ? track->handle : 0;
 }
 
@@ -1082,7 +1396,15 @@ std::vector<MusicState> AudioSystem::musicStack() const {
     ma_uint64 cursor = 0;
     ma_sound_get_cursor_in_pcm_frames(track.sound.get(), &cursor);
     state.cursor = cursor;
-    states.push_back(state);
+    state.waiting = !leaving && track.at != MusicAt::Now;
+    if (track.music) {
+      const MusicBeat &beat = track.music->beat();
+      if (beat.known())
+        state.beats = (static_cast<double>(cursor) / track.music->rate() - beat.first()) * beat.bpm / 60.0;
+      for (size_t i = 0; i < track.layers.size(); ++i)
+        state.layers.emplace_back(track.layers[i], track.music->layerVolume(i + 1));
+    }
+    states.push_back(std::move(state));
   };
   for (const Impl::Track &track : m_impl->stack)
     describe(track, false);
@@ -1107,7 +1429,7 @@ void AudioSystem::setOcclusion(bool enabled) {
 }
 
 bool AudioSystem::isBusRunning(Bus bus) const {
-  return m_impl->ready && ma_sound_group_is_playing(bus == Bus::Music ? &m_impl->music : &m_impl->effects);
+  return m_impl->ready && ma_sound_group_is_playing(bus == Bus::Music ? &m_impl->music : &m_impl->world);
 }
 
 uint64_t AudioSystem::voiceCursor(uint32_t voice) const {
@@ -1197,14 +1519,16 @@ float AudioSystem::getMasterVolume() const { return m_impl->masterVolume; }
 
 void AudioSystem::setBusVolume(Bus bus, float volume) {
   volume = (volume > 0.0f ? volume : 0.0f);
-  float &stored = bus == Bus::Music ? m_impl->musicVolume : m_impl->effectsVolume;
+  float &stored = bus == Bus::Music   ? m_impl->musicVolume
+                  : bus == Bus::Voice ? m_impl->voiceVolume
+                                      : m_impl->effectsVolume;
   stored = volume;
   if (m_impl->ready)
-    ma_sound_group_set_volume(bus == Bus::Music ? &m_impl->music : &m_impl->effects, volume);
+    ma_sound_group_set_volume(&m_impl->groupOf(bus), volume);
 }
 
 float AudioSystem::getBusVolume(Bus bus) const {
-  return bus == Bus::Music ? m_impl->musicVolume : m_impl->effectsVolume;
+  return bus == Bus::Music ? m_impl->musicVolume : bus == Bus::Voice ? m_impl->voiceVolume : m_impl->effectsVolume;
 }
 
 size_t AudioSystem::getVoiceCount() const { return m_impl->voices.size(); }

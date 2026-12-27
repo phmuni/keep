@@ -336,7 +336,7 @@ TEST_CASE(cutscene_document_fields_are_the_ones_the_game_reads) {
     case Kind::Number:
       return field.name == std::string("length") ? 30 : 0.25;
     case Kind::Flag:
-      return false;
+      return !field.initial.get<bool>(); // (what it begins with is left out of the file)
     case Kind::Ease:
       return "easeOutQuad";
     case Kind::Vector:

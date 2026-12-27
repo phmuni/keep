@@ -12,6 +12,7 @@ struct AudioSource {
   bool spatial = true;   // follows the entity's Transform and fades with distance from the camera
   bool playing = true;   // set to start or stop it; a sound that does not loop sets it back to false when it ends
   bool occlusion = true; // walls between the listener and a spatial source muffle it
+  bool speech = false;   // what someone says: on the voices' volume instead of the effects'
 
   // Set by game code (GameEntity::playAudio and friends) for AudioSystem to act on; not saved in scenes
   bool paused = false; // held where it is while true (and `playing`); false again continues from there

@@ -91,7 +91,7 @@ All have `at` (0 when left out) and `type`. Entities are found by name.
 |---|---|
 | `animation` | `entity`, `clip`, `fade` (0.2 seconds), `loop` (true). Plays on the entity's model, or a child's. A state machine takes over again when it next changes state. |
 | `trigger` | `entity`, `name`: a trigger of its [state machine](animation.md), or a child's. |
-| `sound` | `path`, `volume` (1); with an `entity`, it is heard from there. |
+| `sound` | `path`, `volume` (1); with an `entity`, it is heard from there; `"voice": true` for what someone says, on the player's volume for voices. |
 | `move` | `entity`, any of `position`, `rotation` and `scale`, `seconds` (0), `ease`. Not for a body that physics moves. |
 | `effect` | The fields of a [screen effect](lighting.md#exposure-and-color-grading), and `seconds` to come in. With a `name`, several at once. All go away over `blendOut`. A fade to black: `"shadows": [0, 0, 0], "midtones": [0, 0, 0], "highlights": [0, 0, 0]`. |
 | `shake` | `degrees` (1), `seconds` (0.3). |

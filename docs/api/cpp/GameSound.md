@@ -24,13 +24,23 @@ Fire-and-forget effect, heard the same anywhere The effect calls return a handle
 uint32_t play(std::string_view path, float volume = 1.0f, float pitch = 1.0f);
 ```
 
-### `playAt`, `stop`, `setVolume`, `isPlaying`
+### `playAt`
 
 Fire-and-forget effect placed in the world, panned and faded relative to the camera
 
 ```cpp
 uint32_t playAt(std::string_view path, glm::vec3 position, float volume = 1.0f, float pitch = 1.0f,
                 bool occlusion = true);
+```
+
+### `playVoice`, `playVoiceAt`, `stop`, `setVolume`, `isPlaying`
+
+What someone says: an effect in all but its volume, the player's own for voices ("voiceVolume" of the settings). Heard the same anywhere, or from a place. An AudioSource is one with `speech`.
+
+```cpp
+uint32_t playVoice(std::string_view path, float volume = 1.0f, float pitch = 1.0f);
+uint32_t playVoiceAt(std::string_view path, glm::vec3 position, float volume = 1.0f, float pitch = 1.0f,
+                     bool occlusion = true);
 void stop(uint32_t sound);
 void setVolume(uint32_t sound, float volume);
 bool isPlaying(uint32_t sound);
@@ -44,9 +54,17 @@ Streams from disk, replacing the music already playing; returns a handle (0: not
 uint32_t playMusic(std::string_view path, float volume = 1.0f, bool loop = true);
 ```
 
+The same with layers and a tempo, and in time with the base track it replaces with options.at (see pushMusic)
+
+```cpp
+uint32_t playMusic(std::string_view path, const MusicOptions &options);
+```
+
 ### `pushMusic`
 
-Music is a stack (see AudioSystem): playMusic is its base track; pushMusic adds a track over it, and the one with the highest priority (the newest of equals) is audible while the others stay paused where they were. A push or a pop crossfades (a second, or options.fade) and the track below resumes from its cursor. One audible track at a time: no layered stems, no bar-synced transitions or stingers. Returns a handle (0: nothing plays).
+Music is a stack (see AudioSystem): playMusic is its base track; pushMusic adds a track over it, and the one with the highest priority (the newest of equals) is audible while the others stay paused where they were. A push or a pop crossfades (a second, or options.fade) and the track below resumes from its cursor. Returns a handle (0: nothing plays).
+
+options.layers are files that play along with the track, in step, each at the volume setMusicLayer gives it (0 at first): cut them as long as the track, from the same start. options.beat is its tempo. While a track that has one is heard, options.at makes a new one wait for its next beat or bar and come in whole on it, the old one fading out. A track with a tempo that is held resumes from the start of the bar it was in.
 
 ```cpp
 uint32_t pushMusic(std::string_view path, const MusicOptions &options = {});
@@ -54,10 +72,27 @@ uint32_t pushMusic(std::string_view path, const MusicOptions &options = {});
 
 ### `popMusic`
 
-Takes the track off the stack with a crossfade (`fade` seconds, else the track's own); stopMusic cuts it instead
+Takes the track off the stack with a crossfade (`fade` seconds, else the track's own); stopMusic cuts it instead `at`: heard until its next beat or bar, for one whose tempo is known.
 
 ```cpp
-void popMusic(uint32_t music, std::optional<float> fade = std::nullopt);
+void popMusic(uint32_t music, std::optional<float> fade = std::nullopt, MusicAt at = MusicAt::Now);
+```
+
+### `setMusicLayer`
+
+How loud a layer of the audible track (or of `music`) is to be, over `seconds`, from its next beat or bar if so. False, with a warning, when it has no such layer. On a track that is held, it happens once it plays.
+
+```cpp
+bool setMusicLayer(std::string_view layer, float volume, float seconds = 1.0f, MusicAt at = MusicAt::Now,
+                   uint32_t music = 0);
+```
+
+### `playStinger`
+
+A short piece over the music, as a victory: the music goes down to options.duck of its volume until it ends. It does not belong to the entity whose script plays it. Its handle is for stopMusic and isMusicPlaying (0: nothing).
+
+```cpp
+uint32_t playStinger(std::string_view path, const StingerOptions &options = {});
 ```
 
 ### `currentMusic`, `musicStack`, `stopMusic`, `setMusicVolume`

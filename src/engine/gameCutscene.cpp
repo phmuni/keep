@@ -176,8 +176,14 @@ void GameCutscene::happen(Run &run, const Cutscene::Event &event, bool skipped) 
     break;
   }
   case Type::Sound: {
-    const uint32_t sound = entity.valid() ? m_engine.sound().playAt(event.name, entity.position(), event.strength)
-                                          : m_engine.sound().play(event.name, event.strength);
+    GameSound &sounds = m_engine.sound();
+    uint32_t sound = 0;
+    if (event.voice)
+      sound = entity.valid() ? sounds.playVoiceAt(event.name, entity.position(), event.strength)
+                             : sounds.playVoice(event.name, event.strength);
+    else
+      sound = entity.valid() ? sounds.playAt(event.name, entity.position(), event.strength)
+                             : sounds.play(event.name, event.strength);
     if (sound != 0)
       run.sounds.push_back(sound);
     break;

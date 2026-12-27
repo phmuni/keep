@@ -44,6 +44,7 @@ local PATTERNS = {
   { moves = { "bossSweep", "bossChop", "bossSweep", "bossSlam" }, near = 0, far = 3.0, phase = 2, weight = 2, cooldown = 9 },
 }
 
+local MUSIC = "games/duel/music/"
 local FEET = vec3(0, 1.8, 0)
 local REPATH = 0.3
 local FADE_AFTER = 4 -- seconds its body lies there
@@ -62,8 +63,16 @@ local function nextPause(self)
   self.side = math.random() < 0.5 and -1 or 1
 end
 
+local function silence(self, fade)
+  if self.music then
+    sound.popMusic(self.music, fade)
+    self.music = nil
+  end
+end
+
 local function sleep(self)
   setState(self, "asleep")
+  silence(self, 1.5)
   self.phase, self.chain, self.waved = 1, nil, false
   self.body.untouchable = false
   self.patterns:reset()
@@ -81,6 +90,13 @@ local function awaken(self, player)
   self:addTag("lockable")
   nextPause(self)
   setState(self, "fight")
+  sound.preload(MUSIC .. "victory.flac")
+  self.music = sound.pushMusic(MUSIC .. "boss.flac", {
+    volume = 0.55,
+    priority = 10,
+    bpm = 90,
+    layers = { drums = { path = MUSIC .. "boss_drums.flac", volume = 1 }, choir = MUSIC .. "boss_choir.flac" },
+  })
 end
 
 local function die(self)
@@ -90,6 +106,8 @@ local function die(self)
   self.model:lookAt(nil)
   self:removeTag("lockable")
   self:setSavedState("defeated", true)
+  silence(self, 3)
+  sound.playStinger(MUSIC .. "victory.flac", { volume = 0.8, duck = 0.15 })
   if self.player and self.player.valid and self.player.announce then
     self.player:announce("GREAT ENEMY FELLED")
   end
@@ -173,6 +191,9 @@ local function rage(self)
   self.body.performer:start("bossRoar", true)
   Feedback.sound("roar", self.position)
   Feedback.shake(0.8, 1.2)
+  if self.music then
+    sound.setMusicLayer("choir", 1, { time = 0.5, at = "bar", music = self.music })
+  end
 end
 
 -- Walks up to the player, or around it once near
@@ -205,6 +226,7 @@ function onUpdate(self, dt)
   if not self.fighting or not player or not player.valid or player.dead then
     if self.fighting then
       self:stopMoving()
+      silence(self, 3) -- it won
     end
     local carried = body:update(dt, {}) -- a swing it was in ends
     self:move(carried or vec3(0))

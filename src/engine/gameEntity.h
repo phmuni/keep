@@ -466,6 +466,8 @@ public:
   void setAudioLoop(bool loop);
   bool audioOcclusion() const;
   void setAudioOcclusion(bool occlusion);
+  bool audioSpeech() const; // on the player's volume for voices instead of the effects' one
+  void setAudioSpeech(bool speech);
   // A sound from where it is; returns a handle for GameSound::stop and friends (0: nothing played)
   uint32_t sound(const std::string &path, float volume = 1.0f, float pitch = 1.0f);
 

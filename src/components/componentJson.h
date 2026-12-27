@@ -371,7 +371,7 @@ inline void roundFloats(nlohmann::json &value) {
 }
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(AudioSource, path, volume, pitch, loop, spatial, playing, occlusion,
-                                                minDistance, maxDistance, rolloff)
+                                                speech, minDistance, maxDistance, rolloff)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ReverbZone, radius, blendDistance, priority, roomSize, damping, wet,
                                                 width)
 
