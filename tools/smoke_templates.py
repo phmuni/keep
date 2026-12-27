@@ -304,6 +304,12 @@ def create(name, kind, empty, work_dir, env):
         ports.update(found)
     if len(ports) != 1 or not 21000 <= int(next(iter(ports))) < 30000:
         raise RuntimeError(f"the MCP settings in {folder} do not share one project port: {sorted(ports)}")
+    # What F5 needs in VS Code
+    debugger = os.path.join(folder, ".vscode", "extensions", "keep-lua-debugger")
+    for needed in (os.path.join(folder, ".vscode", "launch.json"), os.path.join(debugger, "package.json"),
+                   os.path.join(debugger, "extension.js")):
+        if not os.path.exists(needed):
+            raise RuntimeError(f"launcher --create made no {needed}")
     return folder
 
 
@@ -354,6 +360,13 @@ def age_and_update(folder, name, kind, env):
         write(cmake, re.sub(r'set\(KEEP_DIR "[^"]*"', 'set(KEEP_DIR "/gone/keep"', text_of(cmake)))
     write(types, "-- old\n")
     os.remove(os.path.join(folder, ".luarc.json"))
+    vscode = os.path.join(folder, ".vscode")
+    debugger = os.path.join(vscode, "extensions", "keep-lua-debugger", "extension.js")
+    write(debugger, "// old\n")
+    if kind == "lua":
+        os.remove(os.path.join(vscode, "launch.json"))
+    else:
+        write(os.path.join(vscode, "launch.json"), "{}")  # the developer's own
 
     launcher("--update", folder, env=env)
     after = of_the_game()
@@ -366,6 +379,11 @@ def age_and_update(folder, name, kind, env):
         problems.append("--update left the old types/engine.lua")
     if not os.path.exists(os.path.join(folder, ".luarc.json")):
         problems.append("--update did not add the missing .luarc.json")
+    if text_of(debugger) != text_of(debugger.replace(folder, os.path.join(ROOT, "templates", "common", "lua"))):
+        problems.append("--update left the old Lua debugger for VS Code")
+    if not os.path.exists(os.path.join(vscode, "launch.json")) or (
+            kind != "lua" and text_of(os.path.join(vscode, "launch.json")) != "{}"):
+        problems.append("--update did not add the missing .vscode/launch.json, or changed the developer's")
     return problems
 
 

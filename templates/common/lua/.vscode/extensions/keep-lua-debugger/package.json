@@ -1,0 +1,55 @@
+{
+  "name": "keep-lua-debugger",
+  "displayName": "Keep: Lua debugger",
+  "description": "Breakpoints, steps and variables for the scripts of a game made with Keep",
+  "publisher": "keep",
+  "version": "1.0.0",
+  "license": "SEE README.md",
+  "private": true,
+  "engines": { "vscode": "^1.89.0" },
+  "categories": ["Debuggers"],
+  "main": "./extension.js",
+  "activationEvents": ["onDebug"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "breakpoints": [{ "language": "lua" }],
+    "debuggers": [
+      {
+        "type": "keep-lua",
+        "label": "Keep (Lua)",
+        "languages": ["lua"],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The game's program; by default the one in bin/ named as in project.json"
+              },
+              "args": {
+                "type": "array",
+                "items": { "type": "string" },
+                "default": [],
+                "description": "Options for the game, such as --edit to open it in the editor"
+              }
+            }
+          },
+          "attach": {
+            "properties": {
+              "editorPort": {
+                "type": "number",
+                "description": "The port of the open game's MCP server; by default the one in .mcp.json"
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          { "name": "Play and debug the scripts", "type": "keep-lua", "request": "launch" },
+          { "name": "Debug the game that is open", "type": "keep-lua", "request": "attach" }
+        ]
+      }
+    ]
+  }
+}

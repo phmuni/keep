@@ -7,6 +7,7 @@
 
 #include "scripting/scriptSystem.h"
 
+#include "scripting/debugger/luaDebugger.h"
 #include "scripting/lua/luaBindings.h"
 #include "scripting/lua/luaModules.h"
 
@@ -20,6 +21,7 @@
 #include "components/rigidBody.h"
 #include "components/script.h"
 #include "components/transform.h"
+#include "editor/editorUISystem.h"
 #include "engine/engine.h"
 #include "engine/gameEntity.h"
 #include "engine/playerSettings.h"
@@ -28,11 +30,13 @@
 #include "foundation/logger.h"
 #include "scripting/scriptOwnership.h"
 #include "systems/app/inputSystem.h"
+#include "systems/app/windowSystem.h"
 #include "systems/physics/physicsSystem.h"
 #include "systems/render/renderSystem.h"
 #include "systems/scene/navigationSystem.h"
 #include "systems/scene/saveData.h"
 #include <RmlUi/Core.h>
+#include <SDL3/SDL.h>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -124,6 +128,8 @@ struct ScriptSystem::Impl : LuaHost {
                        if (lastErrorPath == path)
                          lastError.clear();
                      }};
+  std::unique_ptr<LuaDebugger> debugger; // with the developer's tools
+  bool waitForEditor = false;            // before the first script (--lua-debugger)
 
   explicit Impl(Engine &e) : engine(e), owned(e), bindings(e, lua, *this) {
     lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string, sol::lib::table, sol::lib::os, sol::lib::io,
@@ -134,6 +140,90 @@ struct ScriptSystem::Impl : LuaHost {
     modules.addSearcher();
     gameTable = lua.create_named_table("game");
     bindings.bindAll();
+    if (DeveloperTools::enabled())
+      makeDebugger();
+  }
+
+  // --- The debugger ---------------------------------------------------------------------------------------------
+
+  void makeDebugger() {
+    LuaDebugger::Host host;
+    host.pushFields = [this](lua_State *state, int index) {
+      const auto entity = sol::stack::check_get<GameEntity>(state, index, sol::no_panic);
+      const auto found = entity ? fields.find(entity->id()) : fields.end();
+      if (found == fields.end())
+        return false;
+      sol::stack::push(state, found->second);
+      return true;
+    };
+    host.pushScript = [this](lua_State *state, lua_State *thread, const std::string &source) {
+      Entity owner = owned.current();
+      for (const auto &[id, routine] : routines)
+        if (routine->thread.thread_state() == thread)
+          owner = routine->owner;
+      const auto pushed = [&](const Instance &instance) {
+        if (!instance.environment.valid() || source != "@" + displayName(instance.path))
+          return false;
+        sol::stack::push(state, instance.environment);
+        return true;
+      };
+      const auto found = instances.find(owner);
+      return found != instances.end() ? pushed(found->second) : pushed(gameScript) || pushed(sideScript);
+    };
+    host.waiting = [this] {
+      std::vector<std::pair<int, lua_State *>> waiting;
+      for (const auto &[id, routine] : routines)
+        if (lua_status(routine->thread.thread_state()) == LUA_YIELD)
+          waiting.emplace_back(id, routine->thread.thread_state());
+      std::sort(waiting.begin(), waiting.end());
+      return waiting;
+    };
+    host.pathOf = [](const std::string &name) { return EngineConfig::resolveAsset(name); };
+    host.paused = [this, relative = false, visible = true](bool paused) mutable {
+      SDL_Window *window = engine.getSystemManager().getSystem<WindowSystem>().getWindow();
+      if (paused) {
+        relative = SDL_GetWindowRelativeMouseMode(window);
+        visible = SDL_CursorVisible();
+        SDL_SetWindowRelativeMouseMode(window, false);
+        SDL_ShowCursor();
+      } else {
+        SDL_SetWindowRelativeMouseMode(window, relative);
+        if (!visible)
+          SDL_HideCursor();
+      }
+    };
+    host.close = [this] {
+      if (engine.getSystemManager().getSystem<EditorUISystem>().hasUnsavedEdits(engine)) {
+        SDL_Event quit{}; // as closing the window: it asks
+        quit.type = SDL_EVENT_QUIT;
+        SDL_PushEvent(&quit);
+        return false;
+      }
+      engine.quit();
+      return true;
+    };
+    debugger = std::make_unique<LuaDebugger>(lua.lua_state(), std::move(host));
+
+    // sol2 runs this where an error is raised, before the stack is gone. Set from the start: each function that is kept
+    // (a timer's, a button's) takes the one there is when it is made.
+    lua_pushlightuserdata(lua.lua_state(), this);
+    lua_pushcclosure(lua.lua_state(), &Impl::atError, 1);
+    sol::protected_function::set_default_handler(sol::stack::pop<sol::object>(lua.lua_state()));
+  }
+
+  static int atError(lua_State *state) {
+    const auto *impl = static_cast<Impl *>(lua_touserdata(state, lua_upvalueindex(1)));
+    impl->hearError(state, 1);
+    lua_settop(state, 1);
+    return 1; // the same error
+  }
+
+  // An error nobody caught, with the stack still there
+  void hearError(lua_State *state, int index) const {
+    if (!debugger || !debugger->connected())
+      return;
+    const char *message = lua_type(state, index) == LUA_TSTRING ? lua_tostring(state, index) : nullptr;
+    debugger->onError(state, message ? message : "an error that is not a text");
   }
 
   // --- Errors ---------------------------------------------------------------------------------------------------
@@ -167,6 +257,8 @@ struct ScriptSystem::Impl : LuaHost {
   // --- Loading --------------------------------------------------------------------------------------------------
 
   bool load(Instance &instance) {
+    if (std::exchange(waitForEditor, false) && debugger)
+      debugger->waitForEditor(30.0);
     instance.loadedTime = modifiedTime(instance.path);
     if (!PathUtils::exists(instance.path)) {
       report(instance.path, displayName(instance.path) + ": file not found");
@@ -577,6 +669,8 @@ struct ScriptSystem::Impl : LuaHost {
     }
     ScriptOwnership::Scope scope(owned, routine->owner); // what the coroutine opens belongs to its entity
     lua_State *thread = routine->thread.thread_state();
+    if (debugger)
+      debugger->resuming(thread);
     int results = 0;
     const int status = lua_resume(thread, lua.lua_state(), std::exchange(routine->arguments, 0), &results);
     if (status == LUA_YIELD) {
@@ -589,6 +683,7 @@ struct ScriptSystem::Impl : LuaHost {
       return;
     }
     if (status != LUA_OK) {
+      hearError(thread, -1);
       const char *message = lua_tostring(thread, -1);
       report(routine->where, message ? message : "error in a coroutine");
       routine->raised = true;
@@ -714,6 +809,18 @@ struct ScriptSystem::Impl : LuaHost {
 
 ScriptSystem::ScriptSystem(Engine &engine) : m_impl(std::make_unique<Impl>(engine)) {}
 ScriptSystem::~ScriptSystem() = default;
+
+bool ScriptSystem::startDebugger(int port, bool waitForEditor) {
+  if (!DeveloperTools::enabled() || !m_impl->debugger || !m_impl->debugger->listen(port))
+    return false;
+  m_impl->waitForEditor = waitForEditor;
+  return true;
+}
+int ScriptSystem::debuggerPort() const { return m_impl->debugger ? m_impl->debugger->port() : 0; }
+void ScriptSystem::pollDebugger() {
+  if (m_impl->debugger)
+    m_impl->debugger->poll();
+}
 
 void ScriptSystem::update(float deltaTime) { m_impl->update(deltaTime); }
 

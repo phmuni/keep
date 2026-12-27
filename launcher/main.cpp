@@ -613,8 +613,9 @@ struct ProjectFiles {
 
   // --- Updating a project made with an older engine ---
   // The engine's part of it, and nothing else: the program and its libraries, engine-assets, the Lua API's definitions
-  // (types/). What the game is made of (assets/, src/, project.json, the README, the instructions for AI assistants)
-  // stays as it is; settings that newer projects have are added when they are missing.
+  // (types/), VS Code's side of the Lua debugger (.vscode/extensions). What the game is made of (assets/, src/,
+  // project.json, the README, the instructions for AI assistants) stays as it is; settings that newer projects have are
+  // added when they are missing.
   //
   // prepareUpdate, then updateCommands (one after the other), then finishUpdate. The first and the last throw on
   // failure.
@@ -662,8 +663,8 @@ struct ProjectFiles {
         throw std::runtime_error("this engine has no Lua runner (" + runner().string() + ")");
       installRunner(project);
     }
-    copyTemplate("common/lua", project.path, {"types"});
-    for (const char *name : {".luarc.json", ".vscode/extensions.json"})
+    copyTemplate("common/lua", project.path, {"types", ".vscode/extensions"});
+    for (const char *name : {".luarc.json", ".vscode/extensions.json", ".vscode/launch.json"})
       if (!fs::exists(project.path / name))
         copyTemplate("common/lua", project.path, {name});
     // All of them or none: they share the project's port

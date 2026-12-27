@@ -115,7 +115,7 @@ private:
   bool knownSetting(const char *where, const std::string &name);
   sol::object valueToLua(const PlayerSettings::Value &value);
   static std::optional<PlayerSettings::Value> luaToValue(const sol::object &value);
-  std::function<void()> callback(sol::protected_function handler, std::string where);
+  std::function<void()> callback(const sol::protected_function &handler, std::string where);
   // Runs `body` as the entity script that handed the callback over (not at all once that entity is gone)
   template <typename Body> void asOwner(Entity owner, Body &&body) {
     if (owner != -1 && !engine.entity(owner).valid())

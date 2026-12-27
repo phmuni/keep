@@ -50,7 +50,7 @@ bool McpProtocol::originAllowed(const std::string &origin) {
   return isLocalName(hostName(origin.substr(scheme + 3)));
 }
 
-LocalHttpServer::Response McpProtocol::handleHttp(const LocalHttpServer::Request &request) const {
+std::optional<LocalHttpServer::Response> McpProtocol::refusal(const LocalHttpServer::Request &request) {
   using Response = LocalHttpServer::Response;
   const auto origin = request.headers.find("origin");
   if (origin != request.headers.end() && !originAllowed(origin->second))
@@ -59,6 +59,13 @@ LocalHttpServer::Response McpProtocol::handleHttp(const LocalHttpServer::Request
   const auto host = request.headers.find("host");
   if (host != request.headers.end() && !hostAllowed(host->second))
     return Response{403, "text/plain", "host not allowed"};
+  return std::nullopt;
+}
+
+LocalHttpServer::Response McpProtocol::handleHttp(const LocalHttpServer::Request &request) const {
+  using Response = LocalHttpServer::Response;
+  if (const auto refused = refusal(request))
+    return *refused;
   if (request.path != kPath)
     return Response{404, "text/plain", "the MCP endpoint is " + std::string(kPath)};
   if (request.method == "DELETE")

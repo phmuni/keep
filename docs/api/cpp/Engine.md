@@ -605,6 +605,7 @@ struct CommandLine {
   bool play = false;          // --play
   bool noMcp = false;         // --no-mcp
   int mcpPort = 0;            // --mcp-port (0: the project's port, see EngineEditing::startMcp)
+  int luaDebuggerPort = 0;    // --lua-debugger (0: none; see ScriptSystem::startDebugger)
   // Nobody is there to press Play: a screenshot, a benchmark, a scripted or deterministic run...
   bool unattended() const {
     return deterministic || benchmarkSeconds > 0.0f || !screenshotPath.empty() || !saveScenePath.empty() ||

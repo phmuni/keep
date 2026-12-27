@@ -69,8 +69,9 @@ std::optional<PlayerSettings::Value> LuaBindings::luaToValue(const sol::object &
 // A Lua function as a C++ callback: its errors are reported like any script's, and the game goes on. It is kept through
 // the main Lua thread: handed over inside a coroutine, it would otherwise hold that coroutine's thread, which is gone
 // (collected) by the time the callback runs.
-std::function<void()> LuaBindings::callback(sol::protected_function handler, std::string where) {
-  sol::main_protected_function kept = std::move(handler);
+std::function<void()> LuaBindings::callback(const sol::protected_function &handler, std::string where) {
+  // Copied: sol2 leaves one that is moved to another type without its error handler, which the debugger listens to
+  sol::main_protected_function kept = handler;
   // Runs as the entity script that made it (-1: the game's), so what it opens belongs to the same owner
   return [this, owner = ownership().current(), handler = std::move(kept), where = std::move(where)]() {
     asOwner(owner, [&] {

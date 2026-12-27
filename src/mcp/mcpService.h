@@ -22,6 +22,9 @@ public:
   static constexpr int kDefaultPort = 47621;
   static constexpr int kPortsTried = 10; // the default port and the next ones, when taken (another engine open)
   static constexpr int kWaitSeconds = 60;
+  // POST here (beside /mcp) starts the Lua debugger and answers {"port": n}: how VS Code finds it in a game that is
+  // already open (scripting/debugger/luaDebugger.h)
+  static constexpr const char *kDebuggerPath = "/lua-debugger";
 
   // The project's own port: the one its .mcp.json (beside bin/, what Claude Code reads; the launcher picks it per
   // project so two editors open at once never answer for each other's project) gives the "keep" server. 0:
@@ -53,6 +56,7 @@ private:
 
   nlohmann::json run(const std::string &tool, const nlohmann::json &arguments, std::shared_ptr<Job> job);
 
+  LocalHttpServer::Response debuggerPort(const LocalHttpServer::Request &request);
   nlohmann::json getState();
   nlohmann::json listEntities(const nlohmann::json &arguments);
   nlohmann::json getEntity(const nlohmann::json &arguments);

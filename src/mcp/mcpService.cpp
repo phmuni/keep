@@ -283,7 +283,9 @@ bool McpService::start(int port, bool tryNext) {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_stopping = false;
   }
-  auto handler = [this](const LocalHttpServer::Request &request) { return m_protocol->handleHttp(request); };
+  auto handler = [this](const LocalHttpServer::Request &request) {
+    return request.path == kDebuggerPath ? debuggerPort(request) : m_protocol->handleHttp(request);
+  };
   const int tries = port == 0 || !tryNext ? 1 : kPortsTried;
   for (int i = 0; i < tries && port + i <= 65535; ++i)
     if (m_server.start(port == 0 ? 0 : port + i, handler)) {
@@ -313,6 +315,18 @@ void McpService::stop() {
   for (auto &job : abandoned)
     job->result.set_value(fail("the engine is closing"));
   m_server.stop();
+}
+
+// On the HTTP thread, like a tool's call
+LocalHttpServer::Response McpService::debuggerPort(const LocalHttpServer::Request &request) {
+  if (const auto refused = McpProtocol::refusal(request))
+    return *refused;
+  if (request.method != "POST")
+    return {405, "text/plain", "POST here to start the Lua debugger"};
+  const json result = call(kDebuggerPath, json::object());
+  if (!result.contains("port"))
+    return {503, "text/plain", "the Lua debugger could not start"};
+  return {200, "application/json", result.dump()};
 }
 
 json McpService::call(const std::string &tool, const json &arguments) {
@@ -355,6 +369,10 @@ void McpService::pump() {
 }
 
 json McpService::run(const std::string &tool, const json &arguments, std::shared_ptr<Job> job) {
+  if (tool == kDebuggerPath) { // not a tool: assistants do not see it
+    ScriptSystem &scripts = m_engine.scripts();
+    return scripts.startDebugger(0, false) ? json{{"port", scripts.debuggerPort()}} : json::object();
+  }
   if (tool == "get_state")
     return getState();
   if (tool == "list_entities")

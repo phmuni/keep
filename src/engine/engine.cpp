@@ -555,6 +555,7 @@ void Engine::update(bool &isRunning, bool pollInput) {
     PROFILE_SCOPE("mcp");
     m_editing.m_mcp->pump();
   }
+  scripts().pollDebugger();
 
   // Play, Stop and freezing, from the editor's last frame
   {
@@ -823,6 +824,8 @@ Engine::CommandLine Engine::parseCommandLine(int argc, char **argv) {
       result.noMcp = true;
     } else if (arg == "--mcp-port" && i + 1 < argc) {
       result.mcpPort = std::atoi(argv[++i]);
+    } else if (arg == "--lua-debugger" && i + 1 < argc) {
+      result.luaDebuggerPort = std::atoi(argv[++i]);
     } else if (arg == "--deterministic") {
       result.deterministic = true;
       s_deterministicRun = true;
@@ -853,7 +856,8 @@ const char *Engine::commandLineHelp() {
          "  --play                              Start the game at once\n"
          "  --script <file.lua>                 Run a Lua script beside the game (onStart, onUpdate, engine.run)\n"
          "  --no-mcp                            Do not start the MCP server AI assistants use to reach the editor\n"
-         "  --mcp-port <port>                   Listen for them there (47621 or the next free port by default)\n";
+         "  --mcp-port <port>                   Listen for them there (47621 or the next free port by default)\n"
+         "  --lua-debugger <port>               Wait there for VS Code to debug the scripts (what its F5 uses)\n";
 }
 
 void Engine::applyCommandLine(const CommandLine &commandLine) {
@@ -876,6 +880,8 @@ void Engine::applyCommandLine(const CommandLine &commandLine) {
     m_editing.m_playMode = EngineEditing::PlayMode::Editing;
     setToggle(Toggle::ShowUI, true);
   }
+  if (commandLine.luaDebuggerPort > 0) // before any script is loaded
+    scripts().startDebugger(commandLine.luaDebuggerPort, true);
   if (!commandLine.scriptPath.empty())
     scripts().runSideScript(commandLine.scriptPath);
   // Nobody is at the editor in an unattended run, and two of them at once would take each other's port

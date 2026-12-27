@@ -33,4 +33,5 @@ cmake -B build && cmake --build build --config Release -j 8   # Release; add -DC
 - `bin/` is where it builds. The launcher's **Export** makes the game to give to players.
 
 Install the **Lua** extension (`sumneko.lua`; VS Code offers it when you open the folder) for autocomplete and type
-hints on the engine's API in your scripts: `.luarc.json` and `types/engine.lua` set it up.
+hints on the engine's API in your scripts: `.luarc.json` and `types/engine.lua` set it up. Install **Keep: Lua debugger**
+from the same list to press F5, stop on any line of a script and see its variables.

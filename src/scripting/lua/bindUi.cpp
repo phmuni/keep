@@ -236,7 +236,8 @@ void LuaBindings::bindUi() {
         throw sol::error("ui.model: the table's keys are names");
       const std::string key = entry.first.as<std::string>();
       if (entry.second.get_type() == sol::type::function) {
-        sol::main_protected_function handler = sol::protected_function(entry.second.as<sol::function>());
+        const sol::protected_function given = entry.second.as<sol::function>();
+        sol::main_protected_function handler = given; // (copied, see callback())
         // Runs as the entity script that made the model, like any callback it hands over, with the arguments the
         // document wrote (numbers, booleans, strings)
         events[key] = [this, owner = ownership().current(), handler = std::move(handler),
@@ -359,6 +360,6 @@ void LuaBindings::bindUi() {
   ui.set_function("click", &GameUI::click, &engine.ui());
   ui.set_function("isVisible", &GameUI::isVisible, &engine.ui());
   ui.set_function("onClick", [this](const std::string &id, sol::protected_function handler) {
-    return ownership().onClick(id, callback(std::move(handler), "ui.onClick"));
+    return ownership().onClick(id, callback(handler, "ui.onClick"));
   });
 }

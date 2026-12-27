@@ -149,6 +149,7 @@ An exported game is the one players get, with nothing of the developer's:
 - No editor (`F2`) and none of the engine's other keys (`F5` stats, `F12` screenshot...): only those the game binds.
 - No script error banner, and a log with warnings and errors alone, not what scripts `print`.
 - No question about unsaved changes when it closes.
+- No [Lua debugger](scripting.md#debugging-in-vs-code): it never listens for one.
 - Scripts are not loaded again when their files change.
 - No engine options on its command line (`--script`, `--benchmark`, `--edit`...): they are all left to the game.
 - No function names in the program, nor paths of the computer that built it. Hidden files in `assets/` stay out.

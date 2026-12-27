@@ -20,7 +20,8 @@ void LuaBindings::bindCutscene() {
       return std::nullopt;
     if (!found.is<sol::protected_function>())
       throw std::runtime_error(std::string("cutscene.play: ") + name + " is a function");
-    return sol::main_protected_function(found.as<sol::protected_function>());
+    const sol::protected_function function = found.as<sol::protected_function>();
+    return sol::main_protected_function(function); // (copied, see callback())
   };
   const auto told = [this](const char *where, const sol::protected_function_result &result) {
     if (!result.valid()) {

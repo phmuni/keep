@@ -121,6 +121,14 @@ public:
   // Forgets script-area ownership when the active scene is replaced (areas never survive a scene switch)
   void clearAreaOwnership();
 
+  // The debugger VS Code connects to (scripting/debugger/luaDebugger.h, docs/scripting.md). startDebugger listens on
+  // `port` of this machine (0: any free one; again: the one it has) and, with `waitForEditor`, holds the first script
+  // back until the editor is ready. False without the developer's tools, or when the port is taken. The engine calls
+  // pollDebugger once a frame.
+  bool startDebugger(int port, bool waitForEditor);
+  int debuggerPort() const; // 0 when it does not listen
+  void pollDebugger();
+
   // The Lua state, to give scripts more functions or types from C++ (with sol2)
   sol::state &lua();
 

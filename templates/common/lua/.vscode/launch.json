@@ -1,0 +1,15 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Play and debug the scripts",
+      "type": "keep-lua",
+      "request": "launch"
+    },
+    {
+      "name": "Debug the game that is open",
+      "type": "keep-lua",
+      "request": "attach"
+    }
+  ]
+}

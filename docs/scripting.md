@@ -1,10 +1,11 @@
 # Scripting in Lua
 
-What scripts can do, coroutines, tweens, tags. Part of the [documentation](README.md).
+What scripts can do, coroutines, tweens, tags, the debugger. Part of the [documentation](README.md).
 
 - [Lua scripts](#lua-scripts)
 - [Tweens and coroutines](#tweens-and-coroutines)
 - [Tags](#tags)
+- [Debugging in VS Code](#debugging-in-vs-code)
 
 ## Lua scripts
 
@@ -216,3 +217,36 @@ A `Tags` component holds a few labels per entity, for finding groups without a c
 `entity.addTag("enemy")`, `removeTag`, `hasTag`, `tags()`, `engine.findTagged("enemy")` (handles, by entity number),
 `EntityDesc::tags` / `engine.create(name, { tags = {"enemy"} })`. They are saved in scenes and prefabs, and edited in the
 Properties panel.
+
+## Debugging in VS Code
+
+Every project comes with a debugger for its scripts. Open the project's folder in VS Code (the launcher's **VS Code**
+button), trust it, and install **Keep: Lua debugger** from *Recommended* in the Extensions view: it is a folder of the
+project (`.vscode/extensions/keep-lua-debugger`), so this is once per project. Then:
+
+- **F5** starts the game with the debugger. Click left of a line's number for a breakpoint: the game stops when a script
+  gets there, and shows its variables, the entity's fields (`self`), the script's own variables, `game` and who called
+  whom. Breakpoints can be set and removed while the game runs.
+- **Step over, into and out**, **continue** and **pause** work as in any language; pausing also catches a loop that
+  never ends.
+- **A script error stops the game on its line**, with the values that caused it (*Script errors* in the Breakpoints view
+  turns that off). An error the script catches with `pcall` does not.
+- **Conditions:** right-click a breakpoint to stop only when an expression holds (`self.health < 20`), or to write a
+  message in the Debug Console instead of stopping (`health is {self.health}`).
+- **Debug Console:** while stopped, any Lua in the paused function's reach, also to change things
+  (`self.health = 100`). Hovering a name in the script shows its value.
+- **A game that is already open**, from the launcher too: choose *Debug the game that is open* in the Run and Debug view.
+  Disconnecting leaves the game running.
+
+While a script is stopped so is the whole engine: the game's window keeps its last picture until you continue. Stop
+closes the game F5 started, asking first only if something was edited in the editor and not saved. Coroutines that wait
+(`wait`, `self:run`) are listed in the Call Stack view. One started with Lua's own `coroutine.create` before the
+debugger connected to an open game has no breakpoints.
+
+With VS Code connected, scripts take a little longer (in the duel's burg, 0.13 ms a frame instead of 0.11); without it,
+nothing. A game with C++ has to be built before F5, and its C++ is debugged as any other program. Exported games have no
+debugger. A project made with an older engine gets it with **Update engine**.
+
+Other editors can connect too: `--lua-debugger <port>` makes a game wait up to 30 seconds for a client of the
+[Debug Adapter Protocol](https://microsoft.github.io/debug-adapter-protocol) on that port of this machine, before its
+first script runs.

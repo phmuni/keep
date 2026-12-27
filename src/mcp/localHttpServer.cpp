@@ -1,7 +1,8 @@
-// The local HTTP server (see localHttpServer.h): BSD sockets, or Winsock on Windows.
+// The local HTTP server (see localHttpServer.h).
 
 #include "mcp/localHttpServer.h"
 
+#include "foundation/localSocket.h"
 #include "foundation/logger.h"
 #include <algorithm>
 #include <cctype>
@@ -11,100 +12,18 @@
 #include <memory>
 #include <vector>
 
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#pragma comment(lib, "ws2_32.lib")
-#include <mutex>
-using SocketHandle = SOCKET;
-constexpr SocketHandle kNoSocket = INVALID_SOCKET;
-#else
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <sys/time.h>
-#include <unistd.h>
-using SocketHandle = int;
-constexpr SocketHandle kNoSocket = -1;
-#endif
-
 namespace {
-#ifdef _WIN32
-void closeSocket(SocketHandle s) { closesocket(s); }
-bool socketsReady() {
-  static std::once_flag once;
-  static bool ready = false;
-  std::call_once(once, [] {
-    WSADATA data;
-    ready = WSAStartup(MAKEWORD(2, 2), &data) == 0;
-  });
-  return ready;
-}
-// Waits up to `ms` for `s` to have something to read (a connection to accept)
-bool readable(SocketHandle s, int ms) {
-  WSAPOLLFD fd{};
-  fd.fd = s;
-  fd.events = POLLRDNORM;
-  return WSAPoll(&fd, 1, ms) > 0;
-}
-void setTimeout(SocketHandle s, int ms) {
-  const DWORD value = static_cast<DWORD>(ms);
-  setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char *>(&value), sizeof(value));
-  setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char *>(&value), sizeof(value));
-}
-constexpr int kSendFlags = 0;
-#else
-void closeSocket(SocketHandle s) { ::close(s); }
-bool socketsReady() { return true; }
-bool readable(SocketHandle s, int ms) {
-  pollfd fd{};
-  fd.fd = s;
-  fd.events = POLLIN;
-  return ::poll(&fd, 1, ms) > 0;
-}
-void setTimeout(SocketHandle s, int ms) {
-  timeval value{};
-  value.tv_sec = ms / 1000;
-  value.tv_usec = (ms % 1000) * 1000;
-  setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &value, sizeof(value));
-  setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &value, sizeof(value));
-#ifdef SO_NOSIGPIPE
-  const int one = 1;
-  setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one)); // a client gone mid-answer must not kill the engine
-#endif
-}
-#ifdef MSG_NOSIGNAL
-constexpr int kSendFlags = MSG_NOSIGNAL;
-#else
-constexpr int kSendFlags = 0;
-#endif
-#endif
-
-bool sendAll(SocketHandle s, const std::string &data) {
-  size_t sent = 0;
-  while (sent < data.size()) {
-    const int chunk = static_cast<int>(std::min<size_t>(data.size() - sent, 1 << 20));
-    const auto n = ::send(s, data.data() + sent, chunk, kSendFlags);
-    if (n <= 0)
-      return false;
-    sent += static_cast<size_t>(n);
-  }
-  return true;
-}
-
+using LocalSocket::Handle;
+using LocalSocket::sendAll;
 using Clock = std::chrono::steady_clock;
 
 // Reads more into `buffer`; false when the peer closed, the time ran out (each read waits up to the socket's timeout;
 // the whole message must arrive before `deadline`) or it grew past `limit`
-bool readMore(SocketHandle s, std::string &buffer, size_t limit, Clock::time_point deadline) {
+bool readMore(Handle s, std::string &buffer, size_t limit, Clock::time_point deadline) {
   if (Clock::now() > deadline)
     return false;
   char chunk[16384];
-  const auto n = ::recv(s, chunk, sizeof(chunk), 0);
+  const int n = LocalSocket::receive(s, chunk, sizeof(chunk));
   if (n <= 0)
     return false;
   buffer.append(chunk, static_cast<size_t>(n));
@@ -164,7 +83,7 @@ void parseHead(const std::string &head, std::string &first, std::map<std::string
 }
 
 // Reads the head and the body (by Content-Length, or chunked) of a message; false when it is malformed or too big
-bool readMessage(SocketHandle s, std::string &first, std::map<std::string, std::string> &headers, std::string &body,
+bool readMessage(Handle s, std::string &first, std::map<std::string, std::string> &headers, std::string &body,
                  size_t limit, int &status, Clock::time_point deadline, bool isRequest) {
   std::string buffer;
   size_t headEnd;
@@ -232,34 +151,9 @@ LocalHttpServer::~LocalHttpServer() { stop(); }
 
 bool LocalHttpServer::start(int port, Handler handler) {
   stop();
-  if (!socketsReady())
+  m_socket = LocalSocket::listen(port, m_port);
+  if (m_socket == LocalSocket::kNone)
     return false;
-  const SocketHandle s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-  if (s == kNoSocket)
-    return false;
-#ifdef _WIN32
-  const BOOL exclusive = TRUE; // never share the port with another program
-  setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char *>(&exclusive), sizeof(exclusive));
-#else
-  const int one = 1; // a port left in TIME_WAIT by the last run can be taken again
-  setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-#endif
-  sockaddr_in address{};
-  address.sin_family = AF_INET;
-  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK); // this machine only
-  if (port < 0 || port > 65535) {
-    closeSocket(s);
-    return false;
-  }
-  address.sin_port = htons(static_cast<uint16_t>(port));
-  if (::bind(s, reinterpret_cast<sockaddr *>(&address), sizeof(address)) != 0 || ::listen(s, 8) != 0) {
-    closeSocket(s);
-    return false;
-  }
-  socklen_t size = sizeof(address);
-  getsockname(s, reinterpret_cast<sockaddr *>(&address), &size);
-  m_port = ntohs(address.sin_port);
-  m_socket = static_cast<intptr_t>(s);
   m_handler = std::move(handler);
   m_stop = false;
   m_running = true;
@@ -273,8 +167,8 @@ void LocalHttpServer::stop() {
   m_stop = true;
   if (m_thread.joinable())
     m_thread.join();
-  closeSocket(static_cast<SocketHandle>(m_socket));
-  m_socket = -1;
+  LocalSocket::close(m_socket);
+  m_socket = LocalSocket::kNone;
   m_running = false;
 }
 
@@ -295,24 +189,23 @@ void LocalHttpServer::serve() {
         ++it;
       }
   };
-  const SocketHandle listener = static_cast<SocketHandle>(m_socket);
   while (!m_stop) {
     reap(false);
-    if (!readable(listener, 100))
+    if (!LocalSocket::readable(m_socket, 100))
       continue;
-    const SocketHandle client = ::accept(listener, nullptr, nullptr);
-    if (client == kNoSocket)
+    const Handle client = LocalSocket::accept(m_socket);
+    if (client == LocalSocket::kNone)
       continue;
-    setTimeout(client, 2000);
+    LocalSocket::setTimeout(client, 2000);
     if (workers.size() >= kMaxConnections) {
       sendAll(client, "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-      closeSocket(client);
+      LocalSocket::close(client);
       continue;
     }
     auto done = std::make_shared<std::atomic<bool>>(false);
     workers.push_back({std::thread([this, client, done] {
-                         answer(static_cast<intptr_t>(client));
-                         closeSocket(client);
+                         answer(client);
+                         LocalSocket::close(client);
                          *done = true;
                        }),
                        done});
@@ -320,8 +213,7 @@ void LocalHttpServer::serve() {
   reap(true);
 }
 
-void LocalHttpServer::answer(intptr_t clientHandle) {
-  const SocketHandle client = static_cast<SocketHandle>(clientHandle);
+void LocalHttpServer::answer(intptr_t client) {
   Request request;
   std::string first;
   int status = 400;
@@ -351,25 +243,14 @@ void LocalHttpServer::answer(intptr_t clientHandle) {
 }
 
 namespace {
-SocketHandle connectLocal(int port) {
-  if (!socketsReady())
-    return kNoSocket;
-  const SocketHandle s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-  if (s == kNoSocket)
-    return kNoSocket;
-  setTimeout(s, 30000);
-  sockaddr_in address{};
-  address.sin_family = AF_INET;
-  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-  address.sin_port = htons(static_cast<uint16_t>(port));
-  if (::connect(s, reinterpret_cast<sockaddr *>(&address), sizeof(address)) != 0) {
-    closeSocket(s);
-    return kNoSocket;
-  }
+Handle connectLocal(int port) {
+  const Handle s = LocalSocket::connect(port);
+  if (s != LocalSocket::kNone)
+    LocalSocket::setTimeout(s, 30000);
   return s;
 }
 
-std::optional<std::pair<int, std::string>> exchange(SocketHandle s, const std::string &out) {
+std::optional<std::pair<int, std::string>> exchange(Handle s, const std::string &out) {
   std::optional<std::pair<int, std::string>> result;
   if (sendAll(s, out)) {
     std::string first, received;
@@ -381,24 +262,24 @@ std::optional<std::pair<int, std::string>> exchange(SocketHandle s, const std::s
       result = std::make_pair(std::atoi(first.c_str() + (space == std::string::npos ? 0 : space + 1)), received);
     }
   }
-  closeSocket(s);
+  LocalSocket::close(s);
   return result;
 }
 } // namespace
 
 std::optional<std::pair<int, std::string>> localHttpRaw(int port, const std::string &raw) {
-  const SocketHandle s = connectLocal(port);
-  if (s == kNoSocket)
+  const Handle s = connectLocal(port);
+  if (s == LocalSocket::kNone)
     return std::nullopt;
   return exchange(s, raw);
 }
 
 std::function<void()> localHttpOpen(int port, const std::string &raw) {
-  const SocketHandle s = connectLocal(port);
-  if (s == kNoSocket)
+  const Handle s = connectLocal(port);
+  if (s == LocalSocket::kNone)
     return [] {};
   sendAll(s, raw);
-  return [s] { closeSocket(s); };
+  return [s] { LocalSocket::close(s); };
 }
 
 std::optional<std::pair<int, std::string>> localHttpRequest(int port, const std::string &method,

@@ -120,10 +120,10 @@ void LuaBindings::bindGame() {
   time.set_function("delta", &GameTime::delta, &engine.time());
   // time.after(2, function() ... end) once, time.every(1, fn) repeatedly; both return a handle for time.cancel
   time.set_function("after", [this](float seconds, sol::protected_function action) {
-    return ownership().after(seconds, callback(std::move(action), "time.after"));
+    return ownership().after(seconds, callback(action, "time.after"));
   });
   time.set_function("every", [this](float seconds, sol::protected_function action) {
-    return ownership().every(seconds, callback(std::move(action), "time.every"));
+    return ownership().every(seconds, callback(action, "time.every"));
   });
   time.set_function("cancel", &GameTime::cancel, &engine.time());
 

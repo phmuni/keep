@@ -181,6 +181,9 @@ public:
   bool quitPromptOpen() const { return m_scenes.quitPromptOpen(); }
   // What closing now would lose: every scene, material file, ragdoll file and animator with changes not saved
   std::vector<std::string> unsavedChanges(Engine &engine) const;
+  // Whether some of those are the developer's: a game that plays changes its scene by itself, and then only an edit
+  // made meanwhile, or a file open in a panel, counts
+  bool hasUnsavedEdits(Engine &engine) const;
   // Those that can be saved from outside their panels: the scenes, materials and UI. False if one could not be written.
   bool saveChanges(Engine &engine);
   // Ctrl+Z and Ctrl+Y: the newest edit, of the scene or of a file open in a window

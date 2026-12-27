@@ -248,6 +248,14 @@ bool EditorUISystem::saveChanges(Engine &engine) {
   return (!m_ui.document().dirty() || m_ui.save()) && saved;
 }
 
+bool EditorUISystem::hasUnsavedEdits(Engine &engine) const {
+  const std::vector<std::string> items = unsavedChanges(engine);
+  const EngineEditing &editing = engine.editing();
+  if (editing.playMode() != EngineEditing::PlayMode::Running || editing.canUndo())
+    return !items.empty();
+  return items.size() > editing.dirtyScenes().size();
+}
+
 std::vector<std::string> EditorUISystem::unsavedChanges(Engine &engine) const {
   std::vector<std::string> items;
   for (const std::string &scene : engine.editing().dirtyScenes())

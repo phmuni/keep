@@ -68,7 +68,12 @@ test.run(function()
   test.eq(foe:receive({ damage = 50 }, player), "dodged")
   waitFor(function() return boss.state == "fight" end, 3, "the second phase")
   test.eq(boss.phase, 2)
-  waitFor(function() return sound.musicStack()[1].layers.choir == 1 end, 6, "the choir, on a bar")
+  -- (music runs on the real clock, and frames may come much faster than 60 a second: each is held for a while)
+  waitFor(function()
+    local till = os.clock() + 0.04
+    repeat until os.clock() > till
+    return sound.musicStack()[1].layers.choir == 1
+  end, 8, "the choir, on a bar")
   test.eq(foe:receive({ damage = 1 }, player), "hit")
 
   -- The player dies: it is asleep and whole again, and the fog lets the player through once more

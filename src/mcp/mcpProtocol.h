@@ -23,6 +23,8 @@ public:
 
   McpProtocol(std::string name, std::string version, std::string instructions, std::vector<Tool> tools, CallTool call);
 
+  // The answer to a request that does not come from a program of this machine (see originAllowed and hostAllowed)
+  static std::optional<LocalHttpServer::Response> refusal(const LocalHttpServer::Request &request);
   // One HTTP request to the endpoint (POST /mcp)
   LocalHttpServer::Response handleHttp(const LocalHttpServer::Request &request) const;
   // One JSON-RPC message or batch; nothing for notifications (and for a batch of only those)
