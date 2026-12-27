@@ -135,12 +135,17 @@ public:
   // nested root's Transform, its Parent and a "PrefabInstance": {"path", "overrides"}: the inner file's path and the
   // changes this prefab makes to it (a JSON patch, as in scenes); the inner file's own entities are not copied. An
   // instance loads them from the inner file, so editing the inner file updates every outer instance (and every
-  // scene) that does not override what changed. The parts an instance is made of are addressed by a key: "3" for the
-  // 4th entity of its own file, "3.1" for the 2nd entity of the prefab nested at entry 3, "3.1.0" one level deeper.
+  // scene) that does not override what changed.
+  // Every entry of a prefab file has a number of its own ("part"), given once and not used again when the entity is
+  // removed ("nextPart" says which come next, when the numbers in use do not), so what refers to an entity never means
+  // another one. An entry without one (an older file, or written by hand) has its place in the list for a number.
+  // The parts an instance is made of are addressed by a key: "3" for the entity numbered 3 in its own file, "3.1" for
+  // number 1 of the prefab nested at 3, "3.1.0" one level deeper.
   // Overrides are patches over those keys, so layers stack: the inner file, then the outer prefab's overrides of it,
   // then the scene instance's (its own diff against the outer file, with the nested keys), the last one winning.
   // Prefabs that contain themselves, directly or through others, are refused (savePrefab/applyInstance fail,
-  // instantiate returns nothing). A nested file that cannot be read leaves its entities as they are.
+  // instantiate returns nothing). A nested file that cannot be read leaves its entities as they are, and Apply on the
+  // outer instance leaves its entry in the outer file as it was.
   // An entity the outer prefab adds inside a nested instance (a wreath on the house's door) is an entry of the outer
   // file whose Parent is the key of the part it hangs from ("parent": "3.1"): the inner file knows nothing of it. If
   // the inner file no longer has that part, it hangs from the nearest one above that is left.
@@ -258,7 +263,9 @@ private:
 
   // Linked prefab instances (sceneSerializerPrefabs.cpp)
   struct PrefabFile {
-    json entities;                          // the file's "entities" list, as read
+    json entities;            // the file's "entities" list, as read
+    std::vector<int> numbers; // of each of them ("part"), and the first never used
+    int nextNumber = 0;
     json parts;                             // by key ("0", "1", "2.0"...): what an instance is compared with, with the
                                             // nested prefabs expanded (their overrides in it applied)
     int root = -1;                          // the one entity without a parent; -1 if there is not exactly one
@@ -317,7 +324,7 @@ private:
   const PrefabFile *prefabFile(const std::string &resolvedPath, bool checkChanged);
   const PrefabFile *cachedPrefabFile(const std::string &resolvedPath) const;
   void fillPrefabFile(PrefabFile &file, const std::string &key) const;
-  void expandNested(PrefabFile &file, size_t index, json &part, const json &link) const;
+  void expandNested(PrefabFile &file, int number, json &part, const json &link) const;
   // Reads the changed ones of `keys` again (and those with a nested file that appeared) and updates their instances
   size_t refreshKeys(const std::vector<std::string> &keys, bool log);
   void refillDependents(const std::string &key);
@@ -350,21 +357,34 @@ private:
   bool isOwnFile(Entity root, const std::string &path) const; // `path` is the prefab `root` is an instance of
   // The instance `entity` is a part of by its PrefabPart (not itself), or -1
   Entity ownerInstance(Entity entity) const;
-  // Notes in the entity's PrefabPart that it belongs to the instance of `path` above it (see PrefabPart::owner)
-  void setOwner(Entity entity, const std::string &path);
+  // The nearest instance above the entity, or -1
+  Entity instanceAbove(Entity entity) const;
+  // For parts just loaded: a scene names the owner only where it is not the nearest instance
+  void nameOwners(const std::vector<Entity> &entities);
+  static PrefabFile prefabFrom(json &&scene, const std::string &key);
+  static int newNumber(int &next, std::unordered_set<int> &used);
+  // The numbers the entities of a prefab written from `root` have in the file: the ones they had when it is the
+  // instance's own file (`ownFile`), new ones for the rest. `next`: for the file's "nextPart", 0 when not needed.
+  using PartNumbers = std::unordered_map<Entity, int>;
+  PartNumbers partNumbers(Entity root, const std::vector<Entity> &entities, bool ownFile, int *next) const;
+  // The entry of a nested instance in the file it is nested in, for one whose own prefab cannot be used now; or null
+  const json *heldLink(Entity entity) const;
   // The file that would make a prefab at `targetKey` contain itself, empty if none
   std::string nestingCycle(const std::string &targetKey, Entity root, const std::vector<Entity> &entities) const;
   void linkEntities(Entity root, const std::string &path, const std::vector<Entity> &entities,
-                    const std::unordered_set<Entity> &references);
+                    const std::unordered_set<Entity> &references, const PartNumbers &numbers);
   void syncLoadedInstances();
 
   void registerBuiltIns();
   // entities as a file's "entities" list; `root` (a prefab's) is written without its parent, at the origin, and
   // without links to prefabs. `written` gets the entities that made it into the list, in order.
-  json entitiesToJson(const std::vector<Entity> &entities, Entity root, std::vector<Entity> *written = nullptr) const;
+  // `numbers`: the parts' (a prefab's).
+  json entitiesToJson(const std::vector<Entity> &entities, Entity root, std::vector<Entity> *written = nullptr,
+                      const PartNumbers &numbers = {}) const;
   void withoutDerivedState(json &list) const; // see fingerprint
   bool writeFile(const std::string &path, json entities, const std::optional<json> &layersToWrite = std::nullopt,
-                 const SceneWorld &world = SceneWorld{}, const std::string &kind = {}, bool isGameLayer = false) const;
+                 const SceneWorld &world = SceneWorld{}, const std::string &kind = {}, bool isGameLayer = false,
+                 int nextPart = 0) const;
   std::optional<json> readFile(const std::string &path, bool log = true) const;
   // `keepIds`: the entries are a scene's, so each keeps its save id (SaveId), one it lacks made from its name; else
   // (copies, prefabs) the entities get none, and a new one when their scene is saved (assignSaveIds)

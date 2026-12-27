@@ -69,6 +69,8 @@ bool underKey(const std::string &key, const std::string &prefix) {
          (key.size() > prefix.size() && key.compare(0, prefix.size(), prefix) == 0 && key[prefix.size()] == '.');
 }
 
+constexpr int kMaxPart = 999999; // the highest number a key can have (see validKey)
+
 // How a key is written in a part's "Parent": a plain number as files always did, a string for nested ones
 nlohmann::json keyJson(const std::string &key) {
   return key.find('.') == std::string::npos ? nlohmann::json(segmentValue(key)) : nlohmann::json(key);
@@ -116,6 +118,56 @@ void addUnique(std::vector<std::string> &list, const std::string &value) {
 }
 } // namespace
 
+// A number no entity of the file has: the next never used, or once those run out (a file that names a huge one), any
+int SceneSerializer::newNumber(int &next, std::unordered_set<int> &used) {
+  int number = next;
+  if (number > kMaxPart)
+    for (number = 0; number < kMaxPart && used.count(number);)
+      ++number;
+  used.insert(number);
+  next = std::max(next, number + 1);
+  return number;
+}
+
+// The entries of a file just read, numbered. One with no number of its own has its place in the list, as files without
+// numbers count; in a file that has some (an entity added by hand), one never used. Done once for what was read: made
+// again when a nested file changes, the parts keep their numbers.
+SceneSerializer::PrefabFile SceneSerializer::prefabFrom(json &&scene, const std::string &key) {
+  PrefabFile file;
+  file.entities = std::move(scene["entities"]);
+  file.numbers.assign(file.entities.size(), -1);
+  const auto numberOf = [](const json &holder, const char *name) {
+    const auto found = holder.is_object() ? holder.find(name) : holder.end();
+    if (found == holder.end() || !found->is_number_unsigned() || found->get<std::uint64_t>() > std::uint64_t(kMaxPart))
+      return -1;
+    return found->get<int>();
+  };
+  file.nextNumber = std::max(numberOf(scene, "nextPart"), 0);
+  std::unordered_set<int> used;
+  bool numbered = false;
+  for (size_t i = 0; i < file.entities.size(); ++i) {
+    const json &entry = file.entities[i];
+    if (!entry.is_object() || !entry.contains("part"))
+      continue;
+    numbered = true;
+    const int number = numberOf(entry, "part");
+    if (number < 0 || !used.insert(number).second) {
+      LOG_W("[Scene] Prefab %s: the \"part\" of entry %zu is not a number of its own; it gets another", key.c_str(), i);
+      continue;
+    }
+    file.numbers[i] = number;
+    file.nextNumber = std::max(file.nextNumber, number + 1);
+  }
+  for (size_t i = 0; i < file.numbers.size(); ++i) {
+    if (file.numbers[i] >= 0)
+      continue;
+    if (!numbered)
+      file.nextNumber = std::max(file.nextNumber, static_cast<int>(i) + 1);
+    file.numbers[i] = numbered ? newNumber(file.nextNumber, used) : static_cast<int>(i);
+  }
+  return file;
+}
+
 void SceneSerializer::fillPrefabFile(PrefabFile &file, const std::string &key) const {
   file.parts = json::object();
   file.root = -1;
@@ -143,37 +195,47 @@ void SceneSerializer::fillPrefabFile(PrefabFile &file, const std::string &key) c
     if (components.contains("Model") && components["Model"].contains("path") && components["Model"]["path"].is_string())
       components["Model"]["path"] =
           EngineConfig::relativePath(EngineConfig::resolveAsset(components["Model"]["path"].get<std::string>()));
+    // A parent of the file itself is its place in the list there, and its number among the parts
+    if (components.contains("Parent") && components["Parent"].is_object()) {
+      json &parent = components["Parent"]["parent"];
+      if (parent.is_number_integer()) {
+        const long long place = parent.get<long long>();
+        parent = place >= 0 && place < static_cast<long long>(file.numbers.size()) ? json(file.numbers[place]) : json();
+      }
+    }
     part["components"] = std::move(components);
     if (const json *link = nestedLinkOf(entry))
-      expandNested(file, i, part, *link);
+      expandNested(file, file.numbers[i], part, *link);
     else
-      file.parts[std::to_string(i)] = std::move(part);
+      file.parts[std::to_string(file.numbers[i])] = std::move(part);
   }
   m_resolving.pop_back();
-  // What hangs from a part a nested prefab no longer has goes to the nearest one above it that is left. A nested prefab
-  // that cannot be read keeps its keys: nothing says the part is gone.
+  if (roots != 1)
+    file.root = -1;
+  // What hangs from a part that is gone goes to the nearest one above it that is left (the nested prefab's root, then
+  // this file's). A nested prefab that cannot be read keeps its keys: nothing says the part is gone.
   for (json &part : file.parts) {
-    if (!componentsOf(part).contains("Parent"))
+    if (!componentsOf(part).contains("Parent") || !part["components"]["Parent"].is_object())
       continue;
     json &parent = part["components"]["Parent"];
-    const std::string named = parentKeyOf(parent, std::string());
-    std::string at = named;
+    std::string at = parentKeyOf(parent, std::string());
     const auto unknown = [&](const std::string &opaque) { return underKey(at, opaque); };
-    while (at.find('.') != std::string::npos && !file.parts.contains(at) &&
-           std::none_of(file.opaque.begin(), file.opaque.end(), unknown))
+    if (std::any_of(file.opaque.begin(), file.opaque.end(), unknown))
+      continue;
+    while (!file.parts.contains(at) && at.find('.') != std::string::npos)
       at.resize(at.rfind('.'));
-    if (at != named)
+    if (!file.parts.contains(at) && file.root >= 0)
+      at = std::to_string(file.numbers[file.root]);
+    if (validKey(at))
       parent["parent"] = keyJson(at);
   }
   roundFloats(file.parts);
-  if (roots != 1)
-    file.root = -1;
 }
 
-// The entry `index` holds another prefab: its parts, with the overrides this file makes to them, go in under the
-// keys "index.<their key>"; the nested root is the entry itself ("index"), with this file's Parent
-void SceneSerializer::expandNested(PrefabFile &file, size_t index, json &part, const json &link) const {
-  const std::string at = std::to_string(index);
+// The entry numbered `number` holds another prefab: its parts, with the overrides this file makes to them, go in under
+// the keys "number.<their key>"; the nested root is the entry itself ("number"), with this file's Parent
+void SceneSerializer::expandNested(PrefabFile &file, int number, json &part, const json &link) const {
+  const std::string at = std::to_string(number);
   const std::string path = link["path"].get<std::string>();
   const std::string innerKey = fileKey(EngineConfig::resolveAsset(path));
   // A copy: resolving the inner file below pushes onto m_resolving, which can move its strings
@@ -232,7 +294,7 @@ void SceneSerializer::expandNested(PrefabFile &file, size_t index, json &part, c
   }
 
   const json patched = applyOverrides(inner->parts, link.contains("overrides") ? link["overrides"] : json::array());
-  const std::string rootKey = std::to_string(inner->root);
+  const std::string rootKey = std::to_string(inner->numbers[inner->root]);
   auto outer = [&](const std::string &key) { return key == rootKey ? at : at + "." + key; };
   for (const auto &item : patched.items()) {
     if (!validKey(item.key()) || !item.value().is_object())
@@ -270,8 +332,7 @@ const SceneSerializer::PrefabFile *SceneSerializer::cachedPrefabFile(const std::
   if (!scene)
     return nullptr;
   std::error_code error;
-  PrefabFile file;
-  file.entities = std::move((*scene)["entities"]);
+  PrefabFile file = prefabFrom(std::move(*scene), key);
   file.time = std::filesystem::last_write_time(key, error);
   file.size = std::filesystem::file_size(key, error);
   fillPrefabFile(file, key);
@@ -286,8 +347,7 @@ const SceneSerializer::PrefabFile *SceneSerializer::prefabFile(const std::string
     if (!scene)
       return nullptr;
     std::error_code error;
-    PrefabFile file;
-    file.entities = std::move((*scene)["entities"]);
+    PrefabFile file = prefabFrom(std::move(*scene), key);
     file.time = std::filesystem::last_write_time(key, error);
     file.size = std::filesystem::file_size(key, error);
     fillPrefabFile(file, key);
@@ -352,28 +412,35 @@ SceneSerializer::PartList SceneSerializer::collectParts(Entity root) const {
   return parts;
 }
 
-Entity SceneSerializer::ownerInstance(Entity entity) const {
-  const PrefabPart *part = m_componentManager.tryGet<PrefabPart>(entity);
-  if (!part || (part->outer < 0 && m_componentManager.has<PrefabInstance>(entity)))
-    return -1;
+Entity SceneSerializer::instanceAbove(Entity entity) const {
   const Parent *parent = m_componentManager.tryGet<Parent>(entity);
   for (int guard = 0; guard < 256 && parent && parent->entity != -1; ++guard) {
-    const PrefabInstance *instance = m_componentManager.tryGet<PrefabInstance>(parent->entity);
-    if (instance && (part->owner.empty() || part->owner == instance->path))
+    if (m_componentManager.has<PrefabInstance>(parent->entity))
       return parent->entity;
     parent = m_componentManager.tryGet<Parent>(parent->entity);
   }
   return -1;
 }
 
-void SceneSerializer::setOwner(Entity entity, const std::string &path) {
-  PrefabPart *part = m_componentManager.tryGet<PrefabPart>(entity);
-  if (!part)
-    return;
-  part->owner.clear();
-  const Entity nearest = ownerInstance(entity);
-  if (nearest != -1 && m_componentManager.tryGet<PrefabInstance>(nearest)->path != path)
-    part->owner = path;
+Entity SceneSerializer::ownerInstance(Entity entity) const {
+  const PrefabPart *part = m_componentManager.tryGet<PrefabPart>(entity);
+  if (!part || (part->outer < 0 && m_componentManager.has<PrefabInstance>(entity)))
+    return -1;
+  Entity instance = instanceAbove(entity);
+  while (instance != -1 && !part->owner.empty() &&
+         m_componentManager.tryGet<PrefabInstance>(instance)->path != part->owner)
+    instance = instanceAbove(instance);
+  return instance;
+}
+
+void SceneSerializer::nameOwners(const std::vector<Entity> &entities) {
+  for (Entity entity : entities) {
+    PrefabPart *part = m_componentManager.tryGet<PrefabPart>(entity);
+    if (!part || !part->owner.empty())
+      continue;
+    if (const Entity owner = ownerInstance(entity); owner != -1)
+      part->owner = m_componentManager.tryGet<PrefabInstance>(owner)->path;
+  }
 }
 
 Entity SceneSerializer::instanceRoot(Entity entity) const {
@@ -655,7 +722,7 @@ void SceneSerializer::syncInstance(Entity root, const json &target, const std::v
       const std::string path = (*link)["path"].get<std::string>();
       m_componentManager.addInPlace<PrefabInstance>(entity).path = path;
       const PrefabFile *inner = cachedPrefabFile(EngineConfig::resolveAsset(path));
-      place.index = inner && inner->root >= 0 ? inner->root : 0;
+      place.index = inner && inner->root >= 0 ? inner->numbers[inner->root] : 0;
       place.outer = last;
     } else {
       place.index = last;
@@ -755,7 +822,8 @@ void SceneSerializer::syncInstance(Entity root, const json &target, const std::v
     const auto through = dot == std::string::npos ? entityOf.end() : entityOf.find(key.substr(0, dot));
     const PrefabInstance *holder =
         through != entityOf.end() ? m_componentManager.tryGet<PrefabInstance>(through->second) : nullptr;
-    setOwner(entity, holder ? holder->path : rootInstance->path);
+    if (PrefabPart *part = m_componentManager.tryGet<PrefabPart>(entity))
+      part->owner = holder ? holder->path : rootInstance->path;
   }
   if (refresh) {
     // What undo and Stop do when they replace components: everything that read them starts again from them
@@ -796,6 +864,8 @@ size_t SceneSerializer::updateInstances(std::map<std::string, PrefabFile> fresh,
   for (auto &[key, file] : fresh) {
     PrefabFile &stored = m_prefabFiles[key];
     stored.entities = std::move(file.entities);
+    stored.numbers = std::move(file.numbers);
+    stored.nextNumber = file.nextNumber;
     stored.time = file.time;
     stored.size = file.size;
     stored.exists = true;
@@ -840,8 +910,7 @@ size_t SceneSerializer::refreshKeys(const std::vector<std::string> &keys, bool l
     if (!error && (time != known.time || (!sizeError && size != known.size))) {
       // Unreadable now (half written): tried again the next time
       if (std::optional<json> scene = readFile(key, log)) {
-        PrefabFile changed;
-        changed.entities = std::move((*scene)["entities"]);
+        PrefabFile changed = prefabFrom(std::move(*scene), key);
         changed.time = time;
         changed.size = sizeError ? 0 : size;
         fresh.emplace(key, std::move(changed));
@@ -854,6 +923,8 @@ size_t SceneSerializer::refreshKeys(const std::vector<std::string> &keys, bool l
       if (std::filesystem::exists(missing, exists)) {
         PrefabFile again;
         again.entities = known.entities;
+        again.numbers = known.numbers;
+        again.nextNumber = known.nextNumber;
         again.time = known.time;
         again.size = known.size;
         fresh.emplace(key, std::move(again));
@@ -867,35 +938,72 @@ size_t SceneSerializer::refreshKeys(const std::vector<std::string> &keys, bool l
 }
 
 void SceneSerializer::linkEntities(Entity root, const std::string &path, const std::vector<Entity> &entities,
-                                   const std::unordered_set<Entity> &references) {
-  for (size_t i = 0; i < entities.size(); ++i) {
-    const Entity entity = entities[i];
+                                   const std::unordered_set<Entity> &references, const PartNumbers &numbers) {
+  for (Entity entity : entities) {
+    PrefabPart part;
+    part.index = numbers.at(entity);
     if (entity == root) {
       m_componentManager.addInPlace<PrefabInstance>(root).path = path;
-      PrefabPart &part = m_componentManager.addInPlace<PrefabPart>(entity);
-      part.index = static_cast<int>(i);
-      part.outer = -1;
-    } else if (references.count(entity)) {
-      // A nested instance: its place in its own file stays, and it is entry i of this one
-      const PrefabInstance *instance = m_componentManager.tryGet<PrefabInstance>(entity);
-      const PrefabPart *old = m_componentManager.tryGet<PrefabPart>(entity);
-      int index = old ? old->index : 0;
-      if (!old && instance)
-        if (const PrefabFile *inner = cachedPrefabFile(EngineConfig::resolveAsset(instance->path)))
-          index = std::max(inner->root, 0);
-      PrefabPart &part = m_componentManager.addInPlace<PrefabPart>(entity);
-      part.index = index;
-      part.outer = static_cast<int>(i);
     } else {
-      m_componentManager.removeComponent<PrefabInstance>(entity); // an instance inside that is not kept is flattened
-      PrefabPart &part = m_componentManager.addInPlace<PrefabPart>(entity);
-      part.index = static_cast<int>(i);
-      part.outer = -1;
+      part.owner = path;
+      if (references.count(entity)) {
+        // A nested instance: its number in its own file stays, and this one has another for it
+        const PrefabInstance *instance = m_componentManager.tryGet<PrefabInstance>(entity);
+        part.outer = part.index;
+        part.index = 0;
+        if (const PrefabPart *old = m_componentManager.tryGet<PrefabPart>(entity))
+          part.index = old->index;
+        else if (const PrefabFile *inner =
+                     instance ? cachedPrefabFile(EngineConfig::resolveAsset(instance->path)) : nullptr;
+                 inner && inner->root >= 0)
+          part.index = inner->numbers[inner->root];
+      } else {
+        m_componentManager.removeComponent<PrefabInstance>(entity); // an instance inside that is not kept is flattened
+      }
+    }
+    m_componentManager.addInPlace<PrefabPart>(entity, std::move(part));
+  }
+}
+
+SceneSerializer::PartNumbers SceneSerializer::partNumbers(Entity root, const std::vector<Entity> &entities,
+                                                          bool ownFile, int *next) const {
+  PartNumbers had, numbers;
+  std::unordered_set<int> used;
+  int fresh = 0, highest = -1;
+  if (ownFile) {
+    // The file as it is now, not as last seen: savePrefab writes it without a word to the cache
+    const std::string path = EngineConfig::resolveAsset(m_componentManager.tryGet<PrefabInstance>(root)->path);
+    if (std::optional<json> scene = readFile(path, false))
+      fresh = prefabFrom(std::move(*scene), path).nextNumber;
+    for (const auto &[key, entity] : collectParts(root)) {
+      if (key.find('.') != std::string::npos)
+        continue;
+      had[entity] = segmentValue(key);
+      used.insert(had[entity]);
+      fresh = std::max(fresh, had[entity] + 1);
     }
   }
-  for (Entity entity : entities)
-    if (entity != root)
-      setOwner(entity, path);
+  for (Entity entity : entities) {
+    const auto old = had.find(entity);
+    const int number = old != had.end() ? old->second : newNumber(fresh, used);
+    numbers[entity] = number;
+    highest = std::max(highest, number);
+  }
+  *next = fresh > highest + 1 ? std::min(fresh, kMaxPart) : 0;
+  return numbers;
+}
+
+const SceneSerializer::json *SceneSerializer::heldLink(Entity entity) const {
+  const Entity owner = m_componentManager.has<PrefabInstance>(entity) ? ownerInstance(entity) : -1;
+  if (owner == -1)
+    return nullptr;
+  const PrefabFile *file =
+      cachedPrefabFile(EngineConfig::resolveAsset(m_componentManager.tryGet<PrefabInstance>(owner)->path));
+  if (!file)
+    return nullptr;
+  const auto number =
+      std::find(file->numbers.begin(), file->numbers.end(), m_componentManager.tryGet<PrefabPart>(entity)->outer);
+  return number != file->numbers.end() ? nestedLinkOf(file->entities[number - file->numbers.begin()]) : nullptr;
 }
 
 bool SceneSerializer::canReference(Entity entity) const {
@@ -903,7 +1011,7 @@ bool SceneSerializer::canReference(Entity entity) const {
   if (!instance)
     return false;
   const PrefabFile *file = cachedPrefabFile(EngineConfig::resolveAsset(instance->path));
-  return file && file->root >= 0 && !file->cyclic;
+  return (file && file->root >= 0 && !file->cyclic) || heldLink(entity);
 }
 
 std::optional<SceneSerializer::json> SceneSerializer::nestedLink(Entity entity) const {
@@ -911,8 +1019,11 @@ std::optional<SceneSerializer::json> SceneSerializer::nestedLink(Entity entity) 
   if (!instance)
     return std::nullopt;
   const PrefabFile *file = cachedPrefabFile(EngineConfig::resolveAsset(instance->path));
-  if (!file || file->root < 0 || file->cyclic)
-    return std::nullopt;
+  if (!file || file->root < 0 || file->cyclic) {
+    // Nothing to compare with now: the entry stays as the file has it, for when the prefab is back
+    const json *held = heldLink(entity);
+    return held ? std::optional<json>(*held) : std::nullopt;
+  }
   // Everything that differs from the nested prefab's file, whether the scene or this prefab made the change
   json link = {{"path", instance->path}};
   const json patch = changesFrom(file->parts, file->opaque, entity);
@@ -958,8 +1069,7 @@ std::vector<Entity> SceneSerializer::prefabEntities(Entity root, bool ownOnly) c
     }
   }
   if (ownOnly) {
-    // The file's entities keep their order, with the new ones after them: the prefabs that hold this one name its
-    // entities by their place
+    // The file's entities keep their order, with the new ones after them
     std::unordered_map<Entity, int> places;
     for (const auto &[key, entity] : collectParts(root))
       if (key.find('.') == std::string::npos)
@@ -1048,8 +1158,7 @@ bool SceneSerializer::restorePrefabFile(const std::string &resolvedPath, const s
     refillDependents(key);
     return true;
   }
-  PrefabFile fresh;
-  fresh.entities = std::move((*scene)["entities"]);
+  PrefabFile fresh = prefabFrom(std::move(*scene), key);
   fresh.time = std::filesystem::last_write_time(resolvedPath, error);
   fresh.size = std::filesystem::file_size(resolvedPath, error);
   fillPrefabFile(fresh, key);
@@ -1086,9 +1195,11 @@ bool SceneSerializer::applyInstance(Entity root, const std::string &path) {
       references.insert(entity);
 
   std::vector<Entity> saved;
-  json list = entitiesToJson(entities, root, &saved);
+  int next = 0;
+  const PartNumbers numbers = partNumbers(root, entities, path.empty(), &next);
+  json list = entitiesToJson(entities, root, &saved, numbers);
   noteFileBefore(resolved);
-  if (!writeFile(resolved, std::move(list)))
+  if (!writeFile(resolved, std::move(list), std::nullopt, {}, "", false, next))
     return false;
 
   // Every entity forgets its old place in a file (a nested instance keeps the one in its own), then the saved ones
@@ -1100,10 +1211,10 @@ bool SceneSerializer::applyInstance(Entity root, const std::string &path) {
     if (entity != root)
       m_componentManager.removeComponent<PrefabInstance>(entity);
   }
-  const std::optional<json> written = readFile(resolved);
+  std::optional<json> written = readFile(resolved);
   if (!written || saved.empty() || saved.front() != root)
     return written.has_value();
-  linkEntities(root, link, saved, references);
+  linkEntities(root, link, saved, references, numbers);
   if (outerIndex >= 0) { // it is still a part of the prefab holding it
     PrefabPart *part = m_componentManager.tryGet<PrefabPart>(root);
     part->outer = outerIndex;
@@ -1111,8 +1222,7 @@ bool SceneSerializer::applyInstance(Entity root, const std::string &path) {
   }
 
   // The file as written is what instances match from now on; the others follow it (this one already is it)
-  PrefabFile fresh;
-  fresh.entities = (*written)["entities"];
+  PrefabFile fresh = prefabFrom(std::move(*written), resolved);
   std::error_code error;
   fresh.time = std::filesystem::last_write_time(resolved, error);
   fresh.size = std::filesystem::file_size(resolved, error);

@@ -102,8 +102,7 @@ a prefab in front of the camera.
 ### Linked instances
 
 An instance is not a plain copy: `engine.spawn` (in Lua too) and the editor mark the root with a
-`PrefabInstance` (the file) and every entity that came from the file with a `PrefabPart` (its place in the file's
-list). When the prefab file changes, the instances change with it, in place (same entities, so selections and
+`PrefabInstance` (the file) and every entity that came from the file with a `PrefabPart` (its number in the file). When the prefab file changes, the instances change with it, in place (same entities, so selections and
 references stay valid):
 
 - In the editor, **Save as prefab** writes the file and links the entity to it; **Apply** (Properties, on any entity of
@@ -146,8 +145,7 @@ house instance and every scene, in place, as long as nothing changes that same p
 Scene Explorer as `[P door]` and can be selected, reverted or applied on its own.
 
 - **Override layers.** The overrides are JSON patches over keys that name each entity of the instance: `"3"` is the
-  fourth entity of the file itself, `"3.1"` the second entity of the prefab nested at entry 3 (`"3.1.0"` one level
-  deeper). A value is taken from the innermost layer that sets it: the door file, then what `house.json` overrides in
+  entity numbered 3 in the file itself, `"3.1"` number 1 of the prefab nested at 3 (`"3.1.0"` one level deeper). A value is taken from the innermost layer that sets it: the door file, then what `house.json` overrides in
   its door (the `overrides` above), then what a scene's house instance overrides in it (stored in that instance's
   overrides, with the nested key). `door.json` < `house.json`'s override < the scene's.
 - **Apply** writes the file of the instance it is used on, nothing else. On the outer root (house) it writes
@@ -175,11 +173,16 @@ Scene Explorer as `[P door]` and can be selected, reverted or applied on its own
   house goes to the file you apply first. **Save as prefab** over an instance's own file is the same as Apply. In
   `house.json` it is an entry whose parent is named by its key (`"Parent": {"parent": "3.1"}`). If the door file later
   loses the handle, the wreath hangs from the door itself.
+- **Numbers.** Every entity of a prefab file has a number of its own (`"part": 3`), given when it is first written and
+  not used again after the entity is removed (`"nextPart"` at the top of the file, when the numbers in use do not say
+  which comes next). Overrides and keys name entities by it, so removing one from `door.json` does not touch what the
+  house or a scene changed in the others. Files without numbers work as before (an entity's place in the list is its
+  number) and get them the next time they are written. When editing by hand, leave `"part"` out of a new entity and put
+  it last: a parent given as a plain number is a place in the list, so taking an entry out or putting one in the middle
+  means correcting the ones after it.
 - **Limits.** A nested instance's name and components come from its file: the house file holds only its place, its
-  overrides and what it adds. Entities are matched by their place in their file: Apply keeps the order and puts new
-  ones last, but removing an entity from `door.json` moves the ones after it up, so a house that overrides those, or
-  adds something under them, has to be checked.
-  Do not apply the house while `door.json` is missing: the door would be written as plain entities, its link lost.
+  overrides and what it adds. While `door.json` is missing or cannot be read, Apply on the house leaves the door's
+  entry as the file had it: changes made to that door meanwhile are not written.
 
 ## Assets and selection in the editor
 

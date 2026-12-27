@@ -856,3 +856,261 @@ TEST_CASE(nested_prefab_odd_parents_in_a_file_do_no_harm) {
     }
   }
 }
+
+namespace {
+// The number an entity of a prefab file has; -1 if no entity has that name
+int partOf(const json &file, const std::string &name) {
+  for (const json &entry : file["entities"])
+    if (entry.value("name", "") == name)
+      return entry.value("part", -1);
+  return -1;
+}
+
+// A door with a Knob and a Bolt after its Handle, held by a house that paints the Bolt and hangs a Tag on the Knob.
+// Returns an instance of the house.
+Entity makeLockedHouse(Engine &engine, const Files &files) {
+  auto &serializer = engine.getSceneSerializer();
+  const Entity door = serializer.instantiate(files.door)[0];
+  for (const char *name : {"Knob", "Bolt"}) {
+    GameEntity part = engine.create(name, Desc("box").at(0, 2, 0));
+    CHECK(part.setParent(engine.entity(door)));
+  }
+  CHECK(serializer.applyInstance(door));
+  engine.entity(door).destroy();
+  const Entity house = serializer.instantiate(files.house)[0];
+  engine.get<Model>(named(engine, house, "Bolt")).opacity = 0.4f;
+  GameEntity tag = engine.create("Tag", Desc("box").at(2, 2, 0));
+  CHECK(tag.setParent(engine.entity(named(engine, house, "Knob"))));
+  CHECK(serializer.applyInstance(house));
+  return house;
+}
+} // namespace
+
+TEST_CASE(nested_prefab_keeps_its_changes_on_the_right_entity_when_one_is_removed) {
+  const Files files = makeHouse(engine, "nested_numbers");
+  auto &serializer = engine.getSceneSerializer();
+  const Entity house = makeLockedHouse(engine, files);
+  const json before = readJson(files.door);
+  CHECK_EQ(partOf(before, "Door"), 0);
+  CHECK_EQ(partOf(before, "Handle"), 1);
+  CHECK_EQ(partOf(before, "Knob"), 2);
+  CHECK_EQ(partOf(before, "Bolt"), 3);
+  // The scene changes something of its own in a second house
+  const Entity other = serializer.instantiate(files.house)[0];
+  engine.get<Model>(named(engine, other, "Handle")).opacity = 0.2f;
+  const std::string houseFile = readText(files.house);
+
+  // The Knob, in the middle, goes: the Bolt after it is still the Bolt, for the house's change and for the scene
+  const Entity door = serializer.instantiate(files.door)[0];
+  engine.entity(named(engine, door, "Knob")).destroy();
+  CHECK(serializer.applyInstance(door));
+  const json after = readJson(files.door);
+  CHECK_EQ(after["entities"].size(), size_t(3));
+  CHECK_EQ(partOf(after, "Bolt"), 3);
+  CHECK_EQ(readText(files.house), houseFile);
+  for (Entity root : {house, other, serializer.instantiate(files.house)[0]}) {
+    CHECK_EQ(named(engine, root, "Knob"), Entity(-1));
+    CHECK_NEAR(opacity(engine, named(engine, root, "Bolt")), 0.4f, 1e-5f);
+    CHECK_NEAR(opacity(engine, named(engine, root, "Handle")), root == other ? 0.2f : 1.0f, 1e-5f);
+    CHECK_EQ(engine.entity(named(engine, root, "Tag")).parent().id(), named(engine, root, "Door"));
+    CHECK_EQ(serializer.instanceOverrides(root).size(), size_t(root == other ? 1 : 0));
+  }
+
+  // The last one goes, and something new comes: it does not get the number, so not the house's paint either
+  engine.entity(named(engine, door, "Bolt")).destroy();
+  CHECK(serializer.applyInstance(door));
+  CHECK_EQ(readJson(files.door).value("nextPart", 0), 4);
+  GameEntity chain = engine.create("Chain", Desc("box"));
+  CHECK(chain.setParent(engine.entity(door)));
+  CHECK(serializer.applyInstance(door));
+  CHECK_EQ(partOf(readJson(files.door), "Chain"), 4);
+  CHECK(!readJson(files.door).contains("nextPart")); // the numbers in use say it again
+  CHECK_NEAR(opacity(engine, named(engine, house, "Chain")), 1.0f, 1e-5f);
+}
+
+TEST_CASE(nested_prefab_files_without_numbers_mean_the_same) {
+  const Files files = makeHouse(engine, "nested_old");
+  makeLockedHouse(engine, files);
+  auto &serializer = engine.getSceneSerializer();
+  const auto older = [](json &file) {
+    for (json &entry : file["entities"])
+      entry.erase("part");
+  };
+  editFile(files.door, older);
+  editFile(files.house, older);
+  serializer.refreshPrefabs();
+  const Entity house = serializer.instantiate(files.house)[0];
+  CHECK(serializer.instanceOverrides(house).empty());
+  CHECK_NEAR(opacity(engine, named(engine, house, "Bolt")), 0.4f, 1e-5f);
+  CHECK_EQ(engine.entity(named(engine, house, "Tag")).parent().id(), named(engine, house, "Knob"));
+
+  // An entity written in by hand gets a number none has had, wherever it is in the list
+  CHECK(serializer.applyInstance(serializer.instantiate(files.door)[0]));
+  editFile(files.door, [](json &file) {
+    json latch = file["entities"][1];
+    latch["name"] = "Latch";
+    latch.erase("part");
+    file["entities"].insert(file["entities"].begin() + 1, latch);
+    json twin = latch;
+    twin["name"] = "Twin"; // and so does one with a number that is taken
+    twin["part"] = 3;
+    file["entities"].push_back(twin);
+  });
+  serializer.refreshPrefabs();
+  CHECK(named(engine, house, "Latch") != -1);
+  CHECK(named(engine, house, "Twin") != -1);
+  CHECK_NEAR(opacity(engine, named(engine, house, "Bolt")), 0.4f, 1e-5f);
+  CHECK_NEAR(opacity(engine, named(engine, house, "Latch")), 1.0f, 1e-5f);
+  CHECK_EQ(engine.entity(named(engine, house, "Tag")).parent().id(), named(engine, house, "Knob"));
+  CHECK(serializer.instanceOverrides(house).empty());
+}
+
+TEST_CASE(nested_prefab_applied_without_the_inner_file_keeps_the_link) {
+  const Files files = makeHouse(engine, "nested_apply_missing");
+  auto &serializer = engine.getSceneSerializer();
+  const Entity house = decorate(engine, files);
+  const std::string doorFile = readText(files.door);
+  const auto linkOf = [&files]() {
+    const json file = readJson(files.house);
+    return file["entities"][nestedEntry(file)]["components"]["PrefabInstance"];
+  };
+  const json link = linkOf();
+  std::filesystem::remove(files.door);
+  serializer.restorePrefabFile(files.door, std::nullopt);
+
+  engine.get<Model>(named(engine, house, "Wall")).opacity = 0.6f;
+  CHECK(serializer.applyInstance(house));
+  CHECK_EQ(readJson(files.house)["entities"].size(), size_t(6));
+  CHECK_EQ(linkOf(), link); // the door's entry, with what the house changes in it
+
+  std::ofstream(files.door, std::ios::binary) << doorFile;
+  serializer.refreshPrefabs();
+  const Entity fresh = serializer.instantiate(files.house)[0];
+  for (Entity root : {house, fresh}) {
+    checkDecorated(engine, root);
+    CHECK_NEAR(opacity(engine, named(engine, root, "Door")), 0.5f, 1e-5f);
+    CHECK_NEAR(opacity(engine, named(engine, root, "Wall")), 0.6f, 1e-5f);
+  }
+}
+
+TEST_CASE(nested_prefab_parts_moved_across_an_instance_stay_their_files) {
+  const Files files = makeHouse(engine, "nested_moved");
+  auto house = std::make_shared<Entity>(-1);
+  auto &serializer = engine.getSceneSerializer();
+  *house = serializer.instantiate(files.house)[0];
+  // As it is after a scene is loaded: the owners are not in the file
+  CHECK(testing::saveWholeScene(engine, files.scene));
+  engine.loadScene(files.scene);
+  steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  steps.step(1, [&engine, files, house]() {
+    auto &serializer = engine.getSceneSerializer();
+    *house = serializer.instancesOf(files.house).at(0);
+    const Entity wall = named(engine, *house, "Wall"), door = named(engine, *house, "Door");
+    const std::string doorFile = readText(files.door);
+    // A script puts the house's wall under the door's handle: still the house's, and never the door's
+    CHECK(engine.entity(wall).setParent(engine.entity(named(engine, *house, "Handle"))));
+    CHECK_EQ(serializer.instanceRoot(wall), *house);
+    CHECK(serializer.instanceOverrides(door).empty());
+    CHECK(serializer.applyInstance(door));
+    CHECK_EQ(readJson(files.door)["entities"].size(), size_t(2));
+    CHECK(serializer.applyInstance(*house));
+    const Entity fresh = serializer.instantiate(files.house)[0];
+    CHECK_EQ(engine.entity(named(engine, fresh, "Wall")).parent().id(), named(engine, fresh, "Handle"));
+    CHECK_NEAR(engine.get<Transform>(named(engine, fresh, "Wall")).position.z, 3.0f, 1e-3f);
+    CHECK(serializer.instanceOverrides(fresh).empty());
+    // The scene keeps saying whose it is
+    CHECK(testing::saveWholeScene(engine, files.scene));
+    engine.loadScene(files.scene);
+  });
+  steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load again", 300);
+  steps.step(1, [&engine, files]() {
+    auto &serializer = engine.getSceneSerializer();
+    const auto houses = serializer.instancesOf(files.house);
+    CHECK_EQ(houses.size(), size_t(2));
+    for (Entity root : houses) {
+      CHECK_EQ(serializer.instanceRoot(named(engine, root, "Wall")), root);
+      CHECK(serializer.instanceOverrides(root).empty());
+    }
+  });
+}
+
+TEST_CASE(nested_prefab_entity_added_by_hand_keeps_its_number) {
+  const Files files = makeHouse(engine, "nested_hand");
+  auto &serializer = engine.getSceneSerializer();
+  editFile(files.house, [](json &file) {
+    json shed;
+    for (const json &entry : file["entities"])
+      if (entry.value("name", "") == "Wall")
+        shed = entry;
+    shed["name"] = "Shed";
+    shed.erase("part");
+    file["entities"].insert(file["entities"].begin() + 1, shed);
+    for (json &entry : file["entities"]) // the root is still the first
+      CHECK(!entry["components"].contains("Parent") || entry["components"]["Parent"]["parent"] == 0);
+  });
+  const Entity house = serializer.instantiate(files.house)[0];
+  const Entity shed = named(engine, house, "Shed");
+  CHECK(shed != -1);
+  engine.get<Model>(shed).opacity = 0.3f;
+  const auto same = [&]() {
+    CHECK_EQ(named(engine, house, "Shed"), shed); // not another entity in its place
+    CHECK_NEAR(opacity(engine, shed), 0.3f, 1e-5f);
+    CHECK_EQ(serializer.instanceOverrides(house).size(), size_t(1));
+  };
+  // The nested file changes, goes away and comes back: the house's file was not touched
+  for (const double value : {0.9, 0.8}) {
+    editFile(files.door, [&](json &file) { file["entities"][1]["components"]["Model"]["opacity"] = value; });
+    CHECK_EQ(serializer.refreshPrefabs(), size_t(1));
+    same();
+  }
+  const std::string doorFile = readText(files.door);
+  serializer.restorePrefabFile(files.door, std::nullopt);
+  same();
+  std::ofstream(files.door, std::ios::binary) << doorFile;
+  serializer.refreshPrefabs();
+  same();
+}
+
+TEST_CASE(nested_prefab_numbers_survive_odd_files_and_saves) {
+  const Files files = makeHouse(engine, "nested_odd_numbers");
+  auto &serializer = engine.getSceneSerializer();
+  const std::string doorFile = readText(files.door);
+  const std::vector<json> odd = {json("x"), json(-1), json(1.5), json(nullptr), json(1000000), json(999999), json(0)};
+  for (const json &value : odd)
+    for (const bool top : {false, true}) {
+      std::ofstream(files.door, std::ios::binary) << doorFile;
+      editFile(files.door, [&](json &file) { (top ? file["nextPart"] : file["entities"][1]["part"]) = value; });
+      const Entity door = serializer.instantiate(files.door)[0], other = serializer.instantiate(files.door)[0];
+      CHECK(named(engine, door, "Handle") != -1);
+      GameEntity extra = engine.create("Extra", Desc("box"));
+      CHECK(extra.setParent(engine.entity(door)));
+      CHECK(serializer.applyInstance(door)); // something new still gets a number that works
+      CHECK(named(engine, other, "Extra") != -1);
+      CHECK(serializer.instanceOverrides(other).empty());
+      engine.entity(door).destroy();
+      engine.entity(other).destroy();
+    }
+
+  // Saved over its own file twice with no look at it in between: what is new does not take the number of what went
+  std::ofstream(files.door, std::ios::binary) << doorFile;
+  const Entity door = serializer.instantiate(files.door)[0];
+  for (const char *name : {"First", "Second"}) {
+    GameEntity extra = engine.create(name, Desc("box"));
+    CHECK(extra.setParent(engine.entity(door)));
+    CHECK(serializer.savePrefab(door, files.door));
+    CHECK_EQ(partOf(readJson(files.door), name), std::string(name) == "First" ? 2 : 3);
+    extra.destroy();
+  }
+
+  // The nested entry made something else by hand: what hung inside it hangs from the root
+  decorate(engine, files);
+  editFile(files.house, [](json &file) {
+    json &entry = file["entities"][nestedEntry(file)];
+    entry.erase("part");
+    entry["components"].erase("PrefabInstance");
+  });
+  serializer.refreshPrefabs();
+  const Entity house = serializer.instantiate(files.house)[0];
+  CHECK_EQ(engine.entity(named(engine, house, "Wreath")).parent().id(), house);
+  CHECK(serializer.instanceOverrides(house).empty());
+}
