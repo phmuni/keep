@@ -14,6 +14,7 @@ constexpr Source kSources[] = {
     {"terrain.vert", "surface.frag", "#define TERRAIN\n"},
     {"terrain.vert", "surface.frag", "#define TERRAIN\n#define PREPASS\n"},
     {"terrain.vert", "", "#define DEPTH_ONLY\n"},
+    {"grass.vert", "grass.frag", ""},
     {"decal.vert", "surface.frag", "#define DECAL\n"},
     {"decal.vert", "surface.frag", "#define DECAL\n#define MULTIPLY\n"},
     {"impostor.vert", "surface.frag", "#define IMPOSTOR\n#define CUT_OUT\n"},

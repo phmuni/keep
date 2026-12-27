@@ -11,6 +11,7 @@
 #include "components/collision.h"
 #include "components/cubemap.h"
 #include "components/decal.h"
+#include "components/grass.h"
 #include "components/handGrip.h"
 #include "components/hitbox.h"
 #include "components/hurtboxes.h"
@@ -150,6 +151,14 @@ void EditorUISystem::renderAddComponentMenu(Engine &engine, SystemManager &syste
         Terrain &terrain = componentManager.addInPlace<Terrain>(selectedEntity);
         terrain.path = systemManager.getSystem<SceneSerializer>().freeTerrainPath();
         terrain.edit();
+      });
+    }
+    if (!componentManager.has<Grass>(selectedEntity) && !componentManager.has<Model>(selectedEntity)) {
+      compItem("Grass", [&] {
+        needTransform();
+        Grass &grass = componentManager.addInPlace<Grass>(selectedEntity);
+        grass.path = systemManager.getSystem<SceneSerializer>().freeGrassPath();
+        grass.edit();
       });
     }
     if (!componentManager.has<Skybox>(selectedEntity)) {

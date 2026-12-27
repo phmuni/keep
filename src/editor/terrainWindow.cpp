@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <imgui/imgui_internal.h>
 #include <limits>
 
@@ -48,6 +49,7 @@ void TerrainWindow::toggle() {
 void TerrainWindow::putBrushesDown() {
   m_tool.tool = Brush::None;
   m_scatter.options().painting = false;
+  m_grass.options().painting = false;
 }
 
 void TerrainWindow::show(Tab tab) {
@@ -77,7 +79,8 @@ void TerrainWindow::draw(Engine &engine, ComponentManager &componentManager, Ent
     Tab tab;
     const char *tip;
   } kTabs[] = {{"Sculpt", Tab::Sculpt, "The shape of the ground"},
-               {"Paint", Tab::Paint, "What covers the ground: grass, rock, sand"},
+               {"Paint", Tab::Paint, "What the ground is made of: dirt, rock, sand"},
+               {"Grass", Tab::Grass, "Blades of grass, over the ground and models"},
                {"Scatter", Tab::Scatter, "Trees, rocks and other things, over any surface"}};
   Tab shown = m_tab;
   if (ImGui::BeginTabBar("##terrainTabs")) {
@@ -90,6 +93,8 @@ void TerrainWindow::draw(Engine &engine, ComponentManager &componentManager, Ent
       shown = tab.tab;
       if (tab.tab == Tab::Scatter) {
         m_scatter.drawTab(engine);
+      } else if (tab.tab == Tab::Grass) {
+        m_grass.drawTab(engine, componentManager, selected);
       } else if (const Entity ground = terrainTarget(componentManager, selected); ground == -1) {
         ImGui::TextWrapped("The scene has no terrain. Add Entity > 3D Object > Terrain makes one.");
       } else {
@@ -195,7 +200,14 @@ void TerrainWindow::drawGroundTab(Engine &engine, Terrain &terrain, Tab tab, SDL
   }
 }
 
-void TerrainWindow::drawSection(Engine &engine, Terrain &terrain, SDL_Window *window) {
+void TerrainWindow::drawSection(Engine &engine, ComponentManager &componentManager, Entity entity, SDL_Window *window) {
+  Terrain &terrain = componentManager.get<Terrain>(entity);
+  // The grass on it goes along with all of the ground
+  const auto changeAll = [&](const std::function<void()> &change) {
+    const Transform *transform = componentManager.tryGet<Transform>(entity);
+    const glm::vec3 origin = transform ? transform->position : glm::vec3(0.0f);
+    GrassTool::changeGround(componentManager, terrain, origin, origin, terrain.size, change);
+  };
   if (!terrain.data)
     terrain.edit();
   if (ImGui::Button("Sculpt"))
@@ -204,20 +216,26 @@ void TerrainWindow::drawSection(Engine &engine, Terrain &terrain, SDL_Window *wi
   if (ImGui::Button("Paint"))
     show(Tab::Paint);
   ImGui::SameLine();
+  if (ImGui::Button("Grass"))
+    show(Tab::Grass);
+  ImGui::SameLine();
   if (ImGui::Button("Scatter"))
     show(Tab::Scatter);
 
   ImGui::SeparatorText("Ground");
-  ImGui::DragFloat("Size##terrain", &terrain.size, 1.0f, 8.0f, 16384.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
+  float size = terrain.size, height = terrain.height;
+  if (ImGui::DragFloat("Size##terrain", &size, 1.0f, 8.0f, 16384.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp))
+    changeAll([&] { terrain.size = size; });
   tip("World units along each side");
-  ImGui::DragFloat("Height##terrain", &terrain.height, 0.5f, 1.0f, 4096.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
+  if (ImGui::DragFloat("Height##terrain", &height, 0.5f, 1.0f, 4096.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp))
+    changeAll([&] { terrain.height = height; });
   tip("From the lowest the ground can go to the highest. Changing it stretches the hills there are.");
   if (ImGui::BeginCombo("Detail##terrain", std::to_string(terrain.data->samples - 1).c_str())) {
     for (int quads : {64, 128, 256, 512, 1024})
       if (ImGui::Selectable(std::to_string(quads).c_str(), terrain.data->samples == quads + 1) &&
           terrain.data->samples != quads + 1) {
         engine.editing().beginCheckpoint();
-        terrain.edit().resample(quads + 1);
+        changeAll([&] { terrain.edit().resample(quads + 1); });
       }
     ImGui::EndCombo();
   }
@@ -232,7 +250,7 @@ void TerrainWindow::drawSection(Engine &engine, Terrain &terrain, SDL_Window *wi
   if (picked[0]) {
     engine.editing().endCheckpoint();
     engine.editing().beginCheckpoint();
-    terrain.edit().importHeightmap(picked);
+    changeAll([&] { terrain.edit().importHeightmap(picked); });
   }
 }
 
@@ -249,6 +267,7 @@ void TerrainWindow::updateBrushes(Engine &engine, SystemManager &systemManager, 
     putBrushesDown();
   updateGroundBrush(engine, systemManager, componentManager, selected, view);
   m_scatter.update(engine, systemManager, componentManager, view, m_shown && m_visible);
+  m_grass.update(engine, systemManager, componentManager, selected, view, m_shown && m_visible);
 }
 
 void TerrainWindow::updateGroundBrush(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager,
@@ -262,7 +281,7 @@ void TerrainWindow::updateGroundBrush(Engine &engine, SystemManager &systemManag
     m_tool.tool = Brush::None; // so one made later is not changed by a click meant for something else
   m_active = ground && transform && !componentManager.has<Hidden>(target) && m_tool.tool != Brush::None && m_visible &&
              view.toolsHaveClicks && !engine.editing().isTesting() && !m_scatter.options().painting &&
-             !systemManager.getSystem<StateSystem>().isToggled(Toggle::CursorLock);
+             !m_grass.options().painting && !systemManager.getSystem<StateSystem>().isToggled(Toggle::CursorLock);
   if (!m_active) {
     endStroke();
     return;
@@ -321,7 +340,12 @@ void TerrainWindow::updateGroundBrush(Engine &engine, SystemManager &systemManag
                    : 1.0f - std::exp(-m_tool.strength * 12.0f * seconds);
   dab.target = m_flattenTo;
   dab.layer = m_tool.layer;
-  terrainBrush::apply(ground->edit(), dab);
+  const auto apply = [&] { terrainBrush::apply(ground->edit(), dab); };
+  if (tool == Brush::Paint)
+    apply();
+  else // the grass on it goes along; so does what is just past the circle, whose slope changes
+    GrassTool::changeGround(componentManager, *ground, transform->position, hit->point,
+                            radius + 2.0f * ground->spacing(), apply);
   ground->data->busy = true;
   m_data = ground->data;
 }

@@ -177,6 +177,8 @@ void GameGraphics::setSsr(bool enabled) { renderSystem().setSsrEnabled(enabled);
 bool GameGraphics::ssr() { return renderSystem().ssrEnabled(); }
 void GameGraphics::setDepthOfField(bool enabled) { renderSystem().setDepthOfFieldEnabled(enabled); }
 bool GameGraphics::depthOfField() { return renderSystem().depthOfFieldEnabled(); }
+void GameGraphics::setGrassDensity(float density) { renderSystem().setGrassDensity(density); }
+float GameGraphics::grassDensity() { return renderSystem().grassDensity(); }
 bool GameGraphics::ssrActive() {
   const bool allowed = renderSystem().ssrEnabled();
   if (const Skybox *sky = findSceneSky())

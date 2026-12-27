@@ -636,59 +636,20 @@ void SceneSerializer::registerBuiltIns() {
   registerComponent<Lightmap>("Lightmap");
   registerComponent<FarModel>("FarModel");
   registerComponent<Decal>("Decal");
-  registerComponent(
-      "Terrain",
-      [this](Entity entity) -> std::optional<json> {
-        Terrain *terrain = m_componentManager.tryGet<Terrain>(entity);
-        if (!terrain)
-          return std::nullopt;
-        json data = *terrain;
-        if (!terrain->data)
-          return data;
-        // A scene's file goes with the ground's; any other copy (to tell whether something changed) with its number
-        if (!m_writeOverrides) {
-          data["edit"] = terrain->data->edit;
-          for (auto it = m_terrainCopies.begin(); it != m_terrainCopies.end();)
-            it = it->second.expired() ? m_terrainCopies.erase(it) : std::next(it);
-          m_terrainCopies[terrain->data->edit] = terrain->data;
-        } else if (!terrain->path.empty()) {
-          const std::string file = EngineConfig::resolveAsset(terrain->path);
-          std::error_code error;
-          const auto known = m_terrainFiles.find(file);
-          if ((known == m_terrainFiles.end() || known->second != terrain->data->edit ||
-               !std::filesystem::exists(file, error)) &&
-              terrain->data->write(file))
-            m_terrainFiles[file] = terrain->data->edit;
-        }
-        return data;
-      },
-      [this](Entity entity, const json &data) {
-        Terrain terrain = data.get<Terrain>();
-        terrain.size = std::isfinite(terrain.size) ? std::clamp(terrain.size, 1.0f, 16384.0f) : 256.0f;
-        terrain.height = std::isfinite(terrain.height) ? std::clamp(terrain.height, 0.1f, 4096.0f) : 80.0f;
-        // A copy of ground that is here (duplicated or pasted) is as that is now, and has a file of its own
-        if (data.contains("edit"))
-          m_componentManager.forEachComponent<Terrain>([&](Entity other, Terrain &ground) {
-            if (other != entity && ground.path == terrain.path && ground.data)
-              terrain.data = ground.data;
-          });
-        if (terrain.data) {
-          terrain.path = freeTerrainPath();
-        } else if (const auto copy = m_terrainCopies.find(data.value("edit", uint64_t(0)));
-                   copy != m_terrainCopies.end())
-          terrain.data = copy->second.lock();
-        if (!terrain.data && !terrain.path.empty()) {
-          const std::string file = EngineConfig::resolveAsset(terrain.path);
-          if (auto read = TerrainData::read(file)) {
-            terrain.data = std::make_shared<TerrainData>(std::move(*read));
-            m_terrainFiles[file] = terrain.data->edit;
-          }
-        }
-        if (!terrain.data)
-          terrain.data = std::make_shared<TerrainData>();
-        m_componentManager.addInPlace<Terrain>(entity) = std::move(terrain);
-      },
-      [this](Entity entity) { m_componentManager.removeComponent<Terrain>(entity); });
+  registerWithFile<Terrain>("Terrain", m_terrainFiles, &SceneSerializer::freeTerrainPath, [](Terrain &terrain) {
+    terrain.size = std::isfinite(terrain.size) ? std::clamp(terrain.size, 1.0f, 16384.0f) : 256.0f;
+    terrain.height = std::isfinite(terrain.height) ? std::clamp(terrain.height, 0.1f, 4096.0f) : 80.0f;
+  });
+  registerWithFile<Grass>("Grass", m_grassFiles, &SceneSerializer::freeGrassPath, [](Grass &grass) {
+    const Grass usual;
+    const auto within = [](float &value, float low, float high, float otherwise) {
+      value = std::isfinite(value) ? std::clamp(value, low, high) : otherwise;
+    };
+    within(grass.range, 1.0f, 500.0f, usual.range);
+    within(grass.wind, 0.0f, 2.0f, usual.wind);
+    within(grass.windDirection, -36000.0f, 36000.0f, usual.windDirection);
+    within(grass.bladeWidth, 0.001f, 0.5f, usual.bladeWidth);
+  });
   registerComponent<RigidBody>("RigidBody");
   registerComponent<Joint>("Joint");
   registerComponent<CharacterController>("CharacterController");
@@ -1168,16 +1129,102 @@ bool SceneSerializer::writeFile(const std::string &path, json entities, const st
   return static_cast<bool>(file);
 }
 
-std::string SceneSerializer::freeTerrainPath() const {
+template <typename T>
+std::string SceneSerializer::freePath(const std::string &start, const std::string &extension) const {
   for (int number = 1;; ++number) {
-    std::string path = "terrains/terrain_" + std::to_string(number) + ".terrain";
+    std::string path = start + std::to_string(number) + extension;
     bool taken = false;
-    m_componentManager.forEachComponent<Terrain>(
-        [&](Entity, Terrain &terrain) { taken = taken || terrain.path == path; });
+    m_componentManager.forEachComponent<T>([&](Entity, T &other) { taken = taken || other.path == path; });
     std::error_code error;
     if (!taken && !std::filesystem::exists(EngineConfig::resolveAsset(path), error))
       return path;
   }
+}
+
+std::string SceneSerializer::freeTerrainPath() const { return freePath<Terrain>("terrains/terrain_", ".terrain"); }
+std::string SceneSerializer::freeGrassPath() const { return freePath<Grass>("grass/grass_", ".grass"); }
+
+namespace {
+// Renames a file that could not be read, so that another can be written in its place
+bool setAside(const std::string &file) {
+  std::error_code error;
+  std::string aside = file + ".bad";
+  for (int number = 2; std::filesystem::exists(aside, error); ++number)
+    aside = file + ".bad" + std::to_string(number);
+  std::filesystem::rename(file, aside, error);
+  if (error)
+    LOG_E("[Scene] %s could not be read, nor renamed to keep it: not saved over it", file.c_str());
+  else
+    LOG_W("[Scene] %s could not be read: kept as %s, and written anew", file.c_str(), aside.c_str());
+  return !error;
+}
+} // namespace
+
+template <typename T, typename Data>
+void SceneSerializer::registerWithFile(const std::string &key, DataFiles<Data> &files,
+                                       std::string (SceneSerializer::*freePath)() const, void (*limit)(T &)) {
+  registerComponent(
+      key,
+      [this, &files](Entity entity) -> std::optional<json> {
+        const T *component = m_componentManager.tryGet<T>(entity);
+        if (!component)
+          return std::nullopt;
+        json data = *component;
+        if (!component->data)
+          return data;
+        const uint64_t edit = component->data->edit;
+        // A scene's file goes with the data's; any other copy (to tell whether something changed) with its number
+        if (!m_writeOverrides) {
+          data["edit"] = edit;
+          for (auto it = files.copies.begin(); it != files.copies.end();)
+            it = it->second.expired() ? files.copies.erase(it) : std::next(it);
+          files.copies[edit] = component->data;
+        } else if (!component->path.empty()) {
+          const std::string file = EngineConfig::resolveAsset(component->path);
+          std::error_code error;
+          const auto unread = files.unread.find(file);
+          if (unread != files.unread.end() && std::filesystem::exists(file, error)) {
+            if (unread->second.count(edit) > 0 || !setAside(file))
+              return data;
+          }
+          const auto known = files.onDisk.find(file);
+          if ((known == files.onDisk.end() || known->second != edit || !std::filesystem::exists(file, error)) &&
+              component->data->write(file)) {
+            files.onDisk[file] = edit;
+            files.unread.erase(file);
+          }
+        }
+        return data;
+      },
+      [this, &files, freePath, limit](Entity entity, const json &data) {
+        T component = data.get<T>();
+        limit(component);
+        // A copy of what is here (duplicated or pasted) is as that is now, and has a file of its own
+        if (data.contains("edit"))
+          m_componentManager.forEachComponent<T>([&](Entity other, T &here) {
+            if (other != entity && here.path == component.path && here.data)
+              component.data = here.data;
+          });
+        if (component.data) {
+          component.path = (this->*freePath)();
+        } else if (const auto copy = files.copies.find(data.value("edit", uint64_t(0))); copy != files.copies.end())
+          component.data = copy->second.lock();
+        if (!component.data && !component.path.empty()) {
+          const std::string file = EngineConfig::resolveAsset(component.path);
+          if (auto read = Data::read(file)) {
+            component.data = std::make_shared<Data>(std::move(*read));
+            files.onDisk[file] = component.data->edit;
+            files.unread.erase(file);
+          } else {
+            component.data = std::make_shared<Data>();
+            files.unread[file].insert(component.data->edit);
+          }
+        }
+        if (!component.data)
+          component.data = std::make_shared<Data>();
+        m_componentManager.addInPlace<T>(entity) = std::move(component);
+      },
+      [this](Entity entity) { m_componentManager.removeComponent<T>(entity); });
 }
 
 bool SceneSerializer::save(const std::string &path, bool includeRuntime, int scene) const {

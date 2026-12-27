@@ -2,6 +2,7 @@
 #include "components/cubemap.h"
 #include "components/decal.h"
 #include "components/farModel.h"
+#include "components/grass.h"
 #include "components/light.h"
 #include "components/model.h"
 #include "components/skybox.h"
@@ -362,6 +363,7 @@ void RenderSystem::shutdown() {
   m_impostors.clear();
   m_decals.shutdown();
   m_terrains.shutdown();
+  m_grass.shutdown();
   m_occlusionDebugTexture.reset();
   m_renderer.shutdown();
 }
@@ -807,6 +809,8 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
     if (reflections)
       prepare(m_sceneShaders.get(SceneShader::TerrainPrepass), prepass);
   }
+  if (any(Grass()))
+    prepare(m_sceneShaders.get(SceneShader::Grass), scene);
   componentManager.forEachComponent<Decal>([&](Entity, Decal &decal) {
     const bool multiply = decal.blend == DecalBlend::Multiply;
     prepare(m_sceneShaders.get(multiply ? SceneShader::DecalMultiply : SceneShader::Decal), scene,

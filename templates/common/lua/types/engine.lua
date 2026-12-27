@@ -204,6 +204,14 @@ function vec3.lerp(a, b, t) end
 ---@field flickerAmount number How much of the light the flicker takes away at most, from 0 to 1
 ---@field dimmer number Times the intensity: 0 is off, 1 (the default) as it is. Change this one, not `intensity`, to put out a light whose bounce is baked
 
+---The grass of an entity (`entity.grass`), painted in the editor (View > Terrain, the Grass tab).
+---@class Grass
+---@field range number How far from the camera the last of it is, in world units (default 60); what it costs goes with it
+---@field wind number How far the wind bends it: 0 none, 1 a storm (default 0.35)
+---@field windDirection number Where the wind blows to, in degrees about the vertical: 0 is -z, 90 is +x
+---@field bladeWidth number Of a blade at its root, in world units (default 0.012)
+---@field bends boolean Whether it leans away from the characters and agents that walk through it (default true)
+
 ---The particle emitter of an entity (`entity.particles`). Colors are an rgb vec3 with the alpha apart, so setting
 ---`startColor` keeps the alpha. Whatever you change applies to the particles emitted from then on.
 ---@class ParticleEmitter
@@ -282,6 +290,7 @@ local Trail = {}
 ---@field right vec3 (read-only) The way to its right, on the ground
 ---@field light Light|nil (read-only) a handle like `transform`: an error once the entity or its Light is gone
 ---@field trail Trail|nil (read-only) its trail (see Entity:addTrail), a handle like `transform`
+---@field grass Grass|nil (read-only) its grass, a handle like `transform`: an error once the entity or its grass is gone
 ---@field particles ParticleEmitter|nil (read-only) its particle emitter (see Entity:addParticles), a handle like `transform`: an error once the entity or its emitter is gone ("the entity's ParticleEmitter is gone")
 ---@field script Entity|nil (read-only) the entity itself when it has a Script component, else nil
 ---@field visible boolean (read-only) false after setVisible(false)
@@ -1627,6 +1636,15 @@ function engine.setDepthOfField(enabled) end
 ---Whether what is out of focus is blurred.
 ---@return boolean
 function engine.depthOfField() end
+
+---How much of the grass is drawn, 0 to 1: the player's setting, 1 by default, all that was painted. With less the
+---blades that stay are a little wider; 0 draws none, and costs nothing.
+---@param density number
+function engine.setGrassDensity(density) end
+
+---How much of the grass is drawn, 0 to 1.
+---@return number
+function engine.grassDensity() end
 
 ---Whether screen-space reflections are effectively active for the current scene (player flag AND scene Skybox).
 ---@return boolean

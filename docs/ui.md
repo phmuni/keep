@@ -428,6 +428,7 @@ under the key it has always had, so saves from before keep working.
 | `ssaoMethod` | choice | `"ssao"`, `"gtao"` | `engine.ssaoMethod` |
 | `volumetricFog` | choice | `"off"`, `"low"`, `"medium"`, `"high"` | `engine.volumetricFog` |
 | `depthOfField` | bool | | `engine.depthOfField` |
+| `grassDensity` | number | 0 to 1, step 0.25 (0 is off) | `engine.grassDensity` |
 | `ssr` | bool | | `engine.ssr` |
 | `ssrQuality` | choice | `"low"`, `"medium"`, `"high"` | `engine.ssrQuality` |
 | `ssrHalfResolution` | bool | | `engine.ssrHalfResolution` |

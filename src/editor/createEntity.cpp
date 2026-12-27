@@ -307,6 +307,12 @@ void EditorUISystem::renderCreateEntityMenuItems(Engine &engine, SystemManager &
     }
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Ground to sculpt and paint (Properties > Terrain)");
+    if (ImGui::MenuItem("Grass")) {
+      m_terrain.show(TerrainWindow::Tab::Grass);
+      m_terrain.grass().options().painting = true;
+    }
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("A brush to grow it with, over the ground and models: drag in the view");
     ImGui::Separator();
     if (ImGui::MenuItem("Model...")) {
       m_pendingFileCreate = {PendingFileCreate::Kind::Model, parent, scenePath};

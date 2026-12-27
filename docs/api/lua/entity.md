@@ -24,6 +24,7 @@ An entity. Any other key is the entity's own Lua field (`self.speed = 5`, `other
 | `right` | `vec3` | (read-only) The way to its right, on the ground |
 | `light` | `Light\|nil` | (read-only) a handle like `transform`: an error once the entity or its Light is gone |
 | `trail` | `Trail\|nil` | (read-only) its trail (see Entity:addTrail), a handle like `transform` |
+| `grass` | `Grass\|nil` | (read-only) its grass, a handle like `transform`: an error once the entity or its grass is gone |
 | `particles` | `ParticleEmitter\|nil` | (read-only) its particle emitter (see Entity:addParticles), a handle like `transform`: an error once the entity or its emitter is gone ("the entity's ParticleEmitter is gone") |
 | `script` | `Entity\|nil` | (read-only) the entity itself when it has a Script component, else nil |
 | `visible` | `boolean` | (read-only) false after setVisible(false) |

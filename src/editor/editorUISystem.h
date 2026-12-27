@@ -141,6 +141,7 @@ public:
   TerrainTab terrainTab() const { return m_terrain.tab(); }
   TerrainWindow::Tool &terrainTool() { return m_terrain.tool(); }
   Scatter &scatter() { return m_terrain.scatter().options(); }
+  GrassTool::Options &grassBrush() { return m_terrain.grass().options(); }
   // The gizmo bar's Resize tool (T): a handle on each face of the selection
   // The size of the editor's interface (1: 100%), as the UI scale slider sets it; 0 follows the display
   void setUiScale(float scale) { m_uiScaleUser = scale; }

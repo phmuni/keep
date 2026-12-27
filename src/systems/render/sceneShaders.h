@@ -13,6 +13,7 @@ enum class SceneShader : uint8_t {
   Terrain,
   TerrainPrepass,
   TerrainDepth,
+  Grass,
   Decal,
   DecalMultiply,
   Impostor,

@@ -1,8 +1,9 @@
 # Terrain and large worlds
 
-Terrain, levels of detail, impostors, occlusion culling. Part of the [documentation](README.md).
+Terrain, grass, levels of detail, impostors, occlusion culling. Part of the [documentation](README.md).
 
 - [Terrain](#terrain)
+- [Grass](#grass)
 - [Levels of detail](#levels-of-detail)
 - [Impostors](#impostors)
 - [Far models](#far-models)
@@ -11,7 +12,7 @@ Terrain, levels of detail, impostors, occlusion culling. Part of the [documentat
 ## Terrain
 
 3D Object > Terrain makes the ground, and View > Terrain has the brushes, used by dragging in the view: **Sculpt** (Raise,
-which Shift turns to lowering, Lower, Smooth, Flatten), **Paint** (its layers) and **Scatter** (trees, rocks and prefabs,
+which Shift turns to lowering, Lower, Smooth, Flatten), **Paint** (its layers), **Grass** ([below](#grass)) and **Scatter** (trees, rocks and prefabs,
 over any surface, with Shift to remove them). The ground changed is the selected one, or the scene's. A stroke is one
 undo step. In Properties, **Import heightmap** takes a
 black and white picture (a 16-bit PNG is best) or a square .r16/.raw file. Up to four layers, each with a color, a texture,
@@ -28,6 +29,50 @@ engine.editing().createTerrain("Ground", glm::vec3(0.0f), 512.0f, 120.0f, 513); 
 engine.get<Terrain>(id).edit().importHeightmap(file);
 engine.camera().setShadowDistance(200);  // how far the sun's shadows go, 80 by default (Lua: camera.setShadowDistance)
 ```
+
+## Grass
+
+3D Object > Grass, or View > Terrain > **Grass**, has a brush that grows blades over the terrain and over models. Drag in
+the view: **Grow** adds tufts up to the brush's density, **Restyle** gives the ones already there the brush's height and
+colors, and Shift takes them away. The brush has a radius, a density, the steepest slope it grows on, and the look: a
+height, how much it varies, and the colors. A stroke is one undo step. Sculpting the terrain, or changing its size, takes
+its grass along.
+
+The tufts are in a file of their own (`assets/grass/*.grass`, 16 bytes a tuft), written when the scene is saved. One
+that cannot be read is never lost: a save leaves it alone, or keeps it as `.bad` if you painted in its place (a
+terrain's too). The entity only moves them: it is never turned or scaled. The rest is set for the whole of it, in
+Properties or in a script:
+
+| | Default | |
+|---|---|---|
+| `range` | 60 | how far from the camera the last blades are; what it costs goes with it |
+| `wind` | 0.35 | how far the wind bends it: 0 none, 1 a storm |
+| `windDirection` | 0 | where the wind blows to, in degrees: 0 is -z, 90 is +x |
+| `bladeWidth` | 0.012 | at the root, in world units |
+| `bends` | true | away from the characters and navigation agents that walk through it |
+
+```lua
+local grass = engine.find("Meadow").grass   -- C++: engine.find("Meadow").grass(), or engine.get<Grass>(id)
+grass.wind = 0.9                            -- the storm begins
+engine.setGrassDensity(0.5)                 -- C++: engine.graphics().setGrassDensity(0.5f)
+```
+
+It is lit by the sun and the lamps, and shadows fall on it. With the distance the blades thin out and sink into the ground,
+so there is no line where it ends; giving the ground a color close to the grass's hides the rest. What is outside the view,
+or completely behind an [occluder](#occlusion-culling), is not drawn.
+
+**Grass density** is the player's option (`grassDensity`, 0 to 1), in the pause menu and the editor's Settings: with less,
+the blades that stay are a little wider, and at 0 there is none, and no cost. A project sets its own with `"graphics":
+{ "grassDensity": 0.5 }` in `project.json`.
+
+On an M5 at 1440p, a field of 180 blades per square meter all around the camera costs about 0.25 ms a frame, 0.27 ms
+with 100 lamps over it, and next to nothing behind a wall. The range is what costs the most: 0.46 ms at 80.
+
+What it does not do: it casts no shadow, reflection probes do not see it, nothing collides with it, and hills do not hide it
+(only models are occluders). Heights that a script changes during the game do not move it. To thin a place that is already
+dense, erase it and grow it again.
+
+`examples/assets/scenes/meadow.json` is a field with a path and a knight walking through it.
 
 ## Levels of detail
 

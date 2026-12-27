@@ -5,6 +5,7 @@
 #include "components/cubemap.h"
 #include "components/decal.h"
 #include "components/farModel.h"
+#include "components/grass.h"
 #include "components/hidden.h"
 #include "components/light.h"
 #include "components/lightPlacement.h"
@@ -51,8 +52,8 @@ std::optional<MarkerKind> kindOf(ComponentManager &components, Entity entity) {
     return MarkerKind::NavLink;
   if (components.has<NavArea>(entity))
     return MarkerKind::NavArea;
-  if (components.has<Skybox>(entity) || components.has<Terrain>(entity) || components.has<Lightmap>(entity) ||
-      components.has<Decal>(entity) || components.has<FarModel>(entity))
+  if (components.has<Skybox>(entity) || components.has<Terrain>(entity) || components.has<Grass>(entity) ||
+      components.has<Lightmap>(entity) || components.has<Decal>(entity) || components.has<FarModel>(entity))
     return std::nullopt;
   return MarkerKind::Empty;
 }

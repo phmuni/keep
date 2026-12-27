@@ -139,6 +139,14 @@ Removes every live particle (an emitter that is active goes on emitting)
 void clearParticles();
 ```
 
+### `grass`
+
+Its Grass (components/grass.h), or null: its range, wind and width read and write, as particles()
+
+```cpp
+Grass *grass() const;
+```
+
 ### `trail`
 
 Its Trail (components/trail.h: a ribbon behind an edge that moves), or null; as particles()

@@ -9,6 +9,7 @@
 #include "components/animator.h"
 #include "components/camera.h"
 #include "components/characterController.h"
+#include "components/grass.h"
 #include "components/hidden.h"
 #include "components/joint.h"
 #include "components/light.h"
@@ -278,6 +279,13 @@ sol::object particlesHandle(sol::state &lua, const GameEntity &entity) {
       lua, ComponentRef<ParticleEmitter>{entity, [](const GameEntity &g) { return g.particles(); }, "ParticleEmitter"});
 }
 
+// The same for its Grass
+sol::object grassHandle(sol::state &lua, const GameEntity &entity) {
+  if (!entity.grass())
+    return sol::object(sol::lua_nil);
+  return sol::make_object(lua, ComponentRef<Grass>{entity, [](const GameEntity &g) { return g.grass(); }, "Grass"});
+}
+
 // The same for its Trail
 sol::object trailHandle(sol::state &lua, const GameEntity &entity) {
   if (!entity.trail())
@@ -343,6 +351,8 @@ void LuaBindings::bindEntity() {
       "removeParticles", &GameEntity::removeParticles,
       "burst", &GameEntity::burst,
       "clearParticles", &GameEntity::clearParticles,
+      // The Grass (nil without one): entity.grass.wind = 1
+      "grass", sol::readonly_property([this](GameEntity &e) { return grassHandle(lua, e); }),
       // The Trail (nil without one): entity.trail.active = true
       "trail", sol::readonly_property([this](GameEntity &e) { return trailHandle(lua, e); }),
       "addTrail", [this](GameEntity &e) { return e.addTrail() ? trailHandle(lua, e) : sol::object(sol::lua_nil); },

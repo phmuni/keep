@@ -1,0 +1,249 @@
+{
+  "format": "keep-scene",
+  "version": 3,
+  "entities": [
+    {
+      "name": "Camera",
+      "components": {
+        "Transform": {},
+        "Camera": {
+          "active": true,
+          "position": [
+            1.0,
+            1.957,
+            11.0
+          ],
+          "yaw": -6,
+          "pitch": -14,
+          "fov": 55,
+          "viewDistance": 300,
+          "shadowDistance": 60
+        }
+      }
+    },
+    {
+      "name": "Sky",
+      "components": {
+        "Skybox": {
+          "color": [
+            0.55,
+            0.7,
+            0.88
+          ],
+          "ambientColor": [
+            0.6,
+            0.68,
+            0.8
+          ],
+          "ambientIntensity": 0.35
+        }
+      }
+    },
+    {
+      "name": "Sun",
+      "components": {
+        "Transform": {},
+        "Light": {
+          "type": "directional",
+          "direction": [
+            -0.7,
+            -0.55,
+            -0.35
+          ],
+          "color": [
+            1,
+            0.93,
+            0.8
+          ],
+          "intensity": 2.6
+        }
+      }
+    },
+    {
+      "name": "Ground",
+      "components": {
+        "Transform": {},
+        "Terrain": {
+          "path": "../assets/terrains/meadow.terrain",
+          "size": 96.0,
+          "height": 16.0
+        }
+      }
+    },
+    {
+      "name": "Meadow",
+      "components": {
+        "Transform": {},
+        "Grass": {
+          "path": "../assets/grass/meadow.grass",
+          "range": 60,
+          "wind": 0.4,
+          "windDirection": 70
+        }
+      }
+    },
+    {
+      "name": "Tree",
+      "components": {
+        "Transform": {
+          "position": [
+            7.5,
+            -0.122,
+            -5.0
+          ],
+          "rotation": [
+            0,
+            40,
+            0
+          ],
+          "scale": [
+            0.8,
+            0.8,
+            0.8
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/tree/oak_a.glb"
+        }
+      }
+    },
+    {
+      "name": "Tree",
+      "components": {
+        "Transform": {
+          "position": [
+            -11.0,
+            0.64,
+            -9.0
+          ],
+          "rotation": [
+            0,
+            200,
+            0
+          ],
+          "scale": [
+            0.9,
+            0.9,
+            0.9
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/tree/oak_b.glb"
+        }
+      }
+    },
+    {
+      "name": "Tree",
+      "components": {
+        "Transform": {
+          "position": [
+            3.0,
+            0.741,
+            -19.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.9,
+            0.9,
+            0.9
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/tree/pine.glb"
+        }
+      }
+    },
+    {
+      "name": "Tree",
+      "components": {
+        "Transform": {
+          "position": [
+            -17.0,
+            1.009,
+            2.0
+          ],
+          "rotation": [
+            0,
+            300,
+            0
+          ],
+          "scale": [
+            0.75,
+            0.75,
+            0.75
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/tree/oak_a.glb"
+        }
+      }
+    },
+    {
+      "name": "Tree",
+      "components": {
+        "Transform": {
+          "position": [
+            15.0,
+            0.863,
+            -14.0
+          ],
+          "rotation": [
+            0,
+            90,
+            0
+          ],
+          "scale": [
+            0.8,
+            0.8,
+            0.8
+          ]
+        },
+        "Model": {
+          "path": "../assets/models/tree/pine.glb"
+        }
+      }
+    },
+    {
+      "name": "Walker",
+      "components": {
+        "Transform": {
+          "position": [
+            1.0,
+            0.808,
+            5.4
+          ]
+        },
+        "CharacterController": {},
+        "Script": {
+          "path": "scripts/meadow_walker.lua"
+        }
+      }
+    },
+    {
+      "name": "Walker Model",
+      "components": {
+        "Transform": {},
+        "Model": {
+          "path": "models/knight/knight.glb"
+        },
+        "Animator": {
+          "clip": "Walking_A"
+        },
+        "Parent": {
+          "parent": 10,
+          "local": {
+            "position": [
+              0,
+              -0.9,
+              0
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

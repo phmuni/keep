@@ -10,6 +10,7 @@
 #include "components/collision.h"
 #include "components/cubemap.h"
 #include "components/decal.h"
+#include "components/grass.h"
 #include "components/hitbox.h"
 #include "components/joint.h"
 #include "components/light.h"
@@ -68,6 +69,7 @@ Labels componentsOf(Engine &engine, Entity entity) {
   note("Lightmap", components.has<Lightmap>(entity));
   note("Light Probe Volume", components.has<LightProbeVolume>(entity));
   note("Terrain", components.has<Terrain>(entity));
+  note("Grass", components.has<Grass>(entity));
   note("Skybox / Environment", components.has<Skybox>(entity));
   note("Rigid Body", components.has<RigidBody>(entity));
   note("Character Controller", components.has<CharacterController>(entity));
@@ -169,6 +171,7 @@ TEST_CASE(add_component_menu_adds_each_component_as_one_undo_step) {
                                                          {"Lightmap"},
                                                          {"Light Probe Volume", "Transform"},
                                                          {"Terrain", "Transform"},
+                                                         {"Grass", "Transform"},
                                                          {"Skybox / Environment"},
                                                          {"Rigid Body"},
                                                          {"Character Controller"},
@@ -237,7 +240,7 @@ TEST_CASE(add_component_menu_offers_only_what_the_entity_can_take) {
       },
       {"Character Controller"});
   offersNone([&engine] { return engine.create("Box", Desc("box")).id(); },
-             {"Terrain", "Animator", "Spring Bones", "Animation State Machine"});
+             {"Terrain", "Grass", "Animator", "Spring Bones", "Animation State Machine"});
   offersNone(
       [&engine] {
         const Entity entity = engine.createEntity();

@@ -14,6 +14,7 @@
 #include "components/cubemap.h"
 #include "components/decal.h"
 #include "components/farModel.h"
+#include "components/grass.h"
 #include "components/handGrip.h"
 #include "components/hitbox.h"
 #include "components/hurtboxes.h"
@@ -260,7 +261,16 @@ bool EditorUISystem::renderComponentSections(Engine &engine, SystemManager &syst
     return true;
   if (section<Terrain>(
           components, entity, "Terrain", "terrain",
-          [&](Terrain &terrain) { m_terrain.drawSection(engine, terrain, window); }, false))
+          [&](Terrain &) { m_terrain.drawSection(engine, components, entity, window); }, false))
+    return true;
+  if (section<Grass>(
+          components, entity, "Grass", "grass",
+          [&](Grass &grass) {
+            m_terrain.grass().drawSection(engine, grass);
+            if (ImGui::Button("Paint..."))
+              m_terrain.show(TerrainWindow::Tab::Grass);
+          },
+          false))
     return true;
   if (components.has<FarModel>(entity) && ImGui::CollapsingHeader("Far Model", ImGuiTreeNodeFlags_DefaultOpen))
     drawFarModel(engine, entity, components.get<FarModel>(entity));

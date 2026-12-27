@@ -729,6 +729,20 @@ Whether what is out of focus is blurred.
 
 Returns `boolean`.
 
+### `engine.setGrassDensity(density)`
+
+How much of the grass is drawn, 0 to 1: the player's setting, 1 by default, all that was painted. With less the blades that stay are a little wider; 0 draws none, and costs nothing.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `density` | `number` |  |
+
+### `engine.grassDensity()`
+
+How much of the grass is drawn, 0 to 1.
+
+Returns `number`.
+
 ### `engine.ssrActive()`
 
 Whether screen-space reflections are effectively active for the current scene (player flag AND scene Skybox).

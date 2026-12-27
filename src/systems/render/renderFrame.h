@@ -171,6 +171,7 @@ private:
 
   void drawScene(const shaders::FrameData &data, uint64_t pass);
   void drawOpaque(uint64_t pass);
+  void drawGrass(uint64_t pass);
   void drawTerrains(uint64_t pass, const Shader &shader, const glm::vec3 &from, const Frustum &seen, bool edges);
   void drawDecals(uint64_t pass);
   void drawImpostors(uint64_t pass, const Shader &shader, bool fading, bool coverage);

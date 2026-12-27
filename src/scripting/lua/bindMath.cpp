@@ -8,6 +8,7 @@
 #include "components/animator.h"
 #include "components/camera.h"
 #include "components/characterController.h"
+#include "components/grass.h"
 #include "components/hidden.h"
 #include "components/light.h"
 #include "components/model.h"
@@ -122,6 +123,11 @@ void LuaBindings::bindMath() {
           }),
       "flickerSpeed", field(&Light::flickerSpeed), "flickerAmount", field(&Light::flickerAmount), "dimmer",
       field(&Light::dimmer));
+
+  // The Grass of an entity (entity.grass)
+  lua.new_usertype<ComponentRef<Grass>>("Grass", sol::no_constructor, "range", field(&Grass::range), "wind",
+                                        field(&Grass::wind), "windDirection", field(&Grass::windDirection),
+                                        "bladeWidth", field(&Grass::bladeWidth), "bends", field(&Grass::bends));
 
   // The ParticleEmitter of an entity (entity.particles). Colors are a vec3 and an alpha apart, like the other colors
   // in Lua, so setting `startColor` keeps the alpha the file gave it.

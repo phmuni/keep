@@ -27,6 +27,18 @@ A light component. It is placed and aimed by its entity: a spot light on a child
 | `flickerAmount` | `number` | How much of the light the flicker takes away at most, from 0 to 1 |
 | `dimmer` | `number` | Times the intensity: 0 is off, 1 (the default) as it is. Change this one, not `intensity`, to put out a light whose bounce is baked |
 
+### Grass
+
+The grass of an entity (`entity.grass`), painted in the editor (View > Terrain, the Grass tab).
+
+| Field | Type | |
+| --- | --- | --- |
+| `range` | `number` | How far from the camera the last of it is, in world units (default 60); what it costs goes with it |
+| `wind` | `number` | How far the wind bends it: 0 none, 1 a storm (default 0.35) |
+| `windDirection` | `number` | Where the wind blows to, in degrees about the vertical: 0 is -z, 90 is +x |
+| `bladeWidth` | `number` | Of a blade at its root, in world units (default 0.012) |
+| `bends` | `boolean` | Whether it leans away from the characters and agents that walk through it (default true) |
+
 ### ParticleEmitter
 
 The particle emitter of an entity (`entity.particles`). Colors are an rgb vec3 with the alpha apart, so setting `startColor` keeps the alpha. Whatever you change applies to the particles emitted from then on.

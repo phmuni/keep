@@ -1,7 +1,8 @@
 #pragma once
-// The editor's Terrain window (View > Terrain): the tabs Sculpt and Paint, whose brush changes the ground, and Scatter
-// (editor/scatterTool.h). A stroke (from press to release) is one undo step.
+// The editor's Terrain window (View > Terrain): the tabs Sculpt and Paint, whose brush changes the ground, Grass
+// (editor/grassTool.h) and Scatter (editor/scatterTool.h). A stroke (from press to release) is one undo step.
 
+#include "editor/grassTool.h"
 #include "editor/scatterTool.h"
 #include "editor/terrainBrush.h"
 #include "foundation/ecs/entityManager.h"
@@ -18,7 +19,7 @@ struct TerrainData;
 
 class TerrainWindow {
 public:
-  enum class Tab { Sculpt, Paint, Scatter };
+  enum class Tab { Sculpt, Paint, Grass, Scatter };
   struct Tool {
     terrainBrush::Tool tool = terrainBrush::Tool::None;
     float radius = 10.0f; // world units
@@ -33,17 +34,18 @@ public:
   Tool &tool() { return m_tool; }
   ScatterTool &scatter() { return m_scatter; }
   const ScatterTool &scatter() const { return m_scatter; }
+  GrassTool &grass() { return m_grass; }
 
   // `selected` is the primary selection (-1 none): the ground the brush changes, when it is one
   void draw(Engine &engine, ComponentManager &componentManager, Entity selected, SDL_Window *window);
   // The Terrain section of Properties
-  void drawSection(Engine &engine, Terrain &terrain, SDL_Window *window);
+  void drawSection(Engine &engine, ComponentManager &componentManager, Entity entity, SDL_Window *window);
   // The brushes in the view, once the gizmos of the frame are drawn
   void updateBrushes(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager, Entity selected,
                      const EditorView &view);
   void endStroke();
   bool sculpting() const { return m_active; } // the ground's brush has the view's clicks
-  bool brushOut() const { return m_active || m_scatter.active(); }
+  bool brushOut() const { return m_active || m_scatter.active() || m_grass.active(); }
 
 private:
   void putBrushesDown();
@@ -57,6 +59,7 @@ private:
   Tab m_tab = Tab::Sculpt;
   std::optional<Tab> m_tabWanted; // to switch to, until it is the one drawn
   ScatterTool m_scatter;
+  GrassTool m_grass;
 
   Tool m_tool;
   bool m_active = false;             // it has the view's clicks this frame

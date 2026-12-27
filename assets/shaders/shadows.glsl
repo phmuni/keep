@@ -69,6 +69,9 @@ float cascadeShadow(int cascade, vec3 at, vec3 normal) {
   const vec3 place = cascadePlace(cascade, at + normal * frame.cascades[cascade].texel * 1.5);
   if (place.z > 1.0)
     return 0.0;
+#ifdef FEW_SHADOW_TAPS // for what is lit at many corners close together, which evens it out
+  return 1.0 - cascadeLit(cascade, place);
+#endif
   // 3x3 taps, each a filtered 2x2 comparison. Written out: in a loop each would wait for the one before it
   const float off = 1.5 / float(SHADOW_CASCADE_SIZE);
 #define TAP(x, y)                                                                                                      \

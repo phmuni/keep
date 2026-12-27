@@ -15,6 +15,9 @@ class Engine;
 class SystemManager;
 struct EditorView;
 
+// Whether the entity is (a part of) an instance the brush placed: below an entity tagged "scatter"
+bool underScatterGroup(Engine &engine, ComponentManager &componentManager, Entity entity);
+
 class ScatterTool {
 public:
   struct Options {

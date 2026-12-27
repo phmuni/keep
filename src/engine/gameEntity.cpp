@@ -11,6 +11,7 @@
 #include "components/collision.h"
 #include "components/cubemap.h"
 #include "components/farModel.h"
+#include "components/grass.h"
 #include "components/hidden.h"
 #include "components/hitbox.h"
 #include "components/light.h"
@@ -134,6 +135,8 @@ Transform *GameEntity::transform() const { return m_engine ? m_engine->tryGet<Tr
 Light *GameEntity::light() const { return m_engine ? m_engine->tryGet<Light>(m_id) : nullptr; }
 ParticleEmitter *GameEntity::particles() const { return m_engine ? m_engine->tryGet<ParticleEmitter>(m_id) : nullptr; }
 
+Grass *GameEntity::grass() const { return m_engine ? m_engine->tryGet<Grass>(m_id) : nullptr; }
+
 ParticleEmitter *GameEntity::addParticles() {
   if (!valid())
     return nullptr;
@@ -215,6 +218,8 @@ bool GameEntity::has(std::string_view component) const {
     return m_engine->has<Decal>(m_id);
   if (component == "Terrain")
     return m_engine->has<Terrain>(m_id);
+  if (component == "Grass")
+    return m_engine->has<Grass>(m_id);
   if (component == "Lightmap")
     return m_engine->has<Lightmap>(m_id);
   if (component == "Joint")

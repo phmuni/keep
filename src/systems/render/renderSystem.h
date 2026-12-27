@@ -10,6 +10,7 @@
 #include "rendering/cubemaps.h"
 #include "rendering/depthOfField.h"
 #include "rendering/depthPrepass.h"
+#include "rendering/grassRenderer.h"
 #include "rendering/ibl.h"
 #include "rendering/lightProbes.h"
 #include "rendering/occlusionBuffer.h"
@@ -185,6 +186,10 @@ public:
   bool holdsSeeThroughDepth() const {
     return bool(m_seeThroughDepth.depth());
   } // taken for it, while something needs it
+  // How much of the scenes' grass is drawn: 1 as it was painted, 0 none (see Grass and grassRenderer.h)
+  void setGrassDensity(float density) { m_grassDensity = density > 0.0f ? std::min(density, 1.0f) : 0.0f; }
+  float grassDensity() const { return m_grassDensity; }
+  const GrassRenderer::Stats &grassStats() const { return m_grass.stats(); }
   // Clustered lighting (see clusteredLights.h): the light buffers and what the last view put in them. The heat map
   // colors the scene by how many lights each pixel's cluster has (an editor aid).
   void setLightHeatMap(bool enabled) { m_lightHeatMap = enabled; }
@@ -379,6 +384,8 @@ private:
   float m_lodBias = 1.0f;
   int m_shadowTriangles = 0;
   TerrainRenderer m_terrains;
+  GrassRenderer m_grass;
+  float m_grassDensity = 1.0f;
   float terrainDetail() const { return m_lodBias > 0.0f ? 1.0f / std::clamp(m_lodBias, 0.25f, 4.0f) : 1e6f; }
   // Not drawn now, because of a far model (see FarModel). A capture (of a cubemap) sees from wherever it is, so it has
   // what those stand for.

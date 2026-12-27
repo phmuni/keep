@@ -440,6 +440,22 @@ struct PlayerSettings::Impl {
 
     {
       Setting setting;
+      setting.name = "grassDensity";
+      setting.kind = Kind::Number;
+      setting.range = {0.0, 1.0, 0.25};
+      setting.saveKey = "engine.grassDensity";
+      setting.read = [this] { return Value(static_cast<double>(engine.graphics().grassDensity())); };
+      setting.apply = [this](const Value &value) {
+        engine.graphics().setGrassDensity(static_cast<float>(asNumber(value)));
+      };
+      setting.format = [](const Value &value) {
+        return asNumber(value) <= 0.0 ? std::string("Off") : percentText(asNumber(value));
+      };
+      add(std::move(setting));
+    }
+
+    {
+      Setting setting;
       setting.name = "lodBias";
       setting.kind = Kind::Number;
       setting.range = {0.0, 4.0, 0.25};

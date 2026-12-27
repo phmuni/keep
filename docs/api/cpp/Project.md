@@ -41,6 +41,7 @@ std::optional<SsaoQuality> ssaoQuality;
 std::optional<AoMethod> ssaoMethod;
 std::optional<VolumetricFogQuality> volumetricFog;
 std::optional<bool> depthOfField;
+std::optional<float> grassDensity;
 std::optional<SsrQuality> ssrQuality;
 std::optional<bool> ssrHalfResolution;
 bool developerTools = true;

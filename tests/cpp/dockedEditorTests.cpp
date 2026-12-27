@@ -4,12 +4,14 @@
 #include "components/camera.h"
 #include "components/decal.h"
 #include "components/farModel.h"
+#include "components/grass.h"
 #include "components/hitbox.h"
 #include "components/hurtboxes.h"
 #include "components/light.h"
 #include "components/lightPlacement.h"
 #include "components/model.h"
 #include "components/navLink.h"
+#include "components/rigidBody.h"
 #include "components/terrain.h"
 #include "components/transform.h"
 #include "describe.h"
@@ -1351,6 +1353,94 @@ TEST_CASE(docked_editor_scatter_off_clicks_select_again_input) {
   steps.step(2, [&engine]() {
     CHECK(scattered(engine).empty());
     CHECK_EQ(editorOf(engine).selectedEntity, engine.find("Floor").id());
+  });
+}
+
+// The grass brush: a drag grows it on a model's top as one undo step, in a Grass made for it; Shift+drag takes it away
+namespace {
+size_t tufts(Engine &engine) {
+  const GameEntity grass = engine.find("Grass");
+  return grass.grass() && grass.grass()->data ? grass.grass()->data->count() : 0;
+}
+
+void grassSetup(Engine &engine) {
+  engine.create("Floor", Desc("box").at(0, -0.5f, 0).size(20, 1, 20));
+  engine.tryGet<Camera>(engine.getSystemManager().getSystem<CameraSystem>().getActiveCamera())
+      ->lookAt(glm::vec3(0, 7, 7), glm::vec3(0, 0, -1));
+  showEditor(engine, true);
+  engine.time().setPaused(true);
+  auto &editor = editorOf(engine);
+  editor.showTerrainWindow(EditorUISystem::TerrainTab::Grass);
+  editor.grassBrush().painting = true;
+  editor.grassBrush().settings.radius = 1.0f;
+  editor.grassBrush().settings.density = 20.0f;
+}
+} // namespace
+
+TEST_CASE(docked_editor_grass_brush_grows_and_erases_input) {
+  grassSetup(engine);
+  auto grown = std::make_shared<size_t>(0);
+  stroke(engine, steps, glm::vec3(-1, 0, 0), glm::vec3(1, 0, 0));
+  steps.step(2, [&engine, grown]() {
+    *grown = tufts(engine);
+    CHECK(*grown > 100 && *grown < 180); // 7 square meters, 20 in each
+    if (const Grass *grass = engine.find("Grass").grass()) {
+      CHECK(!grass->path.empty());
+      grass->data->visit(glm::vec3(-50.0f), glm::vec3(50.0f), [](const GrassData::Plant &plant) {
+        CHECK_NEAR(plant.at.y, 0.0f, 1e-2f);
+        CHECK(std::abs(plant.at.x) < 2.2f && std::abs(plant.at.z) < 1.2f);
+      });
+    }
+    CHECK_EQ(editorOf(engine).selectedEntity, -1); // the clicks painted, they did not select the floor
+    engine.editing().undo();
+  });
+  steps.step(2, [&engine]() {
+    CHECK(!engine.find("Grass").valid()); // the stroke is one undo step
+    engine.editing().redo();
+  });
+  steps.step(2, [&engine, grown]() {
+    CHECK_EQ(tufts(engine), *grown);
+    pressWithShift(SDL_SCANCODE_LSHIFT, true);
+  });
+  stroke(engine, steps, glm::vec3(-1, 0, 0), glm::vec3(-1, 0, 0.01f));
+  steps.step(2, [&engine, grown]() {
+    pressWithShift(SDL_SCANCODE_LSHIFT, false);
+    CHECK(tufts(engine) < *grown * 3 / 4 && tufts(engine) > *grown / 4);
+    editorOf(engine).grassBrush().restyle = true;
+    editorOf(engine).grassBrush().settings.color = editorOf(engine).grassBrush().settings.otherColor =
+        glm::vec3(1, 0, 0);
+  });
+  stroke(engine, steps, glm::vec3(1, 0, 0), glm::vec3(1, 0, 0.01f));
+  steps.step(2, [&engine]() {
+    size_t red = 0;
+    engine.find("Grass").grass()->data->visit(glm::vec3(-50.0f), glm::vec3(50.0f), [&](const GrassData::Plant &plant) {
+      red += plant.color.x > 0.9f ? 1 : 0;
+    });
+    CHECK(red > 30 && red < tufts(engine));
+    editorOf(engine).grassBrush().painting = false;
+  });
+  stroke(engine, steps, glm::vec3(0, 0, 0), glm::vec3(0, 0, 0.01f));
+  steps.step(2, [&engine]() { CHECK_EQ(editorOf(engine).selectedEntity, engine.find("Floor").id()); });
+}
+
+// Nothing grows on who stands there, nor on a crate that may fall; and what Scatter placed does not stop it
+TEST_CASE(docked_editor_grass_brush_only_on_what_stays_input) {
+  grassSetup(engine);
+  steps.step(0, [&engine]() {
+    engine.getComponentManager()
+        .addInPlace<RigidBody>(engine.create("Crate", Desc("box").at(1, 0.5f, 0).size(1)).id())
+        .type = BodyType::Dynamic;
+    GameEntity group = engine.entity(engine.entities().create("Trees").withTransform(glm::vec3(0.0f)).build());
+    group.addTag("scatter");
+    engine.create("Tree", Desc("box").at(-1, 1.5f, 0).size(1, 0.2f, 1)).setParent(group);
+  });
+  stroke(engine, steps, glm::vec3(-0.6f, 0, 0), glm::vec3(0.6f, 0, 0));
+  steps.step(2, [&engine]() {
+    CHECK(tufts(engine) > 80);
+    if (const Grass *grass = engine.find("Grass").grass())
+      grass->data->visit(glm::vec3(-50.0f), glm::vec3(50.0f),
+                         [](const GrassData::Plant &plant) { CHECK_NEAR(plant.at.y, 0.0f, 1e-2f); });
+    editorOf(engine).grassBrush().painting = false;
   });
 }
 

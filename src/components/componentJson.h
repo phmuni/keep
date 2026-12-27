@@ -15,6 +15,7 @@
 #include "components/cubemap.h"
 #include "components/decal.h"
 #include "components/farModel.h"
+#include "components/grass.h"
 #include "components/gravityLens.h"
 #include "components/handGrip.h"
 #include "components/hitbox.h"
@@ -237,6 +238,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Decal, texture, normalMap, color
                                                 corners, blend, roughness, metallic)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TerrainLayer, texture, normalMap, color, tile, roughness, navCost)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Terrain, path, size, height, layers)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Grass, path, range, wind, windDirection, bladeWidth, bends)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Lightmap, texelsPerUnit, samples, bounces, intensity, bakedPath)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(LightProbeVolume, size, spacing, blendDistance, intensity, bakedPath)
 

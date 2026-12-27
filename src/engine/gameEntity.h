@@ -41,6 +41,7 @@ class Engine;
 enum class TextureSlot;
 struct Transform;
 struct Light;
+struct Grass;
 struct ParticleEmitter;
 struct Trail;
 
@@ -115,6 +116,8 @@ public:
   void burst(int count);
   // Removes every live particle (an emitter that is active goes on emitting)
   void clearParticles();
+  // Its Grass (components/grass.h), or null: its range, wind and width read and write, as particles()
+  Grass *grass() const;
   // Its Trail (components/trail.h: a ribbon behind an edge that moves), or null; as particles()
   Trail *trail() const;
   // Adds a Trail (the one it has already, unchanged) and returns it; null for an entity that is gone. With a Hitbox its

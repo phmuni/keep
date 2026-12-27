@@ -26,6 +26,7 @@
 
 struct ReflectedComponent;
 
+struct GrassData;
 struct TerrainData;
 
 class SceneSerializer : public BaseSystem {
@@ -68,6 +69,7 @@ public:
 
   // The path for a new Terrain's file: one that nothing has
   std::string freeTerrainPath() const;
+  std::string freeGrassPath() const; // likewise, for a new Grass
 
   // Scene files also hold the collision layers when they are not the default (a "layers" key in the format of
   // project.json: the layers beyond the built-in ones, and the pairs that do not collide), saved as they are when
@@ -275,11 +277,25 @@ private:
   mutable std::unordered_map<std::string, PrefabFile> m_prefabFiles;
   // Set while save() writes a scene: PrefabInstance then holds the overrides too (not wanted in undo copies)
   mutable bool m_writeOverrides = false;
-  // Terrain files as they are on disk: the TerrainData::edit each was last written or read at
-  mutable std::unordered_map<std::string, uint64_t> m_terrainFiles;
-  // The ground of what was copied, by its edit, for as long as something (an undo step) keeps it: pasting what was
-  // deleted since brings back what no file has
-  mutable std::unordered_map<uint64_t, std::weak_ptr<TerrainData>> m_terrainCopies;
+  // What a component keeps in a file of its own (the ground of a Terrain, the tufts of a Grass)
+  template <typename Data> struct DataFiles {
+    std::unordered_map<std::string, uint64_t> onDisk; // the Data::edit each file was last written or read at
+    // That of what was copied, by its edit, for as long as something (an undo step) keeps it: pasting what was deleted
+    // since brings back what no file has
+    std::unordered_map<uint64_t, std::weak_ptr<Data>> copies;
+    // The files that could not be read, and the Data::edit of the empty data that stands for each (one for each
+    // component that names it): a save leaves such a file alone, or, once something was made in its place, sets it
+    // aside
+    std::unordered_map<std::string, std::unordered_set<uint64_t>> unread;
+  };
+  DataFiles<TerrainData> m_terrainFiles;
+  DataFiles<GrassData> m_grassFiles;
+  // A component with `path` and `data`: saved as its other fields, and the data in the file. `limit` puts right what a
+  // file has wrong.
+  template <typename T, typename Data>
+  void registerWithFile(const std::string &key, DataFiles<Data> &files,
+                        std::string (SceneSerializer::*freePath)() const, void (*limit)(T &));
+  template <typename T> std::string freePath(const std::string &start, const std::string &extension) const;
   bool m_journaling = false;
   mutable std::vector<PrefabFileEdit> m_journal; // mutable: savePrefab is const
   // Notes the file's content before a write, while the journal is on (once per file)

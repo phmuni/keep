@@ -373,6 +373,8 @@ void LuaBindings::bindEngine() {
   api.set_function("ssr", [this]() { return engine.graphics().ssr(); });
   api.set_function("setDepthOfField", &GameGraphics::setDepthOfField, &engine.graphics());
   api.set_function("depthOfField", &GameGraphics::depthOfField, &engine.graphics());
+  api.set_function("setGrassDensity", &GameGraphics::setGrassDensity, &engine.graphics());
+  api.set_function("grassDensity", &GameGraphics::grassDensity, &engine.graphics());
   api.set_function("ssrActive", [this]() { return engine.graphics().ssrActive(); });
   api.set_function("setSsrSettings", [this](const sol::table &options) {
     SsrSettings settings = engine.graphics().ssrSettings();

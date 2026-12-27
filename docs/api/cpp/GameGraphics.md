@@ -206,6 +206,15 @@ void setDepthOfField(bool enabled);
 bool depthOfField();
 ```
 
+### `setGrassDensity`, `grassDensity`
+
+How much of the grass (Grass) is drawn, 0 to 1: the player's setting, 1 by default, all that was painted. With less the blades that stay are a little wider; 0 draws none, and costs nothing.
+
+```cpp
+void setGrassDensity(float density);
+float grassDensity();
+```
+
 ### `setLodBias`, `lodBias`
 
 Levels of detail: models far enough that a simplified version of their mesh differs from the original by under about a pixel are drawn with it (Mesh::lodCount, Model::lod). The bias scales that pixel: 1 by default, above 1 takes coarser versions sooner (faster, less exact), below 1 later, 0 turns them off. Clamped to 0..8.

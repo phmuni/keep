@@ -267,6 +267,12 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip(
           "Blurs what a camera has out of focus (Camera > Blur, the views of a cutscene, camera.setFocus)");
+    float grass = engine.graphics().grassDensity();
+    if (ImGui::SliderFloat("Grass density", &grass, 0.0f, 1.0f, "%.2f"))
+      engine.graphics().setGrassDensity(grass);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("How much of the grass is drawn (View > Terrain paints it); 0 draws none. This is the player's "
+                        "setting.");
   }
 
   // Views for finding problems: they change what is drawn, not the game

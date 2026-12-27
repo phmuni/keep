@@ -2,6 +2,7 @@
 // moved, for the temporal antialiasing. The depth prepass and the shadow maps draw with these too. See renderFrame.h.
 
 #include "components/decal.h"
+#include "components/grass.h"
 #include "components/terrain.h"
 #include "foundation/profiler.h"
 #include "foundation/sortKey.h"
@@ -245,6 +246,8 @@ void RenderSystem::Frame::drawOpaque(uint64_t pass) {
   drawRuns(runs, 0, cutOuts, pass, style);
   if (!system.m_terrains.empty())
     drawTerrains(pass, system.m_sceneShaders.get(SceneShader::Terrain), eye, frustum, wireframe);
+  if (!capture)
+    drawGrass(pass);
 
   // Their depth alone, then lit only where that is the nearest
   if (cutOuts < runs.size() && !wireframe) {
@@ -262,6 +265,28 @@ void RenderSystem::Frame::drawOpaque(uint64_t pass) {
 
   if (anyImpostor(false))
     drawImpostors(pass, system.m_sceneShaders.get(SceneShader::Impostor), false, coverage);
+}
+
+// A probe has only the ground it grows on
+void RenderSystem::Frame::drawGrass(uint64_t pass) {
+  if (system.m_grassDensity <= 0.0f || componentManager.firstEntityWithComponent<Grass>() == -1) {
+    system.m_grass.rest();
+    return;
+  }
+  const Shader &shader = system.m_sceneShaders.get(SceneShader::Grass);
+  if (!shader.isValid())
+    return;
+  PROFILE_SCOPE("grass");
+  shader.use(gpu::Blend::None, false, wireframe ? gpu::Topology::Lines : gpu::Topology::Triangles);
+  shaders::Draw draw;
+  draw.pass = pass;
+  GrassRenderer::View seen;
+  seen.eye = eye;
+  seen.planes = frustum.planes;
+  seen.planeCount = frustum.count;
+  seen.density = system.m_grassDensity;
+  seen.occlusion = system.m_occlusionStats.occluders > 0 ? &system.m_occlusionBuffer : nullptr;
+  system.m_grass.draw(renderer, componentManager, seen, draw);
 }
 
 void RenderSystem::Frame::drawTerrains(uint64_t pass, const Shader &shader, const glm::vec3 &from, const Frustum &seen,

@@ -28,7 +28,14 @@ bool hasScatterTag(ComponentManager &componentManager, Entity entity) {
   return tags && std::find(tags->tags.begin(), tags->tags.end(), kScatterTag) != tags->tags.end();
 }
 
-// Whether the entity is (a part of) an instance the brush placed: below an entity tagged "scatter"
+// The rotation calculateModelMatrix makes of a Transform's angles (Y, then X, then Z)
+glm::quat rotationOf(const glm::vec3 &degrees) {
+  return glm::angleAxis(glm::radians(degrees.y), glm::vec3(0, 1, 0)) *
+         glm::angleAxis(glm::radians(degrees.x), glm::vec3(1, 0, 0)) *
+         glm::angleAxis(glm::radians(degrees.z), glm::vec3(0, 0, 1));
+}
+} // namespace
+
 bool underScatterGroup(Engine &engine, ComponentManager &componentManager, Entity entity) {
   int depth = 0;
   for (Entity up = engine.entity(entity).parent().id(); up != -1 && depth < 256;
@@ -37,14 +44,6 @@ bool underScatterGroup(Engine &engine, ComponentManager &componentManager, Entit
       return true;
   return false;
 }
-
-// The rotation calculateModelMatrix makes of a Transform's angles (Y, then X, then Z)
-glm::quat rotationOf(const glm::vec3 &degrees) {
-  return glm::angleAxis(glm::radians(degrees.y), glm::vec3(0, 1, 0)) *
-         glm::angleAxis(glm::radians(degrees.x), glm::vec3(1, 0, 0)) *
-         glm::angleAxis(glm::radians(degrees.z), glm::vec3(0, 0, 1));
-}
-} // namespace
 
 void ScatterTool::drawTab(Engine &engine) {
   scatterBrush::Settings &settings = m_options.settings;

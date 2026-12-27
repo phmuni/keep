@@ -228,6 +228,25 @@ struct TerrainData {
   glm::vec4 tiles{1.0f};
 };
 
+// a cell of grass (grass.glsl)
+struct GrassData {
+  uint64_t tufts = 0;   // GrassTuft
+  uint64_t pushers = 0; // glm::vec4
+  glm::vec3 corner{0.0f};
+  float cell = 1.0f;
+  float tallest = 1.0f;
+  float widest = 1.0f;
+  float count = 0.0f;
+  float width = 0.0f;
+  int steps = 1;
+  int pushing = 0;
+  glm::vec2 evensOut{0.0f, 1.0f};
+  float fullTo = 0.0f;
+  float range = 1.0f;
+  float density = 1.0f;
+  glm::vec2 wind{0.0f};
+};
+
 // what moved since the last frame (motion.vert)
 struct Before {
   glm::mat4 model{1.0f};
