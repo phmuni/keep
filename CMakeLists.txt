@@ -305,6 +305,36 @@ if(NOT MSVC)
   target_compile_options(lua_static PRIVATE "$<$<CONFIG:Debug>:-O2>") # scripts run at full speed in Debug too
 endif()
 
+# --- RmlUi ---
+# A copy of ElementText.cpp with two edits: text-transform changes the case of every letter the engine knows
+# (src/systems/ui/letterCase.h), and not of a to z alone
+set(RMLUI_TEXT_ORIGINAL "${RmlUi_SOURCE_DIR}/Source/Core/ElementText.cpp")
+set(RMLUI_TEXT_PATCHED "${CMAKE_BINARY_DIR}/rmlui/ElementText.cpp")
+file(READ "${RMLUI_TEXT_ORIGINAL}" RMLUI_TEXT)
+set(RMLUI_TEXT_UPPER "if (character >= 'a' && character <= 'z')\n\t\t\t\t\tcharacter += ('A' - 'a')")
+set(RMLUI_TEXT_LOWER "if (character >= 'A' && character <= 'Z')\n\t\t\t\t\tcharacter -= ('A' - 'a')")
+string(FIND "${RMLUI_TEXT}" "${RMLUI_TEXT_UPPER}" RMLUI_TEXT_UPPER_AT)
+string(FIND "${RMLUI_TEXT}" "${RMLUI_TEXT_LOWER}" RMLUI_TEXT_LOWER_AT)
+if(RMLUI_TEXT_UPPER_AT EQUAL -1 OR RMLUI_TEXT_LOWER_AT EQUAL -1)
+  message(FATAL_ERROR "ElementText.cpp is not the version the engine's patch (CMakeLists.txt) was written for; look at "
+                      "text_transformation in BuildToken and update the two edits")
+endif()
+string(REPLACE "${RMLUI_TEXT_UPPER}" "letterCase::change(token, character, true)" RMLUI_TEXT "${RMLUI_TEXT}")
+string(REPLACE "${RMLUI_TEXT_LOWER}" "letterCase::change(token, character, false)" RMLUI_TEXT "${RMLUI_TEXT}")
+string(PREPEND RMLUI_TEXT "#include \"${ENGINE_DIR}/src/systems/ui/letterCase.h\"\n")
+set(RMLUI_TEXT_OLD "")
+if(EXISTS "${RMLUI_TEXT_PATCHED}")
+  file(READ "${RMLUI_TEXT_PATCHED}" RMLUI_TEXT_OLD)
+endif()
+if(NOT RMLUI_TEXT_OLD STREQUAL RMLUI_TEXT) # not rewritten when unchanged, as above
+  file(WRITE "${RMLUI_TEXT_PATCHED}" "${RMLUI_TEXT}")
+endif()
+get_target_property(RMLUI_CORE_SOURCES rmlui_core SOURCES)
+list(FILTER RMLUI_CORE_SOURCES EXCLUDE REGEX "(^|/)ElementText\\.cpp$")
+set_target_properties(rmlui_core PROPERTIES SOURCES "${RMLUI_CORE_SOURCES}")
+target_sources(rmlui_core PRIVATE "${RMLUI_TEXT_PATCHED}")
+target_include_directories(rmlui_core PRIVATE "${RmlUi_SOURCE_DIR}/Source/Core") # what the copy includes beside it
+
 # --- Recast and Detour ---
 # Only the three libraries: Recast, Detour and DetourCrowd (not the demo, the tests or the debug utilities); the engine's .cpp files include their headers
 # privately, so no game sees them

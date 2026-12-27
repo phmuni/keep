@@ -42,6 +42,8 @@ no `"script"`.
 | `"scene"` | The first scene |
 | `"script"` | The game script, started once the first scene is in |
 | `"input"` | The [actions and axes](input.md) |
+| `"language"` | The [language](ui.md#languages) for a player whose own the game does not have |
+| `"languages"` | The folder the languages are in, `"languages"` by default |
 | `"layers"` | The [collision layers](physics.md) |
 | `"window"` | [Size, fullscreen and render scale](display.md#window-and-render-resolution) |
 | `"graphics"` | [Antialiasing, upscaling](display.md#antialiasing-and-upscaling), ambient occlusion, reflections and fog |

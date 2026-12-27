@@ -35,6 +35,11 @@ public:
   // stays the same Rml::ElementDocument. This is told when its elements are new ones.
   void onReloaded(std::function<void(Rml::ElementDocument &)> callback);
 
+  // Finds the player's language's text for one of the documents' (null: there is none, and it is shown as it is).
+  // After it finds others, retranslate() changes what the open documents show.
+  void setTranslator(std::function<const std::string *(const std::string &)> find);
+  void retranslate();
+
   // A document on its own, in a texture, for the editor: made when first asked for. Null if there is no UI.
   UiPreview *preview();
 

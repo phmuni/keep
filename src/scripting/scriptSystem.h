@@ -71,6 +71,8 @@ public:
   // menus, HUD and music away.
   void sceneLoaded(const std::string &path);
   void areaUnloaded(const std::string &scene);
+  // The same two are told that the texts are in another language (GameLanguage): onLanguageChanged(id)
+  void languageChanged(const std::string &id);
 
   // Tells the entity's script (onStateChanged) that its animation state machine moved from one state to another, in
   // the layer of that name ("base" for the top-level states)

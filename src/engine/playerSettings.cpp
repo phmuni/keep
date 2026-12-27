@@ -42,6 +42,7 @@ struct Setting {
   std::function<void(SaveData &, const Value &)> save; // empty: the value under saveKey
   std::function<void(SaveData &)> unsave;              // empty: saveKey removed
   std::function<std::optional<Value>(SaveData &)> restore; // empty: the value under saveKey
+  std::function<Value()> initial;                          // empty: what the engine had before the saved choices
 };
 
 double asNumber(const Value &value) {
@@ -186,7 +187,33 @@ struct PlayerSettings::Impl {
     add(std::move(setting));
   }
 
+  // The languages the game has. With none for what its texts are written in (GameLanguage's default), that is a choice
+  // too.
+  std::vector<Choice> languages() {
+    std::vector<Choice> choices;
+    bool hasDefault = false;
+    for (const GameLanguage::Language &language : engine.language().list()) {
+      choices.push_back({Value(language.id), language.name});
+      hasDefault = hasDefault || language.id == engine.language().defaultLanguage();
+    }
+    if (!choices.empty() && !hasDefault)
+      choices.insert(choices.begin(), {Value(std::string()), "Original"});
+    return choices;
+  }
+
   void registerSettings() {
+    {
+      Setting setting;
+      setting.name = "language";
+      setting.kind = Kind::Choice;
+      setting.saveKey = "engine.language";
+      setting.choices = [this] { return languages(); };
+      setting.read = [this] { return Value(engine.language().current()); };
+      setting.apply = [this](const Value &value) { engine.language().set(asString(value)); };
+      setting.enabled = [this] { return languages().size() > 1; };
+      setting.initial = [this] { return Value(engine.language().automatic()); };
+      add(std::move(setting));
+    }
     addVolume(
         "masterVolume", "engine.volume.master", [this] { return audio().getMasterVolume(); },
         [this](float volume) { audio().setMasterVolume(volume); });
@@ -552,12 +579,13 @@ struct PlayerSettings::Impl {
       return;
     defaultsCaptured = true;
     for (const Setting &setting : settings)
-      defaults[setting.name] = setting.read();
+      if (!setting.initial)
+        defaults[setting.name] = setting.read();
   }
 
   void applyDefault(const Setting &setting) {
     captureDefaults();
-    setting.apply(defaults[setting.name]);
+    setting.apply(setting.initial ? setting.initial() : defaults[setting.name]);
   }
 
   void applySaved() {

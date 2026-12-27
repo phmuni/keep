@@ -17,8 +17,8 @@ test.run(function()
 
   -- The registry
   local names = settings.names()
-  test.eq(#names, 26)
-  for _, name in ipairs({ "masterVolume", "musicVolume", "effectsVolume", "voiceVolume", "fullscreen", "vsync", "resolution",
+  test.eq(#names, 27)
+  for _, name in ipairs({ "language", "masterVolume", "musicVolume", "effectsVolume", "voiceVolume", "fullscreen", "vsync", "resolution",
                           "renderScale", "msaa", "fxaa", "fsr", "fsrSharpness", "ssao", "ssaoQuality", "ssaoMethod", "depthOfField", "grassDensity", "lodBias",
                           "taa", "ssr", "ssrQuality", "ssrHalfResolution", "volumetricFog",
                           "occlusionCulling", "dynamicResolution", "targetFps" }) do

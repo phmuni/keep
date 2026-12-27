@@ -73,3 +73,13 @@ bool UiLog::LogMessage(Rml::Log::Type type, const Rml::String &message) {
     LOG_D("[GameUI] %s", message.c_str());
   return true;
 }
+
+int UiLog::TranslateString(Rml::String &translated, const Rml::String &text) {
+  if (taken) {
+    texts.keep(text);
+    translated = text;
+  } else {
+    translated = texts.shown(text);
+  }
+  return 0;
+}

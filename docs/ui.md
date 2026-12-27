@@ -7,6 +7,7 @@ Documents, the HUD, menus, and the player's options. Part of the [documentation]
 - [Files read again when saved](#files-read-again-when-saved)
 - [Menus](#menus)
 - [Menu documents and screens](#menu-documents-and-screens)
+- [Languages](#languages)
 - [A Controls screen](#a-controls-screen)
 - [Menus with a gamepad or the keyboard](#menus-with-a-gamepad-or-the-keyboard)
 - [Player settings](#player-settings)
@@ -348,6 +349,67 @@ The example game of a new project uses all of this: `game.lua` shows the main me
 lasts until a meteor hits the player, and the game over screen (`New record!` or `Game over`, with the time) offers Try
 again and Main menu.
 
+## Languages
+
+A game is translated by adding a file for each language to `assets/languages/`. A text is found by itself, as the game's
+documents and scripts have it, so the documents need no change:
+
+```json
+{
+  "name": "Português (Brasil)",
+  "fonts": ["fonts/NotoSans.ttf"],
+  "texts": {
+    "Resume": "Continuar",
+    "Save & quit": "Salvar e sair",
+    "Score: {{ score }}": "Pontos: {{ score }}",
+    "On": "Sim"
+  }
+}
+```
+
+The file's name is the language's tag (`pt-BR.json`, `ja.json`), `name` is what the player reads in the options, and
+`fonts` is optional: more fonts for the letters the game's own lack. The texts between the tags of the documents are
+looked up, as well as what data models (`{{ }}`) and `ui.text` put in them: a menu, the options' "On" and "Off", a foe's
+name in the HUD. How a text is spaced and broken in lines does not matter. One without a translation, or with an empty
+one, is shown as it is. Names such as `menu.resume` work too, with a file for the documents' own language that says what
+each is.
+
+**Which language.** What the player chose in the options, which is kept in the save data; else the system's, when the
+game has it (`pt-PT` takes `pt-BR` when that is the one there is); else the default one, `"language"` in
+[`project.json`](projects.md#what-a-project-is). The texts a language lacks are looked up in the default one as well. The
+language the documents are written in needs a file for the player to choose it, with its `name` alone.
+
+The pause menu and the options of a new project have a **Language** line, which is there once the game has two or more.
+Open documents change on the spot. While the game is made, so they do when a language's file is saved.
+
+```lua
+language.text("{count} souls lost", { count = 120 }) -- for a text the script puts together
+settings.set("language", "pt-BR")                    -- the player's choice, which is kept; settings.choices("language")
+language.set("pt-BR")                                -- until the game ends
+language.current()                                   -- "pt-BR"
+language.list()                                      -- { { id = "en", name = "English" }, ... }
+
+function onLanguageChanged(id) -- in the game script: what was put together with language.text is put together again
+end
+```
+
+```cpp
+engine.language().text("{count} souls lost", {{"count", "120"}});
+engine.language().onChanged([](const std::string &id) { /* ... */ });
+```
+
+[The duel](../examples/assets/games/duel/languages/pt-BR.json) is in English and Portuguese.
+
+What to know:
+
+- Attributes, such as an input's `placeholder` or a submit button's `value`, are not looked up: `ui.attribute("name", "placeholder",
+  language.text("Your name"))`.
+- A whole text is looked up, so a value of the player's own ("On", as a character's name) that is also a text of the
+  game is translated with it.
+- There are no plural forms (`"1 soul"` and `"{count} souls"` are two texts, chosen by the script), and no right-to-left
+  writing.
+- The UI Editor shows a document as it is written.
+
 ## A Controls screen
 
 New projects have one, `assets/ui/controls.rml`, which Options opens. It lists the game's actions and axes by itself,
@@ -415,6 +477,7 @@ under the key it has always had, so saves from before keep working.
 
 | Name | Type | Range or choices | Save key |
 | --- | --- | --- | --- |
+| `language` | choice | the ids of the game's [languages](#languages), shown by their names | `engine.language` |
 | `masterVolume`, `musicVolume`, `effectsVolume`, `voiceVolume` | number | 0 to 1, step 0.01 | `engine.volume.master`, `.music`, `.effects`, `.voice` |
 | `resolution` | choice | the window sizes that fit the display (`"1920 x 1080"`) and the window's own | `engine.window.width`, `engine.window.height` |
 | `renderScale` | number | 0.5 to 2, step 0.05 | `engine.renderScale` |

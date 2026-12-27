@@ -39,6 +39,13 @@
 					<input type="range" min="0" max="1" step="0.01" data-value="settings.voiceVolume"/>
 					<div class="value">{{ labels.voiceVolume }}</div>
 				</div>
+				<!-- Only where the game has more than one: a file each in assets/languages/ -->
+				<div class="row" data-if="enabled.language">
+					<div class="name">Language</div>
+					<button class="step" data-event-click="step('language', -1)">&lt;</button>
+					<div class="choice">{{ labels.language }}</div>
+					<button class="step" data-event-click="step('language', 1)">&gt;</button>
+				</div>
 				<!-- The window's size: stepped through the sizes that fit the display; kept as it is in fullscreen -->
 				<div class="row" data-class-disabled="!enabled.resolution">
 					<div class="name">Window</div>

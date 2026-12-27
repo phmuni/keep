@@ -92,6 +92,10 @@ Game script only: a streamed area (see `streaming`) finished loading, its entiti
 
 Game script only: a streamed area is gone (its entities destroyed).
 
+### `onLanguageChanged(id: string)`
+
+Game script only: the texts are in another language (see `language`), or its file was saved while the game is made. The documents have changed already; this is for what the script put together with language.text.
+
 ### `onTeleported(entity: Entity)`
 
 A teleport is over (Entity:teleport): the areas there are loaded and the game runs again. The entity's own script gets it as onTeleported(self), the game script as onTeleported(entity).

@@ -116,6 +116,10 @@ onAreaLoaded = nil
 ---Game script only: a streamed area is gone (its entities destroyed).
 ---@type fun(scene: string)
 onAreaUnloaded = nil
+---Game script only: the texts are in another language (see `language`), or its file was saved while the game is made. The
+---documents have changed already; this is for what the script put together with language.text.
+---@type fun(id: string)
+onLanguageChanged = nil
 ---A teleport is over (Entity:teleport): the areas there are loaded and the game runs again. The entity's own script gets
 ---it as onTeleported(self), the game script as onTeleported(entity).
 ---@type fun(entity: Entity)
@@ -2937,7 +2941,7 @@ function save.playTime() end
 
 -- settings -----------------------------------------------------------------------------------------------------------
 
----The player's options, each by name: masterVolume, musicVolume, effectsVolume, voiceVolume (0 to 1), resolution (a choice of window
+---The player's options, each by name: language (a choice of the ids in assets/languages/; see `language`), masterVolume, musicVolume, effectsVolume, voiceVolume (0 to 1), resolution (a choice of window
 ---sizes, "1920 x 1080"), renderScale (0.5 to 2), dynamicResolution, targetFps (a choice: 30, 60, 90, 120, 144; dynamic resolution's), msaa (a choice: 0, 2, 4, 8), fxaa, taa, fsr, fsrSharpness (0 to 2), ssao,
 ---ssaoQuality (a choice: "low", "medium", "high"), ssaoMethod (a choice: "ssao", "gtao"), volumetricFog (a choice: "off", "low", "medium", "high"),
 ---ssr, ssrQuality (a choice: "low", "medium", "high"), ssrHalfResolution, lodBias (0 to 4; how soon far models take simplified meshes), occlusionCulling, fullscreen
@@ -3006,6 +3010,51 @@ function settings.range(name) end
 ---Back to the game's default (project.json's, or the engine's) and out of the save data; with no name, all of them.
 ---@param name? string
 function settings.reset(name) end
+
+-- language -----------------------------------------------------------------------------------------------------------
+
+---The game's texts in other languages: a file each in assets/languages/, such as pt-BR.json, with `name` (what the player
+---reads), `texts` ({ "Resume": "Continuar" }) and optionally `fonts` (for letters the game's own lack). The texts of the
+---UI's documents, and what data models and `ui.text` put in them, are looked up by themselves, and change on the spot.
+---The language is what the player chose (`settings.set("language", "pt-BR")`, kept in the save data), else the system's
+---when the game has it, else the default one. A text without a translation is shown as it is.
+---@class language
+language = {}
+
+---The languages the game has, by id.
+---@return { id: string, name: string }[]
+function language.list() end
+
+---The id of the one in use; "" while the texts are shown as they were written.
+---@return string
+function language.current() end
+
+---Uses another one until the game ends, or setFolder or setDefault is called (`settings.set("language", id)` is the player's choice, which is kept). "" shows
+---the texts as they were written. False when there is no such language.
+---@param id string
+---@return boolean
+function language.set(id) end
+
+---A text in the player's language, with each {name} in it replaced: `language.text("{count} souls lost", { count = 120 })`.
+---@param text string
+---@param values? table<string, any> Each goes through tostring
+---@return string
+function language.text(text, values) end
+
+---Where the languages are, relative to assets/ (project.json's "languages", or "languages"). The player's is chosen
+---again among them.
+---@param folder string
+function language.setFolder(folder) end
+
+---@return string
+function language.folder() end
+
+---The one for a player whose own the game does not have, and for texts another lacks (project.json's "language").
+---@param id string
+function language.setDefault(id) end
+
+---@return string
+function language.defaultLanguage() end
 
 -- ui -----------------------------------------------------------------------------------------------------------------
 

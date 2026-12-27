@@ -19,6 +19,8 @@ project.json sits next to the game's assets/ and bin/. Paths in it are relative 
   "scene": "scenes/level.json",      the first scene
   "script": "scripts/game.lua",      the game script, started once the first scene is in
   "input": "input.json",             the actions and axes
+  "language": "en",                  the one for a player whose own it does not have (see gameLanguage.h)
+  "languages": "languages",          the folder they are in
   "layers": { "names": ["water"], "ignore": [["enemy", "enemy"]] },            see CollisionLayers::fromJson
   "window": { "width": 1280, "height": 720, "fullscreen": false, "renderScale": 1.0 },
   "graphics": { "msaa": 2, "taa": false, "ssao": true, "ssaoQuality": "medium" ... },     see docs/display.md
@@ -32,6 +34,8 @@ std::string game;
 std::string scene;
 std::string script;
 std::string input;
+std::string language;
+std::string languages = "languages";
 std::shared_ptr<const nlohmann::json> layers; // null when the project does not set any
 Engine::WindowConfig window;
 AntialiasingSettings graphics;

@@ -63,6 +63,8 @@ bool ProjectFile::read(const std::string &path, std::string &error) {
     project.scene = json.value("scene", "");
     project.script = json.value("script", "");
     project.input = json.value("input", "");
+    project.language = json.value("language", "");
+    project.languages = json.value("languages", project.languages);
     project.developerTools = json.value("developerTools", project.developerTools);
     if (json.contains("layers"))
       project.layers = std::make_shared<const nlohmann::json>(json["layers"]);
@@ -86,6 +88,8 @@ bool ProjectFile::read(const std::string &path, std::string &error) {
 void ProjectFile::configure(Engine &engine) const {
   engine.graphics().configure(graphics); // MSAA decides the scene's targets
   engine.configureWindow(window);
+  engine.language().setFolder(languages);
+  engine.language().setDefault(language);
 }
 
 void ProjectFile::applyDefaults(Engine &engine) const {

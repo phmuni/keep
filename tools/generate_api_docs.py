@@ -36,6 +36,8 @@ CPP_PAGES = {
     "GameInput": ("`engine.input()`: keys, mouse, gamepads, actions",
                   [("src/engine/gameInput.h", "GameInput"), ("src/systems/app/inputBinding.h", "InputBinding"),
                    ("src/systems/app/controlMap.h", "InputControl")]),
+    "GameLanguage": ("`engine.language()`: the texts in the player's language",
+                     [("src/engine/gameLanguage.h", "GameLanguage")]),
     "GameNavigation": ("`engine.navigation()`: the walkable map and paths",
                        [("src/engine/gameNavigation.h", "GameNavigation"),
                         ("src/systems/scene/navigationSystem.h", "NavigationSettings")]),
@@ -519,6 +521,7 @@ LUA_SUMMARIES = {
     "save": "Saved values and slots",
     "settings": "The player's options",
     "ui": "Documents, menus, the HUD",
+    "language": "Texts in the player's language",
 }
 
 

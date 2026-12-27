@@ -258,6 +258,9 @@ function onStart(self)
   self.announce, self.walkThrough = announce, walkThrough
 
   input.bindings("games/duel/input.json")
+  -- Here and not in project.json, for the scenes opened on their own too. The HUD's texts are found there by themselves.
+  language.setFolder("games/duel/languages")
+  language.setDefault("en")
   Feedback.reset()
   self.hud = ui.model("duel", { health = "100%", stamina = "100%", tired = false, dead = false, foe = false, foeName = "", boss = false,
                                 foeHealth = "100%",

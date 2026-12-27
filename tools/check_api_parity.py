@@ -26,6 +26,7 @@ BINDINGS = ENGINE_DIR / "src" / "scripting" / "lua"  # with scriptSystem.cpp: se
 FACADES = {
     "GameEntity": ("src/engine/gameEntity.h", "Entity"),
     "GameUI": ("src/engine/gameUI.h", "ui"),
+    "GameLanguage": ("src/engine/gameLanguage.h", "language"),
     "GameCamera": ("src/engine/gameCamera.h", "camera"),
     "GameTime": ("src/engine/gameTime.h", "time"),
     "GameTween": ("src/engine/gameTween.h", "tween"),
@@ -89,6 +90,7 @@ ENGINE_ALIASES = {
 # Not bound on purpose: (class, method) -> why
 C_PLUS_PLUS_ONLY = {
     ("GameUI", "isLoaded"): "ScriptOwnership asks before ui.load, to tell a document the game already had from a new one",
+    ("GameLanguage", "onChanged"): "C++ callback; Lua scripts define onLanguageChanged(id)",
     ("GameUI", "onMenuOpened"): "C++ callback; Lua scripts define onMenuOpened(menu) in the game script",
     ("GameUI", "onMenuClosed"): "C++ callback; Lua scripts define onMenuClosed(menu) in the game script",
     ("GameUI", "onMenuAction"): "C++ callback; Lua scripts define onMenuAction(menu, name) in the game script",
@@ -139,6 +141,7 @@ ENGINE_C_PLUS_PLUS_ONLY = {
     "entity": "a handle from an entity number; Lua gets its handles from find, create and spawn",
     "editing": "accessor; the editor's and the tools' side (EngineEditing), which no game script needs",
     "ui": "accessor; the Lua ui table",
+    "language": "accessor; the Lua language table",
     "camera": "accessor; the Lua camera table",
     "time": "accessor; the Lua time table",
     "tween": "accessor; the Lua tween table",

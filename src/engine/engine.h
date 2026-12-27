@@ -29,6 +29,7 @@
 #include "engine/gameEntity.h"
 #include "engine/gameGraphics.h"
 #include "engine/gameInput.h"
+#include "engine/gameLanguage.h"
 #include "engine/gameNavigation.h"
 #include "engine/gamePhysics.h"
 #include "engine/gameSave.h"
@@ -246,6 +247,8 @@ public:
                    glm::vec3 rotation = glm::vec3(0.0f), const SpawnOptions &options = {});
   // Changing a game's UI, the active camera and time (the Lua ui, camera and time tables)
   GameUI &ui() { return m_ui; }
+  // Its texts in the player's language (the Lua language table)
+  GameLanguage &language() { return m_language; }
   GameCamera &camera() { return m_camera; }
   GameTime &time() { return m_time; }
   // Animating entities and numbers over time (the Lua tween table), on game time like timers
@@ -575,6 +578,7 @@ private:
   friend class GameEntity;
   friend class GameGraphics;
   friend class GameInput;
+  friend class GameLanguage;
   friend class GameNavigation;
   friend class GamePhysics;
   friend class GameSave;
@@ -622,6 +626,7 @@ private:
   ComponentManager m_componentManager;
   SystemManager m_systemManager;
   GameUI m_ui{*this};
+  GameLanguage m_language{*this};
   GameCamera m_camera{*this};
   GameTime m_time{*this};
   GameTween m_tween{*this};

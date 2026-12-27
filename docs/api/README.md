@@ -25,6 +25,7 @@ The game API in Lua and in C++. Both are the same code: a Lua function converts 
 | [sound](lua/sound.md) | Effects and music |
 | [save](lua/save.md) | Saved values and slots |
 | [settings](lua/settings.md) | The player's options |
+| [language](lua/language.md) | Texts in the player's language |
 | [ui](lua/ui.md) | Documents, menus, the HUD |
 
 ## C++
@@ -39,6 +40,7 @@ The game API in Lua and in C++. Both are the same code: a Lua function converts 
 | [GameGraphics](cpp/GameGraphics.md) | `engine.graphics()`: sky, fog, antialiasing, render scale |
 | [GameCutscene](cpp/GameCutscene.md) | `engine.cutscene()`: camera shots and a timeline of what happens |
 | [GameInput](cpp/GameInput.md) | `engine.input()`: keys, mouse, gamepads, actions |
+| [GameLanguage](cpp/GameLanguage.md) | `engine.language()`: the texts in the player's language |
 | [GameNavigation](cpp/GameNavigation.md) | `engine.navigation()`: the walkable map and paths |
 | [GamePhysics](cpp/GamePhysics.md) | `engine.physics()`: rays, contacts, gravity, collision layers |
 | [GameSave](cpp/GameSave.md) | `engine.save()`: saved values and slots |

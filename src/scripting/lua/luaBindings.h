@@ -81,6 +81,7 @@ public:
     bindAudio();
     bindSettings();
     bindUi();
+    bindLanguage();
   }
 
 private:
@@ -108,6 +109,7 @@ private:
   void bindAudio();    // bindAudio.cpp: sound
   void bindSettings(); // bindSettings.cpp: save, settings
   void bindUi();       // bindUi.cpp: ui
+  void bindLanguage(); // bindLanguage.cpp: language
 
   // Shared conversions and checks, in bindHelpers.cpp
   bool knownSetting(const char *where, const std::string &name);

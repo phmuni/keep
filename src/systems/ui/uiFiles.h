@@ -2,6 +2,7 @@
 // What RmlUi reads its files and says its warnings through. Both have something more while the editor's preview loads
 // a document: texts that are not on the disk yet, and somewhere else for the warnings to go.
 
+#include "systems/ui/uiTexts.h"
 #include <RmlUi/Core/FileInterface.h>
 #include <RmlUi_Platform_SDL.h>
 #include <map>
@@ -35,4 +36,8 @@ public:
   // Into the engine's log, or into `taken` while it is set
   bool LogMessage(Rml::Log::Type type, const Rml::String &message) override;
   std::vector<std::string> *taken = nullptr;
+
+  // The player's language; not in the editor's preview, which shows what is in the file
+  int TranslateString(Rml::String &translated, const Rml::String &text) override;
+  UiTexts texts;
 };

@@ -116,10 +116,11 @@ inline std::vector<std::string> resolveFolders(std::string_view relativeFolder) 
   std::vector<std::string> folders;
   const auto add = [&folders](const std::string &folder) {
     std::error_code error;
-    if (!std::filesystem::is_directory(folder, error))
+    const std::filesystem::path path = std::filesystem::u8path(folder);
+    if (!std::filesystem::is_directory(path, error))
       return;
     for (const std::string &known : folders)
-      if (std::filesystem::path(known).lexically_normal() == std::filesystem::path(folder).lexically_normal())
+      if (std::filesystem::u8path(known).lexically_normal() == path.lexically_normal())
         return;
     folders.push_back(folder);
   };

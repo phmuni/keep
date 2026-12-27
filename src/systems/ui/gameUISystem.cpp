@@ -159,6 +159,7 @@ GameUISystem::GameUISystem(SDL_Window *window) : m_impl(std::make_unique<Impl>()
   Rml::SetRenderInterface(impl.renderer.get());
   Rml::SetFileInterface(&impl.files);
   Rml::Initialise();
+  impl.system->texts.registerWith();
 
   int width = 0, height = 0;
   SDL_GetWindowSizeInPixels(window, &width, &height);
@@ -229,6 +230,19 @@ Rml::ElementDocument *GameUISystem::loadDocument(const std::string &path, bool s
 
 void GameUISystem::onReloaded(std::function<void(Rml::ElementDocument &)> callback) {
   m_impl->reloaded = std::move(callback);
+}
+
+void GameUISystem::setTranslator(std::function<const std::string *(const std::string &)> find) {
+  if (m_impl->system)
+    m_impl->system->texts.setFind(std::move(find));
+}
+
+void GameUISystem::retranslate() {
+  if (!isAvailable())
+    return;
+  m_impl->system->texts.forget();
+  for (int i = 0; i < m_impl->context->GetNumDocuments(); ++i)
+    m_impl->system->texts.refresh(*m_impl->context->GetDocument(i));
 }
 
 UiPreview *GameUISystem::preview() {

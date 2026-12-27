@@ -626,6 +626,7 @@ void Engine::update(bool &isRunning, bool pollInput) {
   {
     PROFILE_SCOPE("game ui update");
     // After the app, so data models it changed this frame are shown this frame
+    m_language.update();
     m_ui.update();
     m_systemManager.getSystem<GameUISystem>().update(state.isToggled(Toggle::UIDebugger),
                                                      timeSystem.getUnscaledDeltaTime());
@@ -974,6 +975,8 @@ void Engine::registerSystems() {
   m_systemManager.insert<StreamingSystem>(*this);
   m_systemManager.insert<AudioSystem>(m_componentManager);
   m_systemManager.insert<GameUISystem>(m_systemManager.getSystem<WindowSystem>().getWindow());
+  m_systemManager.getSystem<GameUISystem>().setTranslator(
+      [this](const std::string &text) { return m_language.find(text); });
   m_systemManager.getSystem<GameUISystem>().onReloaded(
       [this](Rml::ElementDocument &document) { m_ui.reapply(document); });
   m_systemManager.insert<SaveData>();

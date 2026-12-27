@@ -833,6 +833,13 @@ void ScriptSystem::sceneLoaded(const std::string &path) {
   if (impl.hasSideScript)
     impl.call(impl.sideScript, "onSceneLoaded", path);
 }
+void ScriptSystem::languageChanged(const std::string &id) {
+  Impl &impl = *m_impl;
+  if (impl.hasGameScript)
+    impl.call(impl.gameScript, "onLanguageChanged", id);
+  if (impl.hasSideScript)
+    impl.call(impl.sideScript, "onLanguageChanged", id);
+}
 void ScriptSystem::areaUnloaded(const std::string &scene) {
   Impl &impl = *m_impl;
   if (impl.hasGameScript)

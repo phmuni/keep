@@ -84,12 +84,20 @@ GameEntity spawn(std::string_view prefabPath, glm::vec3 position = glm::vec3(0.0
                  glm::vec3 rotation = glm::vec3(0.0f), const SpawnOptions &options = {});
 ```
 
-### `ui`, `camera`, `time`
+### `ui`
 
 Changing a game's UI, the active camera and time (the Lua ui, camera and time tables)
 
 ```cpp
 GameUI &ui();
+```
+
+### `language`, `camera`, `time`
+
+Its texts in the player's language (the Lua language table)
+
+```cpp
+GameLanguage &language();
 GameCamera &camera();
 GameTime &time();
 ```
