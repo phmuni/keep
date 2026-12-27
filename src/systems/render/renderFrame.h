@@ -191,5 +191,8 @@ private:
   bool wantsRefraction(uint32_t material);
   bool wantsReflections(uint32_t material); // in screen space
   void drawTransparent(std::vector<TransparentDraw> &draws, uint64_t pass, bool writesDepth);
+  // The depth of those that hide more than half of what is behind them, for the depth of field: they are blurred by how
+  // far they are, not by how far that is. None when there are none.
+  gpu::Texture drawSeeThroughDepth(uint64_t pass);
   void prepareEdges();
 };

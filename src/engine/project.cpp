@@ -35,6 +35,8 @@ void readGraphics(const nlohmann::json &graphics, ProjectFile &project) {
   dynamic.minScale = graphics.value("minRenderScale", dynamic.minScale);
   if (graphics.contains("ssao"))
     project.ssao = graphics["ssao"].get<bool>();
+  if (graphics.contains("depthOfField"))
+    project.depthOfField = graphics["depthOfField"].get<bool>();
   if (graphics.contains("ssrHalfResolution"))
     project.ssrHalfResolution = graphics["ssrHalfResolution"].get<bool>();
   readChoice(graphics, "ssaoQuality", R"("low", "medium" or "high")", ssaoQualityFromName, project.ssaoQuality);
@@ -96,6 +98,8 @@ void ProjectFile::applyDefaults(Engine &engine) const {
   }
   if (volumetricFog)
     engine.graphics().setVolumetricFogQuality(*volumetricFog);
+  if (depthOfField)
+    engine.graphics().setDepthOfField(*depthOfField);
   if (ssrQuality || ssrHalfResolution) {
     SsrSettings settings = engine.graphics().ssrSettings();
     settings.quality = ssrQuality.value_or(settings.quality);

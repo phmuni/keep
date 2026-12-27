@@ -115,7 +115,9 @@ bool attempt(std::vector<Cutscene::Problem> &problems, Cutscene::Problem::In in,
   }
 }
 
-// The view of a key: its place, what it looks at and how wide
+const std::vector<std::string_view> kKeyFields = {"position", "look", "fov", "blur", "focus", "time"};
+
+// The view of a key: its place, what it looks at, how wide and what is in focus
 void readView(const Fields &fields, const Cutscene::Shot &shot, Cutscene::Key &key) {
   const std::optional<glm::vec3> position = fields.vector("position"), look = fields.vector("look");
   if (!position)
@@ -125,6 +127,13 @@ void readView(const Fields &fields, const Cutscene::Shot &shot, Cutscene::Key &k
   key.position = *position;
   key.look = look.value_or(glm::vec3(0.0f));
   key.fov = fields.number("fov", 0.0f, 1.0f, 179.0f);
+  key.blur = fields.number("blur", 0.0f, 0.0f, 1.0f);
+  if (fields.has("focus") && fields["focus"].is_string())
+    key.focusOn = fields.neededText("focus");
+  else if (fields.has("focus") && !fields["focus"].is_number())
+    fields.fail("needs a \"focus\" that is a distance or the name of an entity");
+  else
+    key.focus = fields.number("focus", 0.0f, 0.01f, 1.0e6f);
 }
 
 // Times for the keys that say none: the first at the beginning, the last at the end, the others evenly between
@@ -158,10 +167,11 @@ struct Draft {
 };
 
 Draft readShot(const json &data, const std::string &where, float begins) {
-  Draft draft{
-      {},
-      Fields(data, where, {"at", "seconds", "blend", "ease", "target", "around", "keys", "position", "look", "fov"}),
-      false};
+  Draft draft{{},
+              Fields(data, where,
+                     {"at", "seconds", "blend", "ease", "target", "around", "keys", "position", "look", "fov", "blur",
+                      "focus"}),
+              false};
   const Fields &fields = draft.fields;
   Cutscene::Shot &shot = draft.shot;
   shot.at = fields.seconds("at", begins);
@@ -170,7 +180,7 @@ Draft readShot(const json &data, const std::string &where, float begins) {
   const json *last =
       fields.has("keys") && fields["keys"].is_array() && !fields["keys"].empty() ? &fields["keys"].back() : nullptr;
   if (last && last->is_object() && last->contains("time"))
-    shot.seconds = Fields(*last, where, {"position", "look", "fov", "time"}).seconds("time", shot.seconds);
+    shot.seconds = Fields(*last, where, kKeyFields).seconds("time", shot.seconds);
   shot.seconds = fields.seconds("seconds", shot.seconds);
   shot.blend = fields.seconds("blend", 0.0f);
   shot.ease = fields.ease("ease");
@@ -186,11 +196,11 @@ void readKeys(Draft &draft) {
     readView(fields, shot, shot.keys.emplace_back());
     return;
   }
-  if (fields.has("position") || fields.has("look") || fields.has("fov"))
+  if (fields.has("position") || fields.has("look") || fields.has("fov") || fields.has("blur") || fields.has("focus"))
     fields.fail("has both \"keys\" and a view of its own");
   std::vector<bool> timed;
   fields.each("keys", "key", [&](const json &entry, const std::string &where) {
-    const Fields one(entry, where, {"position", "look", "fov", "time"});
+    const Fields one(entry, where, kKeyFields);
     readView(one, shot, shot.keys.emplace_back());
     shot.keys.back().time = one.seconds("time", 0.0f);
     timed.push_back(one.has("time"));
@@ -320,22 +330,31 @@ Cutscene::Event readEvent(const json &data, const std::string &where) {
 }
 } // namespace
 
+Cutscene::Shot::Between Cutscene::Shot::between(float into) const {
+  if (seconds > 0.0f)
+    into = applyEase(ease, into / seconds) * seconds;
+  const size_t last = keys.size() - 1;
+  if (last == 0 || !(into > keys.front().time))
+    return {0, 0, 0.0f, keys.front().time};
+  if (into >= keys.back().time)
+    return {last, last, 0.0f, keys.back().time};
+  size_t next = 1;
+  while (keys[next].time <= into)
+    ++next;
+  return {next - 1, next, (into - keys[next - 1].time) / (keys[next].time - keys[next - 1].time), into};
+}
+
 Cutscene::Key Cutscene::Shot::sample(float into, float otherwiseFov) const {
   const auto widened = [&](Key key) {
     key.fov = key.fov > 0.0f ? key.fov : otherwiseFov;
     return key;
   };
-  if (seconds > 0.0f)
-    into = applyEase(ease, into / seconds) * seconds;
-  if (keys.size() == 1 || !(into > keys.front().time))
-    return widened(keys.front());
-  if (into >= keys.back().time)
-    return widened(keys.back());
-  size_t next = 1;
-  while (keys[next].time <= into)
-    ++next;
+  const Between place = between(into);
+  if (place.from == place.to)
+    return widened(keys[place.from]);
+  const size_t next = place.to;
   const Key from = widened(keys[next - 1]), to = widened(keys[next]);
-  const float span = to.time - from.time, t = (into - from.time) / span;
+  const float span = to.time - from.time, t = place.share;
 
   // A curve through the keys (a cubic Hermite spline): at each, it goes the way from the one before to the one after,
   // and stands still where two in a row are the same place, so a camera that waits does not drift
@@ -355,7 +374,8 @@ Cutscene::Key Cutscene::Shot::sample(float into, float otherwiseFov) const {
   result.position = along([](const Key &key) { return key.position; });
   result.look = along([](const Key &key) { return key.look; });
   result.fov = glm::mix(from.fov, to.fov, t);
-  result.time = into;
+  result.time = place.time;
+  result.blur = glm::mix(from.blur, to.blur, t);
   return result;
 }
 
@@ -382,7 +402,9 @@ bool Cutscene::prepare(std::string &error) {
       return refuse(name + " without keys");
     for (size_t k = 0; k < shot.keys.size(); ++k) {
       const Key &key = shot.keys[k];
-      if (!isPlace(key.position) || !isPlace(key.look) || !(key.fov >= 0.0f && key.fov <= 179.0f) || !isTime(key.time))
+      if (!isPlace(key.position) || !isPlace(key.look) || !(key.fov >= 0.0f && key.fov <= 179.0f) ||
+          !isTime(key.time) || !(key.blur >= 0.0f && key.blur <= 1.0f) ||
+          !(key.focus >= 0.0f && std::isfinite(key.focus)))
         return refuse(name + " with a key that is no view");
       if (k > 0 && !(key.time > shot.keys[k - 1].time))
         return refuse(name + " with keys whose times do not rise");

@@ -116,6 +116,7 @@ private:
   void setShotEntity(Engine &engine, int shot, const std::string &field, const std::string &name);
   std::vector<std::string> suggestions(Engine &engine, const Selection &what, const CutsceneField &field) const;
   void drawShot(Engine &engine, int shot);
+  bool drawFocus(Engine &engine, const Selection &key, CutsceneDocument::View &view); // true when it changed
   void drawTime(const Selection &what);
 
   // The shot of the document as the player has it, for what its keys are relative to
@@ -123,6 +124,8 @@ private:
   // Where the editor looks from now, in that shot's space; what it looks at is `distance` ahead, or as near its target
   // as the view passes. Nothing, saying why, when an entity the shot names is not in the scene.
   std::optional<CutsceneDocument::View> viewNow(Engine &engine, const Cutscene::Shot &shot, float distance) const;
+  // The same for a view of a shot, or the one after it: what that one has in focus stays
+  std::optional<CutsceneDocument::View> viewInPlaceOf(Engine &engine, const Selection &key) const;
   float lookDistance(Engine &engine, int shot, int key) const;
 
   void copy();

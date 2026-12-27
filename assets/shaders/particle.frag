@@ -33,6 +33,10 @@ void main() {
     picture.rgb = toLinear(frame.gammaCorrect, picture.rgb);
 #endif
     color *= picture;
+    if (vBlurred > 0.0) { // a blurred picture reaches the edges of its square, which are not to be seen
+      const vec2 inside = 1.0 - abs(vCorner);
+      color.a *= smoothstep(0.0, vBlurred, min(inside.x, inside.y));
+    }
   } else {
     color.a *= smoothstep(1.0, 0.4, length(vCorner));
   }

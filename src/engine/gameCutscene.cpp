@@ -327,8 +327,8 @@ std::optional<ShotSpace::Anchor> GameCutscene::anchor(Run &run, const std::strin
   Anchor &one = run.anchors[name];
   if (!m_engine.entity(one.entity).valid())
     one.entity = named(run, name).id();
-  if (const Transform *transform = m_engine.tryGet<Transform>(one.entity))
-    one.place = ShotSpace::Anchor::of(*transform);
+  if (const std::optional<ShotSpace::Anchor> place = anchorOf(m_engine, m_engine.entity(one.entity)))
+    one.place = place;
   return one.place;
 }
 
@@ -347,7 +347,7 @@ std::optional<Camera> GameCutscene::shownBy(Run &run, const Camera &game, bool &
     cut = shot.blend <= 0.0f;
   }
   const float into = run.time - shot.at;
-  const ShotSpace space{anchor(run, shot.around), anchor(run, shot.target)};
+  const ShotSpace space = ShotSpace::of(shot, [&](const std::string &name) { return anchor(run, name); });
   if (!space.holds(shot))
     return last; // nobody to look at: what was seen stays
   Camera view = shotView(shot, into, space, last, game.fov);

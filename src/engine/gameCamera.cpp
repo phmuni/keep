@@ -3,9 +3,12 @@
 #include "engine/gameCamera.h"
 
 #include "components/camera.h"
+#include "engine/cutsceneView.h"
 #include "engine/engine.h"
 #include "foundation/logger.h"
 #include "systems/app/cameraSystem.h"
+#include <algorithm>
+#include <cmath>
 
 void GameCamera::lookAt(const glm::vec3 &from, const glm::vec3 &target, std::optional<glm::vec3> up) {
   if (m_engine.isToggled(Toggle::FreeCamera))
@@ -129,6 +132,94 @@ float GameCamera::shadowDistance() const {
 void GameCamera::setShadowDistance(float distance) {
   if (Camera *active = m_engine.activeCamera(); active && distance >= 1.0f && distance <= 2000.0f)
     active->shadowDistance = distance;
+}
+
+void GameCamera::setFocus(float distance, float blur, float seconds) {
+  focusOn(GameEntity(), CameraFocus{distance, blur}.clamped(), seconds);
+}
+
+void GameCamera::setFocus(const GameEntity &target, float blur, float seconds) {
+  if (!target.valid()) {
+    LOG_W("[Camera] setFocus: the target does not exist");
+    return;
+  }
+  focusOn(target, CameraFocus{focus().distance, blur}.clamped(), seconds);
+}
+
+void GameCamera::focusOn(const GameEntity &target, CameraFocus wanted, float seconds) {
+  const Entity camera = m_engine.getSystemManager().getSystem<CameraSystem>().getActiveCamera();
+  const Camera *active = m_engine.activeCamera();
+  if (!active)
+    return;
+  const bool atOnce = !std::isfinite(seconds) || seconds <= 0.0f;
+  if (!m_focusing || m_focusing->camera != m_engine.entity(camera)) {
+    clearFocus(); // of the camera that was active
+    m_focusing = Focusing();
+    m_focusing->camera = m_engine.entity(camera);
+    m_focusing->own = active->focus;
+  } else if (!atOnce && m_focusing->target == target && m_focusing->wanted.blur == wanted.blur &&
+             (target.valid() || m_focusing->wanted.distance == wanted.distance) &&
+             (!m_focusing->over || active->focus == m_focusing->written)) {
+    return;
+  }
+  if (m_focusing->over && active->focus != m_focusing->written)
+    m_focusing->own = active->focus;
+  m_focusing->before = active->focus;
+  m_focusing->wanted = wanted;
+  m_focusing->target = target;
+  m_focusing->seconds = atOnce ? 0.0f : seconds;
+  m_focusing->elapsed = 0.0f;
+  m_focusing->over = false;
+  updateFocus(0.0f);
+}
+
+void GameCamera::updateFocus(float seconds) {
+  if (!m_focusing)
+    return;
+  Camera *camera = m_focusing->camera.valid() ? m_engine.tryGet<Camera>(m_focusing->camera.id()) : nullptr;
+  if (!camera) {
+    m_focusing.reset();
+    return;
+  }
+  if (m_focusing->over)
+    return;
+  // (one that is gone was last in focus where it was)
+  if (m_focusing->target.valid()) {
+    const std::optional<Camera> seen = m_engine.getSystemManager().getSystem<CameraSystem>().gameView();
+    const glm::vec3 away = middleOf(m_engine, m_focusing->target) - (seen ? *seen : *camera).position;
+    m_focusing->wanted.distance = CameraFocus{glm::dot(away, glm::normalize(camera->front)), 0.0f}.clamped().distance;
+  }
+  m_focusing->elapsed += std::max(seconds, 0.0f);
+  const bool arrived = m_focusing->elapsed >= m_focusing->seconds;
+  camera->focus = arrived ? m_focusing->wanted
+                          : mix(m_focusing->before, m_focusing->wanted, m_focusing->elapsed / m_focusing->seconds);
+  m_focusing->written = camera->focus;
+  m_focusing->over = arrived && !m_focusing->target.valid();
+}
+
+void GameCamera::clearFocus() {
+  Camera *camera =
+      m_focusing && m_focusing->camera.valid() ? m_engine.tryGet<Camera>(m_focusing->camera.id()) : nullptr;
+  if (camera && camera->focus == m_focusing->written)
+    camera->focus = m_focusing->own;
+  m_focusing.reset();
+}
+
+void GameCamera::withOwnFocus(const std::function<void()> &run) {
+  Camera *camera =
+      m_focusing && m_focusing->camera.valid() ? m_engine.tryGet<Camera>(m_focusing->camera.id()) : nullptr;
+  if (!camera || camera->focus != m_focusing->written) {
+    run();
+    return;
+  }
+  camera->focus = m_focusing->own;
+  run();
+  camera->focus = m_focusing->written;
+}
+
+CameraFocus GameCamera::focus() const {
+  const Camera *active = m_engine.activeCamera();
+  return active ? active->focus.clamped() : CameraFocus();
 }
 
 GameEntity GameCamera::lockOn() {

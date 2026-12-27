@@ -5,8 +5,8 @@
 // screen.
 //
 // A frame:
-//   the scene's pass (multisampled when MSAA is on: resolved as it ends) -> what is laid over it (fog, TAA, the
-//   particles that are lit or glow) ->
+//   the scene's pass (multisampled when MSAA is on: resolved as it ends) -> what is laid over it (fog, depth of
+//   field, TAA, the particles that are lit or glow) ->
 //   the exposure, metered from it when it is automatic ->
 //   the display's pass (exposed, tone mapping, then particles) -> [FXAA] -> [FSR: EASU, RCAS] ->
 //   composite with the bloom of the HDR scene and the color grading, onto the screen.
@@ -75,9 +75,14 @@ public:
   // Incremented whenever the scene color target is recreated (resize, MSAA change), so temporal passes drop history
   uint32_t sceneColorGeneration() const { return m_sceneGeneration; }
   // What to show in place of the HDR scene (RGBA16F), optionally at display size (TAAU), until the next beginScene
-  void replaceScene(gpu::Texture color) { m_shown = color; }
+  // `mayDrawOver`: nobody needs it as it is, so beginOverScene draws on it.
+  void replaceScene(gpu::Texture color, bool mayDrawOver = false) {
+    m_shown = color;
+    m_mayDrawOver = mayDrawOver;
+  }
   // Opens a pass over the scene as it is shown, before its bloom, with no depth attached (sceneDepth() can be read);
-  // gpu::endPass closes it. What replaced the scene is copied first: the TAA goes on from its own.
+  // gpu::endPass closes it. What replaced the scene is copied first, unless it may be drawn over: the TAA goes on from
+  // its own.
   // `verticesRead`: see gpu::PassDesc.
   void beginOverScene(bool verticesRead);
 
@@ -116,7 +121,8 @@ private:
   gpu::OwnedTexture m_sceneSoFar;                   // as it was when interrupted; takes turns with m_sceneColor
   gpu::OwnedTexture m_samplesColor, m_samplesDepth; // with MSAA, what it is drawn into
   gpu::Texture m_shown;                             // see replaceScene
-  gpu::OwnedTexture m_over;                         // its copy, see beginOverScene
+  bool m_mayDrawOver = false;
+  gpu::OwnedTexture m_over; // its copy, see beginOverScene
 
   // Made when first needed
   gpu::OwnedTexture m_display;      // 8-bit, display values, of the size of what is shown

@@ -94,9 +94,10 @@ inline void from_json(const nlohmann::json &nlohmann_json_j, Light &nlohmann_jso
 }
 #undef KEEP_LIGHT_FIELDS
 
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CameraFocus, distance, blur)
 // front/up follow from yaw and pitch; aspectRatio from the window
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Camera, position, yaw, pitch, fov, viewDistance, shadowDistance,
-                                                moveSpeed, mouseSensitivity, smoothFactor, isRelative)
+                                                moveSpeed, mouseSensitivity, smoothFactor, isRelative, focus)
 
 // What it follows is the target's Name; the smoothed state and the orbit angles start over
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CameraRig, target, offset, lookAhead, positionSmoothing,

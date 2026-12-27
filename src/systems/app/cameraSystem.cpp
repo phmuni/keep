@@ -103,6 +103,7 @@ void CameraSystem::followLens() {
   own.aspectRatio = from.aspectRatio;
   own.viewDistance = from.viewDistance;
   own.shadowDistance = from.shadowDistance;
+  own.focus = CameraFocus(); // what is edited is seen sharp
 }
 
 void CameraSystem::lookThrough(Entity camera) {

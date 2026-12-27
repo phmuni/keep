@@ -4,6 +4,30 @@
 #include <cmath>
 #include <glm/glm.hpp>
 
+// What the camera is focused on: what is nearer or farther is blurred, the more the farther from it (the depth of field
+// of a lens). The game's UI never is.
+struct CameraFocus {
+  float distance = 10.0f; // world units in front of the camera
+  float blur = 0.0f;      // 0: everything is sharp; 1: what is far away is as blurred as it gets
+
+  // The same with every value within what can be shown
+  CameraFocus clamped() const {
+    return {std::isfinite(distance) ? std::fmax(distance, 0.01f) : CameraFocus().distance,
+            std::isfinite(blur) ? glm::clamp(blur, 0.0f, 1.0f) : 0.0f};
+  }
+  friend bool operator==(const CameraFocus &a, const CameraFocus &b) {
+    return a.distance == b.distance && a.blur == b.blur;
+  }
+  friend bool operator!=(const CameraFocus &a, const CameraFocus &b) { return !(a == b); }
+};
+// From `a` (0) to `b` (1). From or to a view that is all sharp, the distance is the other's: it says nothing.
+inline CameraFocus mix(const CameraFocus &a, const CameraFocus &b, float share) {
+  const float distance = !(a.blur > 0.0f)   ? b.distance
+                         : !(b.blur > 0.0f) ? a.distance
+                                            : glm::mix(a.distance, b.distance, share);
+  return {distance, glm::mix(a.blur, b.blur, share)};
+}
+
 struct Camera {
   glm::vec3 position{0.0f, 0.0f, 0.0f};
   glm::vec3 front{0.0f, 0.0f, -1.0f};
@@ -22,6 +46,7 @@ struct Camera {
   // How far the sun's shadows go. They are drawn with the same detail in all, so farther is less sharp up close.
   float shadowDistance = 80.0f;
   float aspectRatio = 16.0f / 9.0f;
+  CameraFocus focus;
 
   Camera() = default;
 

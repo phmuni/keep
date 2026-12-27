@@ -114,6 +114,30 @@ TEST_CASE(cutscene_file_errors_say_where_and_what) {
   CHECK(!engine.cutscene().isPlaying());
 }
 
+TEST_CASE(cutscene_focus_is_read) {
+  const Cutscene scene = made(R"({"shots": [
+    {"seconds": 2, "position": [0, 0, 0], "look": [0, 0, -4], "blur": 0.5, "focus": 7},
+    {"seconds": 2, "keys": [{"position": [0, 0, 0], "look": [0, 0, -4], "blur": 1, "focus": "Boss"},
+                            {"position": [0, 0, 0], "look": [0, 0, -4], "blur": 0.5}]}]})");
+  CHECK_NEAR(scene.shots[0].keys[0].blur, 0.5f, 1e-6f);
+  CHECK_NEAR(scene.shots[0].keys[0].focus, 7.0f, 1e-6f);
+  CHECK_EQ(scene.shots[1].keys[0].focusOn, std::string("Boss"));
+  CHECK_NEAR(scene.shots[1].keys[1].focus, 0.0f, 1e-6f);
+  CHECK_NEAR(scene.shots[1].sample(1.0f, 60.0f).blur, 0.75f, 1e-5f);
+  const auto refused = [](const std::string &fields) {
+    return wrong(R"({"shots": [{"position": [0, 0, 0], "look": [0, 0, 1], )" + fields + "}]}");
+  };
+  CHECK(says(refused(R"("blur": 2)"), "\"blur\""));
+  CHECK(says(refused(R"("blur": "much")"), "\"blur\""));
+  CHECK(says(refused(R"("focus": -1)"), "\"focus\""));
+  CHECK(says(refused(R"("focus": "")"), "\"focus\""));
+  CHECK(says(refused(R"("focus": [1])"), "the name of an entity"));
+  CHECK(says(wrong(R"({"shots": [{"blur": 1, "keys": [{"position": [0, 0, 0], "look": [0, 0, 1]}]}]})"), "both"));
+  Cutscene code = scene;
+  code.shots[0].keys[0].blur = std::numeric_limits<float>::quiet_NaN();
+  CHECK(!engine.cutscene().play(code));
+}
+
 TEST_CASE(cutscene_shot_goes_through_its_keys) {
   const Cutscene scene = made(R"({"shots": [{"seconds": 4, "keys": [
       {"position": [0, 0, 0], "look": [0, 0, -1], "fov": 40}, {"position": [2, 0, 0], "look": [0, 0, -1]},
@@ -229,6 +253,43 @@ TEST_CASE(cutscene_shot_keeps_to_its_entities) {
     CHECK(game->cutscene().isPlaying());
     CHECK_NEAR(seen(*game).position, glm::vec3(-4, 6, 0), 1e-3f);
   });
+}
+
+// What it looks at unless a view says another, going over from one to the next, and back to the game's at the end
+TEST_CASE(cutscene_focus_goes_from_one_to_another) {
+  gameCamera(engine);
+  Engine *game = &engine;
+  auto near = std::make_shared<GameEntity>(engine.create("Near", Desc("").at(0, 0, -4)));
+  engine.create("Far", Desc("box").at(3, 0, -20)); // to the side: how far ahead is what counts
+  steps.step(1, [game] {
+    CHECK(game->cutscene().play(made(R"({"blendOut": 0.5, "shots": [{"seconds": 2, "ease": "linear", "keys": [
+        {"position": [0, 0, 0], "look": [0, 0, -9], "blur": 1, "focus": "Near"},
+        {"position": [0, 0, 0], "look": [0, 0, -9], "blur": 0.5, "focus": "Far"}]},
+      {"seconds": 1, "position": [0, 0, 0], "look": [0, 0, -9], "blur": 0.5},
+      {"seconds": 1, "position": [0, 0, 0], "look": [0, 0, -9], "blur": 0.5, "focus": 3},
+      {"seconds": 1, "position": [0, 0, 0], "look": [0, 0, -9], "blur": 0.5, "focus": "Nobody"}]})")));
+  });
+  steps.step(2, [game] {
+    CHECK_NEAR(seen(*game).focus.distance, 4.0f, 0.6f);
+    CHECK_NEAR(seen(*game).focus.blur, 1.0f, 0.03f);
+  });
+  steps.step(58, [game, near] { // half way
+    CHECK_NEAR(seen(*game).focus.distance, 12.0f, 0.6f);
+    CHECK_NEAR(seen(*game).focus.blur, 0.75f, 0.03f);
+    near->setPosition(glm::vec3(0, 0, -8)); // it follows them
+  });
+  steps.step(2, [game] { CHECK_NEAR(seen(*game).focus.distance, 14.2f, 0.6f); });
+  steps.step(88, [game] { CHECK_NEAR(seen(*game).focus.distance, 9.0f, 1e-3f); });
+  steps.step(60, [game] { CHECK_NEAR(seen(*game).focus.distance, 3.0f, 1e-3f); });
+  steps.step(60, [game] { CHECK_NEAR(seen(*game).focus.distance, 9.0f, 1e-3f); }); // not there: what it looks at
+  steps.until([game] { return !game->cutscene().isPlaying(); }, "its end", 60);
+  steps.step(15, [game] {
+    const CameraFocus focus = seen(*game).focus;
+    CHECK(focus.blur > 0.05f && focus.blur < 0.45f);
+    CHECK_NEAR(focus.distance, 9.0f, 1e-3f); // the game's is all sharp: nothing to go to
+    CHECK_NEAR(game->activeCamera()->focus.blur, 0.0f, 1e-6f);
+  });
+  steps.step(30, [game] { CHECK_NEAR(seen(*game).focus.blur, 0.0f, 1e-6f); });
 }
 
 // The game's own camera goes on under it: what follows an entity, and what a script sets meanwhile

@@ -167,6 +167,8 @@ struct FrameData {
   float reflectionRoughest; // what is rougher has none
   float reflectionIntensity;
   float near;
+
+  vec2 lens; // blurRadius's, for the particles that are drawn over the scene
 };
 layout(buffer_reference, scalar) readonly buffer Frame { FrameData data; };
 

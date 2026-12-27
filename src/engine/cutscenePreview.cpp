@@ -47,10 +47,7 @@ void CutscenePreview::show(std::shared_ptr<const Cutscene> scene, float time, bo
 }
 
 std::optional<ShotSpace::Anchor> CutscenePreview::anchorOf(const std::string &name) const {
-  if (name.empty())
-    return std::nullopt;
-  const Transform *transform = m_engine.tryGet<Transform>(m_engine.find(name).id());
-  return transform ? std::optional(ShotSpace::Anchor::of(*transform)) : std::nullopt;
+  return ::anchorOf(m_engine, m_engine.find(name));
 }
 
 ShotSpace CutscenePreview::space(const Cutscene::Shot &shot) const {
@@ -60,7 +57,7 @@ ShotSpace CutscenePreview::space(const Cutscene::Shot &shot) const {
         return place.at;
     return anchorOf(name);
   };
-  return {placed(shot.around), placed(shot.target)};
+  return ShotSpace::of(shot, placed);
 }
 
 void CutscenePreview::pose() {
@@ -145,7 +142,7 @@ std::optional<Camera> CutscenePreview::viewAt(int index, float time, const Camer
     return *from;
   };
   placeAt(time);
-  const ShotSpace space{anchorOf(shot.around), anchorOf(shot.target)};
+  const ShotSpace space = ShotSpace::of(shot, [this](const std::string &name) { return anchorOf(name); });
   if (!space.holds(shot))
     return before(); // nobody to look at: what was seen stays
   Camera view = shotView(shot, into, space, game, game.fov);
@@ -203,10 +200,11 @@ void CutscenePreview::place() {
 
   m_places.clear();
   for (const Cutscene::Shot &shot : m_scene->shots)
-    for (const std::string *name : {&shot.around, &shot.target})
-      if (!name->empty() &&
-          std::none_of(m_places.begin(), m_places.end(), [&](const Place &place) { return place.name == *name; }))
-        m_places.push_back({*name, anchorOf(*name)});
+    ShotSpace::of(shot, [this](const std::string &name) {
+      if (std::none_of(m_places.begin(), m_places.end(), [&](const Place &place) { return place.name == name; }))
+        m_places.push_back({name, anchorOf(name)});
+      return std::optional<ShotSpace::Anchor>();
+    });
 }
 
 void CutscenePreview::restore() {

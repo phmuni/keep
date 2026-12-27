@@ -113,6 +113,10 @@
 					<div class="choice">{{ labels.volumetricFog }}</div>
 					<button class="step" data-event-click="step('volumetricFog', 1)">&gt;</button>
 				</div>
+				<!-- What a camera has out of focus, where a scene or a cutscene has it so -->
+				<button class="toggle" data-class-on="settings.depthOfField" data-event-click="toggle('depthOfField')">
+					Focus blur <span class="state">{{ labels.depthOfField }}</span>
+				</button>
 			</div>
 		</div>
 

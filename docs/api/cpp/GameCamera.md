@@ -89,3 +89,20 @@ How far the sun's shadows go (80 unless the camera says otherwise); farther is l
 float shadowDistance() const;
 void setShadowDistance(float distance);
 ```
+
+### `setFocus`
+
+Depth of field: what is not at that distance is blurred, the more the farther from it. `blur` is how much, 0 to 1: with 0 all is sharp again. It comes in over `seconds` from what is seen now; real ones, whatever the time scale, but not while the game is paused. `target`: the distance is that to its middle, wherever it goes. Asked again for the same, it goes on. The camera has it as its scene says again when another scene takes the place of the open ones. Whether it is drawn at all is the player's (GameGraphics::setDepthOfField).
+
+```cpp
+void setFocus(float distance, float blur, float seconds = 0.0f);
+void setFocus(const GameEntity &target, float blur, float seconds = 0.0f);
+```
+
+### `focus`
+
+What is seen now (all sharp with no camera)
+
+```cpp
+CameraFocus focus() const;
+```

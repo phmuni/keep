@@ -32,7 +32,8 @@ Cutscene::Shot CutsceneWindow::shotOf(int shot) const {
       *into = own[name].get<std::string>();
   for (int key = 0; key < m_document.keyCount(shot); ++key) {
     const CutsceneDocument::View view = m_document.key(shot, key);
-    made.keys.push_back({view.position, view.look, view.fov, m_document.keyTime(shot, key)});
+    made.keys.push_back(
+        {view.position, view.look, view.fov, m_document.keyTime(shot, key), view.blur, view.focus, view.focusOn});
   }
   return made;
 }
@@ -81,12 +82,23 @@ bool CutsceneWindow::addShotFromView(Engine &engine) {
   return true;
 }
 
+std::optional<CutsceneDocument::View> CutsceneWindow::viewInPlaceOf(Engine &engine, const Selection &key) const {
+  std::optional<CutsceneDocument::View> view =
+      viewNow(engine, shotOf(key.index), lookDistance(engine, key.index, key.key));
+  if (view) { // the editor's own view has nothing out of focus
+    const CutsceneDocument::View was = m_document.key(key.index, key.key);
+    view->blur = was.blur;
+    view->focus = was.focus;
+    view->focusOn = was.focusOn;
+  }
+  return view;
+}
+
 bool CutsceneWindow::addKeyFromView(Engine &engine) {
   const Selection what = m_document.selected();
   if (what.in != In::Shots)
     return false;
-  const std::optional<CutsceneDocument::View> view =
-      viewNow(engine, shotOf(what.index), lookDistance(engine, what.index, what.key));
+  const std::optional<CutsceneDocument::View> view = viewInPlaceOf(engine, what);
   return view && m_document.addKey(what.index, what.key, *view);
 }
 
@@ -94,8 +106,7 @@ bool CutsceneWindow::setKeyFromView(Engine &engine) {
   const Selection what = m_document.selected();
   if (what.in != In::Shots)
     return false;
-  const std::optional<CutsceneDocument::View> view =
-      viewNow(engine, shotOf(what.index), lookDistance(engine, what.index, what.key));
+  const std::optional<CutsceneDocument::View> view = viewInPlaceOf(engine, what);
   return view && m_document.setKey(what.index, what.key, *view);
 }
 

@@ -1,0 +1,68 @@
+#version 460
+// Depth of field (see depthOfField.h), first step: the scene at half its size, and in alpha how blurred each pixel is
+// (blurRadius, in pixels of this size). Of the four pixels it is made of, the most blurred says how much, and those
+// that are not as blurred count less: what is in focus is not to spread into what is behind it.
+// Of each tile of 8x8 it also says how blurred the most blurred is, and how much the blur changes from one pixel to the
+// next at most, where one of them is in focus (an edge, or nothing).
+
+#include "images.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(push_constant, scalar) uniform Push {
+  Texture scene;
+  Texture depth;
+  Texture seeThrough;
+  Texture target;
+  Texture tiles;
+  vec2 depthInfo; // viewDepth's
+  vec2 lens;
+} push;
+
+#include "dofDepth.glsl"
+
+shared vec2 found[64];
+
+vec2 prepare(ivec2 place) {
+  const ivec2 first = place * 2, last = textureSize(sampler2DOf(push.scene), 0) - 1;
+  const ivec2 a = min(first, last), d = min(first + 1, last), b = ivec2(d.x, a.y), c = ivec2(a.x, d.y);
+  const vec4 blurs = vec4(blurAt(a), blurAt(b), blurAt(c), blurAt(d));
+  // The least blurred beside each: the smooth edge of what is in focus is half on the pixels behind it
+  const vec4 beside = vec4(blurAt(a - ivec2(1, 0)), blurAt(d + ivec2(1, -1)), blurAt(c - ivec2(1, 0)), blurAt(d + ivec2(1, 0)));
+  const vec4 above = vec4(blurAt(a - ivec2(0, 1)), blurAt(b - ivec2(0, 1)), blurAt(c + ivec2(0, 1)), blurAt(d + ivec2(0, 1)));
+  const float nearest = min(min(blurs.x, blurs.y), min(blurs.z, blurs.w));
+  const float farthest = max(max(blurs.x, blurs.y), max(blurs.z, blurs.w));
+  const float blur = -nearest > farthest ? nearest : farthest;
+
+  const vec3 ca = texelFetch(sampler2DOf(push.scene), a, 0).rgb, cb = texelFetch(sampler2DOf(push.scene), b, 0).rgb;
+  const vec3 cc = texelFetch(sampler2DOf(push.scene), c, 0).rgb, cd = texelFetch(sampler2DOf(push.scene), d, 0).rgb;
+  // A pixel far brighter than the others does not decide alone either: it would flicker as it moves
+  const vec4 brightest = vec4(max(ca.r, max(ca.g, ca.b)), max(cb.r, max(cb.g, cb.b)), max(cc.r, max(cc.g, cc.b)),
+                              max(cd.r, max(cd.g, cd.b)));
+  const vec4 least = min(min(abs(beside), abs(above)), abs(blurs));
+  const float most = max(abs(blur), 1e-3);
+  const vec4 edges = mix(max(least / most, 1e-2), vec4(1.0), lessThan(blurs, vec4(0.0)));
+  vec4 weights = max(1.0 - abs(blurs - blur) / most, 1e-3) * edges / (1.0 + max(brightest, 0.0));
+  weights /= weights.x + weights.y + weights.z + weights.w;
+  const vec3 color = ca * weights.x + cb * weights.y + cc * weights.z + cd * weights.w;
+  imageStore(image2DOf(push.target), place, vec4(clamp(color, 0.0, 60000.0), blur));
+
+  const vec4 lows = min(min(beside, above), blurs), highs = max(max(beside, above), blurs);
+  const float low = min(min(lows.x, lows.y), min(lows.z, lows.w)), high = max(max(highs.x, highs.y), max(highs.z, highs.w));
+  // (where all is out of focus, on the same side of it, nothing has an edge to keep: reading one pixel at a time there
+  // would only make a slanted one uneven)
+  return vec2(max(-nearest, farthest), low >= 1.0 || high <= -1.0 ? 0.0 : high - low);
+}
+
+void main() {
+  const ivec2 place = ivec2(gl_GlobalInvocationID.xy);
+  const bool inside = all(lessThan(place, imageSize(image2DOf(push.target)))); // the last groups reach past the edges
+  found[gl_LocalInvocationIndex] = inside ? prepare(place) : vec2(0.0);
+  barrier();
+  if (gl_LocalInvocationIndex != 0)
+    return;
+  vec2 most = vec2(0.0);
+  for (int i = 0; i < 64; ++i)
+    most = max(most, found[i]);
+  imageStore(image2DOf(push.tiles), ivec2(gl_WorkGroupID.xy), vec4(most, 0.0, 0.0));
+}

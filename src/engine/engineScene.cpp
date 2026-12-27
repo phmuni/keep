@@ -406,6 +406,7 @@ void Engine::openNewScene() {
   clearDecals();     // as loading a scene does: nothing of the old place is drawn in the new one
   m_cutscene.stop(); // it was about the old place
   m_graphics.clearScreenEffects();
+  m_camera.clearFocus();
   m_systemManager.getSystem<CameraSystem>().setEditorView(std::nullopt);
   m_systemManager.getSystem<RenderSystem>().invalidateTemporalHistory();
   m_editing.clearHistory();
@@ -542,6 +543,7 @@ void Engine::openPending(PendingScene request) {
     clearDecals();
     m_cutscene.stop();
     m_graphics.clearScreenEffects();
+    m_camera.clearFocus();
     m_systemManager.getSystem<CameraSystem>().setEditorView(std::nullopt); // where it was in the old level
     m_camera.applyRememberedFollow();
     m_editing.forgetSavedScenes();

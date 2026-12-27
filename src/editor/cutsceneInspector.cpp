@@ -376,6 +376,56 @@ void CutsceneWindow::drawTime(const Selection &what) {
 
 // --- The views of a shot ---------------------------------------------------------------------------------------------
 
+bool CutsceneWindow::drawFocus(Engine &engine, const Selection &key, CutsceneDocument::View &view) {
+  bool changed = ImGui::SliderFloat("Blur", &view.blur, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+  tip("Of what is out of focus: at 0 all is sharp");
+  if (!(view.blur > 0.0f))
+    return changed;
+  enum { LookedAt, Distance, OfEntity };
+  int on = !view.focusOn.empty() ? OfEntity : view.focus > 0.0f ? Distance : LookedAt;
+  const char *shown = on == OfEntity ? view.focusOn.c_str() : on == Distance ? "A distance" : "What it looks at";
+  const auto choose = [&](float distance, const std::string &entity) {
+    view.focus = distance;
+    view.focusOn = entity;
+    changed = true;
+  };
+  if (ImGui::BeginCombo("In focus", shown)) {
+    if (ImGui::Selectable("What it looks at", on == LookedAt))
+      choose(0.0f, "");
+    if (ImGui::Selectable("A distance", on == Distance) && on != Distance)
+      choose(lookDistance(engine, key.index, key.key), "");
+    static const CutsceneField kEntity = {"focus", "In focus", Kind::Entity, ""};
+    const std::vector<std::string> names = suggestions(engine, key, kEntity);
+    if (!names.empty())
+      ImGui::SeparatorText("An entity");
+    for (const std::string &name : names) {
+      ImGui::PushID("entity");
+      if (ImGui::Selectable(name.c_str(), name == view.focusOn))
+        choose(0.0f, name);
+      ImGui::PopID();
+    }
+    ImGui::EndCombo();
+  }
+  if (ImGui::BeginDragDropTarget()) {
+    if (const ImGuiPayload *dropped = ImGui::AcceptDragDropPayload("ENTITY")) {
+      Entity entity = -1;
+      std::memcpy(&entity, dropped->Data, sizeof(Entity));
+      if (const Name *name = engine.tryGet<Name>(entity); name && !name->name.empty())
+        choose(0.0f, name->name);
+    }
+    ImGui::EndDragDropTarget();
+  }
+  tip("What is nearer or farther than it is blurred. From one view to the next the focus goes over.");
+  if (view.focus > 0.0f) {
+    changed = ImGui::DragFloat("Distance", &view.focus, 0.05f, 0.05f, 1.0e5f, "%.4g", ImGuiSliderFlags_AlwaysClamp) ||
+              changed;
+    tip("From the camera");
+  } else if (!view.focusOn.empty() && !engine.find(view.focusOn).valid()) {
+    warn("No entity of the open scene has this name");
+  }
+  return changed;
+}
+
 void CutsceneWindow::drawShot(Engine &engine, int shot) {
   const bool frozen = engine.editing().isFrozen();
   ImGui::SeparatorText("Views");
@@ -427,6 +477,7 @@ void CutsceneWindow::drawShot(Engine &engine, int shot) {
   } else {
     ImGui::TextDisabled("Zoom: the game camera's");
   }
+  changed = drawFocus(engine, {In::Shots, shot, key}, view) || changed;
   if (changed)
     m_document.setKey(shot, key, view);
 

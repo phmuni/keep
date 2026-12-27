@@ -8,6 +8,7 @@
 #include "foundation/ecs/systemManager.h"
 #include "rendering/clusteredLights.h"
 #include "rendering/cubemaps.h"
+#include "rendering/depthOfField.h"
 #include "rendering/depthPrepass.h"
 #include "rendering/ibl.h"
 #include "rendering/lightProbes.h"
@@ -177,6 +178,13 @@ public:
   // How finely the scene's volumetric fog is drawn, or not at all (see volumetricFog.h)
   void setVolumetricFogQuality(VolumetricFogQuality quality);
   VolumetricFogQuality volumetricFogQuality() const { return m_fogQuality; }
+  // Whether what a camera has out of focus is blurred (see depthOfField.h). On by default; the camera says how much.
+  void setDepthOfFieldEnabled(bool enabled);
+  bool depthOfFieldEnabled() const { return m_depthOfFieldEnabled; }
+  const DepthOfField &depthOfField() const { return m_depthOfField; }
+  bool holdsSeeThroughDepth() const {
+    return bool(m_seeThroughDepth.depth());
+  } // taken for it, while something needs it
   // Clustered lighting (see clusteredLights.h): the light buffers and what the last view put in them. The heat map
   // colors the scene by how many lights each pixel's cluster has (an editor aid).
   void setLightHeatMap(bool enabled) { m_lightHeatMap = enabled; }
@@ -344,6 +352,11 @@ private:
   float m_beforeShaderTime = 0.0f;
   VolumetricFogRenderer m_fog;
   VolumetricFogQuality m_fogQuality = VolumetricFogQuality::Medium;
+  DepthOfField m_depthOfField;
+  DepthPrepass m_seeThroughDepth; // for it
+  int m_seeThroughRested = 0;     // frames since it was used
+  void restSeeThroughDepth();
+  bool m_depthOfFieldEnabled = true;
 
   ClusteredLights m_clusters;
   bool m_lightHeatMap = false;

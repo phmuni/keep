@@ -713,6 +713,20 @@ Whether the player setting permits screen-space reflections (default true).
 
 Returns `boolean`.
 
+### `engine.setDepthOfField(enabled)`
+
+Whether what a camera has out of focus is blurred (camera.setFocus, the views of a cutscene): the player's setting, on by default. It costs nothing while all is in focus.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `enabled` | `boolean` |  |
+
+### `engine.depthOfField()`
+
+Whether what is out of focus is blurred.
+
+Returns `boolean`.
+
 ### `engine.ssrActive()`
 
 Whether screen-space reflections are effectively active for the current scene (player flag AND scene Skybox).

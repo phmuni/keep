@@ -226,7 +226,7 @@ void EngineEditing::applyPlayModeRequest() {
     // while testing, and Stop brings back the scene as it is now.
     m_openCheckpoint.reset();
     m_historyRequest.reset();
-    m_playSnapshot = std::make_unique<SceneSnapshot>(captureScene());
+    m_engine.m_camera.withOwnFocus([this] { m_playSnapshot = std::make_unique<SceneSnapshot>(captureScene()); });
     m_playView = m_engine.m_systemManager.getSystem<CameraSystem>().editorView();
     m_playSlot = m_engine.m_systemManager.getSystem<GameProgress>().slot();
     // Its materials stay alive, and count as used: a game changing one during play changes a copy
@@ -268,6 +268,7 @@ void EngineEditing::applyPlayModeRequest() {
     m_engine.m_cutscene.stop();
     m_engine.clearDecals();
     m_engine.m_graphics.clearScreenEffects();
+    m_engine.m_camera.clearFocus();
     // The slot in use at Play, as last written: what the session did and did not write is forgotten
     m_engine.m_systemManager.getSystem<GameProgress>().reopen(m_playSlot);
     refreshPinnedMaterials();

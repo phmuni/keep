@@ -92,7 +92,7 @@ project's and the player's choices and use the defaults.
 
 - **Pipeline.** The lit passes draw into a multisampled RGBA16F color and depth target. It is resolved
   as its pass ends into the single-sample scene texture and depth texture that everything after reads (tone mapping,
-  bloom). Then: TAA, when on (on the HDR scene; with TAAU its output is already at screen size) -> the particles that are lit or
+  bloom). Then: the [depth of field](camera.md#depth-of-field), when something is out of focus -> TAA, when on (on the HDR scene; with TAAU its output is already at screen size) -> the particles that are lit or
   glow -> tone map -> the other particles and trails
   (display space, not multisampled) -> FXAA -> FSR (EASU, then RCAS; not with TAA) -> composite with the bloom -> screen.
   The bloom is added after the upscale, at screen size: it is soft light that sharpening should not touch. FXAA runs

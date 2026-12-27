@@ -6,12 +6,13 @@
 #include "frame.glsl"
 
 layout(location = 0) out vec4 vColor;
-layout(location = 1) out float vAcross;
+layout(location = 1) out vec2 vAcross; // across, blur
 
 struct TrailVertex {
   vec3 position;
   vec4 color;
-  float across; // 0 at the edge's start, 1 at its tip
+  float across; // 0 at the edge's start, 1 at its tip; past them where it is blurred
+  float blur;   // how far, as a share of the edge
 };
 layout(buffer_reference, scalar) readonly buffer TrailVertices { TrailVertex at[]; };
 
@@ -26,6 +27,6 @@ void main() {
   const float fade = throughFog(frame.fog, length(vertex.position - frame.eye)) *
                      throughAir(frame.air, frame.eye, vertex.position);
   vColor = vec4(vertex.color.rgb, vertex.color.a * fade);
-  vAcross = vertex.across;
+  vAcross = vec2(vertex.across, vertex.blur);
   gl_Position = frame.viewProjection * vec4(vertex.position, 1.0);
 }

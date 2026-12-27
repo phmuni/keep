@@ -157,6 +157,29 @@ Sets how far the sun's shadows go (80 unless the scene says otherwise). Farther 
 | --- | --- | --- |
 | `distance` | `number` |  |
 
+### FocusOptions
+
+| Field | Type | |
+| --- | --- | --- |
+| `on` | `Entity` (optional) | What is in focus: the distance is that to its middle, wherever it goes |
+| `distance` | `number` (optional) | Or how far from the camera, in world units |
+| `blur` | `number` (optional) | How blurred what is nearer or farther gets, 0 to 1. Defaults to 0: all is sharp again |
+| `time` | `number` (optional) | Seconds to come in from what is seen now: real ones, whatever the time scale. Defaults to 0 |
+
+### `camera.setFocus(focus)`
+
+Depth of field: what is not at the distance in focus is blurred, the more the farther from it. `false` makes all sharp at once, `{ time = 0.4 }` over that time. Asked again for the same, it goes on. The camera has it as its scene says again when another scene takes the place of the open ones. The player may have it off (engine.setDepthOfField).
+
+| Argument | Type | |
+| --- | --- | --- |
+| `focus` | `FocusOptions\|false` |  |
+
+### `camera.focus()`
+
+What is in focus now, and how blurred the rest is (0: all is sharp).
+
+Returns `{ distance: number, blur: number }`.
+
 ### `camera.setFov(degrees)`
 
 Sets the vertical field of view in degrees (between 1 and 179).

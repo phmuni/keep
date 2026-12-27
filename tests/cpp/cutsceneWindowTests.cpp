@@ -577,6 +577,47 @@ TEST_CASE(cutscene_window_takes_views_from_the_scene) {
   whileEditing(engine, steps, frozen);
 }
 
+// What a view has in focus: chosen in the window, seen in the preview, and kept when the view is taken again
+TEST_CASE(cutscene_window_sets_what_is_in_focus) {
+  sceneCamera(engine);
+  engine.create("Boss", Desc("box").at(0, 0, 4));
+  openScene(engine, steps, "cutscene_window_focus",
+            R"({"shots": [{"seconds": 2, "position": [0, 0, 10], "look": [0, 0, 0], "fov": 60, "blur": 0.5}]})");
+  Engine *game = &engine;
+  const auto frozen = testing::FrozenSteps::make();
+  frozen->step([=] {
+    documentOf(*game).select({In::Shots, 0, 0});
+    windowOf(*game).seek(1.0f);
+  });
+  frozen->step([=] {
+    CHECK_NEAR(seen(*game).focus.blur, 0.5f, 1e-4f);
+    CHECK_NEAR(seen(*game).focus.distance, 10.0f, 1e-3f); // what it looks at
+    CHECK_NEAR(game->activeCamera()->focus.blur, 0.0f, 1e-6f);
+    // A list only opens from a field in sight
+    if (ImGuiWindow *side = testing::widgets::window("##cutsceneSide"))
+      ImGui::SetScrollY(side, side->ScrollMax.y * 0.7f);
+  });
+  frozen->step(
+      [=] { testing::widgets::press("##cutsceneSide", {static_cast<int>(In::Shots), 0, std::string("In focus")}); });
+  frozen->step([=] { testing::widgets::press("##Combo_", {std::string("entity"), std::string("Boss")}); });
+  frozen->step([=] {
+    CHECK_EQ(documentOf(*game).key(0, 0).focusOn, std::string("Boss"));
+    CHECK_NEAR(seen(*game).focus.distance, 6.0f, 1e-3f);
+    windowOf(*game).showPreview(false, true);
+  });
+  frozen->step([=] {
+    CHECK_NEAR(seen(*game).focus.blur, 0.0f, 1e-6f); // the editor's own view is sharp
+    fly(*game, glm::vec3(1, 0, 12), glm::vec3(1, 0, 0));
+    CHECK(windowOf(*game).setKeyFromView(*game));
+    CHECK(windowOf(*game).addKeyFromView(*game));
+    for (int key : {0, 1}) {
+      CHECK_NEAR(documentOf(*game).key(0, key).blur, 0.5f, 1e-6f);
+      CHECK_EQ(documentOf(*game).key(0, key).focusOn, std::string("Boss"));
+    }
+  });
+  whileEditing(engine, steps, frozen);
+}
+
 // The handle on a view, over the scene: it follows the drag, in the space of what the shot moves with, as one step
 TEST_CASE(cutscene_window_drags_a_view_in_the_scene_input) {
   sceneCamera(engine);

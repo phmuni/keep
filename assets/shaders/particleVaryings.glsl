@@ -9,3 +9,4 @@ layout(location = 6) flat VARYING float vDepth;    // how far in front of the ca
 layout(location = 7) flat VARYING float vSoftness; // over how far it fades out to what is behind it
 layout(location = 8) VARYING vec3 vLight;          // in the scene: what its color is times, linear
 layout(location = 9) flat VARYING float vFogged;   // and how much of the fog's color it has
+layout(location = 10) flat VARYING float vBlurred; // out of focus: how far from its edges it is whole, 0 to 1

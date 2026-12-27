@@ -154,6 +154,11 @@ public:
   void setSsrSettings(const SsrSettings &settings);
   SsrSettings ssrSettings();
 
+  // Whether what a camera has out of focus is blurred (GameCamera::setFocus, the views of a cutscene, a Camera's
+  // `focus`): the player's setting, on by default. It costs nothing while all is in focus.
+  void setDepthOfField(bool enabled);
+  bool depthOfField();
+
   // Levels of detail: models far enough that a simplified version of their mesh differs from the original by under
   // about a pixel are drawn with it (Mesh::lodCount, Model::lod). The bias scales that pixel: 1 by default, above 1
   // takes coarser versions sooner (faster, less exact), below 1 later, 0 turns them off. Clamped to 0..8.

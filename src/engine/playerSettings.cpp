@@ -431,6 +431,10 @@ struct PlayerSettings::Impl {
       add(std::move(setting));
     }
 
+    addToggle(
+        "depthOfField", "engine.depthOfField", [this] { return engine.graphics().depthOfField(); },
+        [this](bool on) { engine.graphics().setDepthOfField(on); });
+
     {
       Setting setting;
       setting.name = "lodBias";

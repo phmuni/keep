@@ -67,6 +67,10 @@ struct Key {
   glm::vec3 look{0.0f};
   float fov = 0.0f;  // degrees; 0: the game camera's
   float time = 0.0f; // seconds into the shot
+  float blur = 0.0f; // of what is out of focus, 0 to 1 (CameraFocus)
+  // In focus is what it looks at, unless it says a distance (not 0) or the name of an entity
+  float focus = 0.0f;
+  std::string focusOn;
 };
 // One view after another: a shot is on until the next begins, held where it ended if it is over before
 struct Shot {
@@ -79,8 +83,15 @@ struct Shot {
   std::vector<Key> keys; // one: still; more: a smooth path through them. Never empty, their times rising
   int source = -1;       // its place in the file's list; -1 for one made in code
 
-  // Its key at some seconds into it, along the path. Keys without a field of view take `fov`.
+  // Its key at some seconds into it, along the path. Keys without a field of view take `fov`. What is in focus is
+  // not in it: that is between the two it is between (see shotView).
   Key sample(float seconds, float fov) const;
+  struct Between {
+    size_t from = 0, to = 0; // the same one before the first and past the last
+    float share = 0.0f;
+    float time = 0.0f; // on the path, which `ease` makes another than what was asked for
+  };
+  Between between(float seconds) const;
 };
 struct Event {
   enum class Type { Animation, Trigger, Sound, Move, Effect, Shake, Call };

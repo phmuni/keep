@@ -427,6 +427,7 @@ under the key it has always had, so saves from before keep working.
 | `ssaoQuality` | choice | `"low"`, `"medium"`, `"high"` | `engine.ssaoQuality` |
 | `ssaoMethod` | choice | `"ssao"`, `"gtao"` | `engine.ssaoMethod` |
 | `volumetricFog` | choice | `"off"`, `"low"`, `"medium"`, `"high"` | `engine.volumetricFog` |
+| `depthOfField` | bool | | `engine.depthOfField` |
 | `ssr` | bool | | `engine.ssr` |
 | `ssrQuality` | choice | `"low"`, `"medium"`, `"high"` | `engine.ssrQuality` |
 | `ssrHalfResolution` | bool | | `engine.ssrHalfResolution` |

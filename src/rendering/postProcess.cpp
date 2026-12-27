@@ -281,7 +281,7 @@ bool PostProcess::beginDisplay(const Settings &settings) {
 void PostProcess::endDisplay() { gpu::endPass(); }
 
 void PostProcess::beginOverScene(bool verticesRead) {
-  if (m_shown) {
+  if (m_shown && !m_mayDrawOver) {
     ensureTarget(m_over, "scene and particles", kSceneFormat, sizeOf(m_shown));
     gpu::copy(m_shown, m_over);
     m_shown = m_over;

@@ -17,9 +17,9 @@ test.run(function()
 
   -- The registry
   local names = settings.names()
-  test.eq(#names, 23)
+  test.eq(#names, 24)
   for _, name in ipairs({ "masterVolume", "musicVolume", "effectsVolume", "fullscreen", "vsync", "resolution",
-                          "renderScale", "msaa", "fxaa", "fsr", "fsrSharpness", "ssao", "ssaoQuality", "ssaoMethod", "lodBias",
+                          "renderScale", "msaa", "fxaa", "fsr", "fsrSharpness", "ssao", "ssaoQuality", "ssaoMethod", "depthOfField", "lodBias",
                           "taa", "ssr", "ssrQuality", "ssrHalfResolution", "volumetricFog",
                           "occlusionCulling", "dynamicResolution", "targetFps" }) do
     test.ok(settings.has(name), name .. " is a setting")
@@ -113,6 +113,10 @@ test.run(function()
   settings.set("volumetricFog", "off")
   test.eq(engine.volumetricFogQuality(), "off")
   test.eq(save.get("engine.volumetricFog"), "off")
+  test.eq(settings.get("depthOfField"), true)
+  settings.set("depthOfField", false)
+  test.eq(engine.depthOfField(), false)
+  test.eq(save.get("engine.depthOfField"), false)
   test.eq(settings.choices("ssrQuality"), { "Low", "Medium", "High" })
   settings.set("ssrQuality", "high")
   settings.set("ssrHalfResolution", false)

@@ -537,6 +537,16 @@ bool EditorUISystem::renderCameraInspector(Entity entity, SystemManager &systemM
                    ImGuiSliderFlags_AlwaysClamp);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("How far the sun's shadows go: farther is less sharp up close");
+  ImGui::SliderFloat("Blur##ce", &cam.focus.blur, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Of what is out of focus (depth of field): at 0 all is sharp.\n"
+                      "Seen through this camera, not where the editor flies by itself.");
+  if (cam.focus.blur > 0.0f) {
+    ImGui::DragFloat("Focus distance##ce", &cam.focus.distance, 0.05f, 0.05f, 1.0e5f, "%.4g",
+                     ImGuiSliderFlags_AlwaysClamp);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("How far from the camera what is sharp is");
+  }
   ImGui::DragFloat("Move speed##ce", &cam.moveSpeed, 0.1f, 0.5f, 50.0f);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Of the free camera, when the game is flown through (Settings > Camera).\n"

@@ -84,6 +84,32 @@ void LuaBindings::bindGame() {
   camera.set_function("shadowDistance", &GameCamera::shadowDistance, &engine.camera());
   camera.set_function("setShadowDistance", &GameCamera::setShadowDistance, &engine.camera());
 
+  // camera.setFocus({ on = npc, blur = 0.6, time = 0.4 }) or { distance = 6, ... }; without a blur, or false, all is
+  // sharp again
+  camera.set_function("setFocus", [this](sol::object settings) {
+    if (settings.is<bool>() && !settings.as<bool>()) {
+      engine.camera().setFocus(engine.camera().focus().distance, 0.0f);
+      return;
+    }
+    if (!settings.is<sol::table>())
+      throw std::runtime_error("camera.setFocus: a table of settings, or false");
+    const sol::table options = settings.as<sol::table>();
+    const float blur = fieldOr(options, "blur", 0.0f), time = fieldOr(options, "time", 0.0f);
+    const sol::object on = options["on"], distance = options["distance"];
+    if (on.is<GameEntity>())
+      engine.camera().setFocus(on.as<GameEntity>(), blur, time);
+    else if (on.valid() && on.get_type() != sol::type::lua_nil)
+      throw std::runtime_error("camera.setFocus: `on` is an entity");
+    else if (blur > 0.0f && distance.get_type() != sol::type::number)
+      throw std::runtime_error("camera.setFocus: a blur needs what is in focus, `on` (an entity) or `distance`");
+    else
+      engine.camera().setFocus(fieldOr(options, "distance", engine.camera().focus().distance), blur, time);
+  });
+  camera.set_function("focus", [this] {
+    const CameraFocus focus = engine.camera().focus();
+    return lua.create_table_with("distance", focus.distance, "blur", focus.blur);
+  });
+
   // time: the scale and pause, the game clock, timers
   sol::table time = lua.create_named_table("time");
   time.set_function("scale", &GameTime::scale, &engine.time());

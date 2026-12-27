@@ -151,6 +151,8 @@ struct FrameData {
   float reflectionRoughest = 0.0f;
   float reflectionIntensity = 0.0f;
   float near = 0.1f;
+
+  glm::vec2 lens{0.0f};
 };
 
 // --- What a draw is given (draw.glsl) ---
@@ -264,7 +266,8 @@ struct ParticleLook {   // what the particles of an emitter have in common
 struct TrailVertex {
   glm::vec3 position;
   glm::vec4 color;
-  float across; // 0 at the edge's start, 1 at its tip
+  float across; // 0 at the edge's start, 1 at its tip; past them where it is blurred
+  float blur;   // how far, as a share of the edge
 };
 struct ParticlePush {
   uint64_t pass = 0;      // FrameData
@@ -443,6 +446,36 @@ struct BloomUpsamplePush {
   gpu::Texture target;
   glm::vec2 texel{0.0f};
   glm::vec2 pixel{0.0f};
+};
+struct DofPreparePush {
+  gpu::Texture scene;
+  gpu::Texture depth;
+  gpu::Texture seeThrough;
+  gpu::Texture target;
+  gpu::Texture tiles;
+  glm::vec2 depthInfo{0.0f};
+  glm::vec2 lens{0.0f};
+};
+struct DofReachPush {
+  gpu::Texture tiles;
+  gpu::Texture target;
+  int around = 1;
+};
+struct DofGatherPush {
+  gpu::Texture source;
+  gpu::Texture target;
+  gpu::Texture around;
+  glm::vec2 pixel{0.0f};
+  float reach = 1.0f;
+};
+struct DofBlendPush {
+  gpu::Texture scene;
+  gpu::Texture depth;
+  gpu::Texture seeThrough;
+  gpu::Texture blurred;
+  glm::vec2 depthInfo{0.0f};
+  glm::vec2 lens{0.0f};
+  glm::vec2 spread{0.0f};
 };
 struct ExposurePush {
   gpu::Texture scene;

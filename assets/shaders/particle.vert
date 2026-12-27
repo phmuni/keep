@@ -10,6 +10,7 @@
 
 #include "textures.glsl"
 #include "frame.glsl"
+#include "lens.glsl"
 
 layout(location = 0) out vec4 vColor;
 layout(location = 1) out vec2 vCorner; // from -1 to 1
@@ -88,6 +89,7 @@ void main() {
   vSoftness = look.softness;
   vLight = vec3(0.0);
   vFogged = 0.0;
+  vBlurred = 0.0;
 #endif
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // nowhere
 
@@ -130,12 +132,16 @@ void main() {
   color = toLinear(frame.gammaCorrect, clamp(color, 0.0, 1000.0));
 #endif
   vColor = vec4(color, particle.color.a * min(magnification, 1.0) * fade);
-  const float size =
-      clamp(particle.size * sqrt(max(magnification, 1.0)) * (300.0 / -seen.z) * push.scale, 1.0, LARGEST);
+  float size = clamp(particle.size * sqrt(max(magnification, 1.0)) * (300.0 / -seen.z) * push.scale, 1.0, LARGEST);
+  // Out of focus it is as much light, spread over a larger square
+  const float blur = abs(blurRadius(frame.lens, -seen.z)), focused = size;
+  size = min(sqrt(size * size + 4.0 * blur * blur), LARGEST);
+  vColor.a *= focused * focused / (size * size);
   gl_Position = frame.projection * seen;
   vec2 corner = vCorner;
 #ifdef PICTURES
   vDepth = -seen.z;
+  vBlurred = min(2.0 * blur / size, 1.0);
   if (vTexture != 0u) {
     const uvec2 sheet = uvec2(look.sheet & 0xffu, (look.sheet >> 8) & 0xffu);
     const uvec2 at = uvec2(picture.cell % sheet.x, picture.cell / sheet.x);
@@ -147,7 +153,7 @@ void main() {
     const vec2 texels = vec2(textureSize(look.texture, 0)) * vFrame.zw;
     const float longer = max(texels.x, texels.y);
     const float most = floor(max(log2(min(texels.x, texels.y) / 4.0), 0.0));
-    vRead.x = clamp(log2(longer / size), 0.0, most);
+    vRead.x = clamp(log2(longer * max(blur, 1.0) / size), 0.0, most);
     vRead.yz = min(0.5 * exp2(ceil(vRead.x)) / texels, 0.5);
     corner *= texels / longer; // the size is of the longer side
   }

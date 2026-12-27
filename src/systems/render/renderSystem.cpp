@@ -353,6 +353,8 @@ void RenderSystem::shutdown() {
   m_ssr.shutdown();
   m_taa.shutdown();
   m_fog.shutdown();
+  m_depthOfField.shutdown();
+  m_seeThroughDepth.shutdown();
   m_ibl.shutdown();
   m_cubemaps.shutdown();
   m_lightProbes.shutdown();
@@ -775,6 +777,8 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
       prepare(shaderOf(SurfacePass::Motion), motion);
     if (blends) {
       prepare(shaderOf(cutOut ? SurfacePass::LitCutOut : SurfacePass::Transparent), scene, gpu::Blend::Alpha);
+      if (m_depthOfFieldEnabled)
+        prepare(shaderOf(SurfacePass::PrepassCutOut), depth); // see drawSeeThroughDepth
       if (!cutOut && refracting.count(surface) > 0)
         prepare(shaderOf(SurfacePass::Transparent), scene);
       continue;
@@ -826,6 +830,18 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
     m_ssao.ensureShaders(m_ssaoSettings.method);
   if (air && m_fogQuality != VolumetricFogQuality::Off)
     m_fog.ensureShaders();
+  if (m_depthOfFieldEnabled) // a cutscene or a script may ask for it at any time
+    m_depthOfField.ensureShaders();
+}
+
+void RenderSystem::setDepthOfFieldEnabled(bool enabled) {
+  // (what it takes is let go in the frames without it: the last picture is still read, by the reflections)
+  m_depthOfFieldEnabled = enabled;
+}
+
+void RenderSystem::restSeeThroughDepth() {
+  if (m_seeThroughDepth.depth() && ++m_seeThroughRested >= DepthOfField::kRestFrames)
+    m_seeThroughDepth.shutdown();
 }
 
 void RenderSystem::setVolumetricFogQuality(VolumetricFogQuality quality) {

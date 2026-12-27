@@ -1,0 +1,24 @@
+#version 460
+// Depth of field (see depthOfField.h), between its first two steps: for each tile of dofPrepare.comp, the same of all
+// the tiles a blur could reach it from, so that the next step reads no more than what counts there
+
+#include "images.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(push_constant, scalar) uniform Push {
+  Texture tiles;
+  Texture target;
+  int around; // tiles to each side
+} push;
+
+void main() {
+  const ivec2 place = ivec2(gl_GlobalInvocationID.xy), size = imageSize(image2DOf(push.target));
+  if (any(greaterThanEqual(place, size)))
+    return; // the last groups reach past the edges
+  vec2 most = vec2(0.0);
+  for (int y = max(place.y - push.around, 0); y <= min(place.y + push.around, size.y - 1); ++y)
+    for (int x = max(place.x - push.around, 0); x <= min(place.x + push.around, size.x - 1); ++x)
+      most = max(most, texelFetch(sampler2DOf(push.tiles), ivec2(x, y), 0).xy);
+  imageStore(image2DOf(push.target), place, vec4(most, 0.0, 0.0));
+}

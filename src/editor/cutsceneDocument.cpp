@@ -19,6 +19,9 @@ using Json = CutsceneDocument::Json;
 using Kind = CutsceneField::Kind;
 
 constexpr float kMostSeconds = 3600.0f;
+// The fields of a shot that are written after its "seconds"
+const std::initializer_list<std::string_view> kAfterSeconds = {"blend", "ease", "target", "around", "position",
+                                                               "look",  "fov",  "blur",   "focus",  "keys"};
 
 long long writtenAt(const std::string &asset) {
   std::error_code error;
@@ -289,7 +292,7 @@ bool CutsceneDocument::setField(const Selection &what, const std::string &name, 
   else if (what.in == In::File)
     put(own, name, value, {"shots", "events"});
   else if (what.in == In::Shots)
-    put(own, name, value, {"position", "look", "fov", "keys"});
+    put(own, name, value, {"position", "look", "fov", "blur", "focus", "keys"});
   else
     put(own, name, value, {"with"});
   return own != before && changed(m_state.selected);
@@ -306,8 +309,7 @@ bool CutsceneDocument::isTimed(int shot) const {
 // It says how long it is, before what comes after it changes
 void CutsceneDocument::keepSeconds(int shot) {
   if (!json({In::Shots, shot}).contains("seconds")) // (key times end its movement, not the shot)
-    put(at({In::Shots, shot}), "seconds", rounded(reading().shots[static_cast<size_t>(shot)].seconds),
-        {"blend", "ease", "target", "around", "position", "look", "fov", "keys"});
+    put(at({In::Shots, shot}), "seconds", rounded(reading().shots[static_cast<size_t>(shot)].seconds), kAfterSeconds);
 }
 
 // The shots after it in the file that do not say when they begin move along with its end; the next that does say
@@ -361,7 +363,7 @@ bool CutsceneDocument::setShotSeconds(int shot, float seconds) {
   seconds = std::max(std::min(seconds, most), kLeast);
   Json &own = at({In::Shots, shot});
   const Json was = own;
-  put(own, "seconds", rounded(seconds), {"blend", "ease", "target", "around", "position", "look", "fov", "keys"});
+  put(own, "seconds", rounded(seconds), kAfterSeconds);
   if (own.contains("keys") && now > 0.0f)
     for (Json &key : own["keys"])
       if (key.contains("time") && key["time"].is_number())
@@ -411,9 +413,17 @@ CutsceneDocument::View CutsceneDocument::key(int shot, int index) const {
   if (index < 0 || index >= keyCount(shot))
     return {};
   const Json &own = const_cast<CutsceneDocument *>(this)->keyJson(shot, index);
-  const auto fov = own.find("fov");
-  return {vectorOf(own, "position"), vectorOf(own, "look"),
-          fov != own.end() && fov->is_number() ? fov->get<float>() : 0.0f};
+  const auto number = [&own](const char *name) {
+    const auto found = own.find(name);
+    return found != own.end() && found->is_number() ? found->get<float>() : 0.0f;
+  };
+  const auto on = own.find("focus");
+  return {vectorOf(own, "position"),
+          vectorOf(own, "look"),
+          number("fov"),
+          number("blur"),
+          number("focus"),
+          on != own.end() && on->is_string() ? on->get<std::string>() : ""};
 }
 
 float CutsceneDocument::keyTime(int shot, int index) const {
@@ -430,19 +440,31 @@ float CutsceneDocument::keyTime(int shot, int index) const {
 
 namespace {
 void writeView(Json &into, const CutsceneDocument::View &view, bool looks) {
-  put(into, "position", vectorJson(view.position), {"look", "fov", "time", "keys"});
+  put(into, "position", vectorJson(view.position), {"look", "fov", "blur", "focus", "time", "keys"});
   if (looks || view.look != glm::vec3(0.0f))
-    put(into, "look", vectorJson(view.look), {"fov", "time", "keys"});
+    put(into, "look", vectorJson(view.look), {"fov", "blur", "focus", "time", "keys"});
   else
     into.erase("look");
   if (view.fov > 0.0f)
-    put(into, "fov", std::round(static_cast<double>(std::clamp(view.fov, 1.0f, 179.0f)) * 10.0) / 10.0, {"time"});
+    put(into, "fov", std::round(static_cast<double>(std::clamp(view.fov, 1.0f, 179.0f)) * 10.0) / 10.0,
+        {"blur", "focus", "time"});
   else
     into.erase("fov");
+  if (view.blur > 0.0f)
+    put(into, "blur", rounded(std::min(view.blur, 1.0f)), {"focus", "time"});
+  else
+    into.erase("blur");
+  if (!view.focusOn.empty())
+    put(into, "focus", view.focusOn, {"time"});
+  else if (view.focus > 0.0f)
+    put(into, "focus", rounded(std::clamp(view.focus, 0.01f, 1.0e6f)), {"time"});
+  else
+    into.erase("focus");
 }
 
 bool isFinite(const CutsceneDocument::View &view) {
-  const float sum = glm::dot(view.position, glm::vec3(1.0f)) + glm::dot(view.look, glm::vec3(1.0f)) + view.fov;
+  const float sum = glm::dot(view.position, glm::vec3(1.0f)) + glm::dot(view.look, glm::vec3(1.0f)) + view.fov +
+                    view.blur + view.focus;
   return std::isfinite(sum);
 }
 } // namespace
@@ -480,7 +502,7 @@ bool CutsceneDocument::insertShot(int after, Json shot, float seconds, bool mayS
   }
   shot.erase("at");
   if (!shot.contains("seconds") || shot["seconds"] != Json(rounded(seconds)))
-    put(shot, "seconds", rounded(seconds), {"blend", "ease", "target", "around", "position", "look", "fov", "keys"});
+    put(shot, "seconds", rounded(seconds), kAfterSeconds);
   return insert(In::Shots, after + 1, shot);
 }
 
@@ -498,7 +520,7 @@ bool CutsceneDocument::addKey(int shot, int after, const View &view) {
   Json &own = at({In::Shots, shot});
   if (!own.contains("keys")) { // a still one: its view is the first
     Json first = Json::object();
-    for (const char *name : {"position", "look", "fov"})
+    for (const char *name : {"position", "look", "fov", "blur", "focus"})
       if (own.contains(name)) {
         first[name] = own[name];
         own.erase(name);
@@ -564,12 +586,12 @@ bool CutsceneDocument::removeKey(int shot, int index) {
   if (keys.size() == 1) { // still again
     const Json left = keys.front();
     own.erase("keys");
-    for (const char *name : {"position", "look", "fov"})
+    for (const char *name : {"position", "look", "fov", "blur", "focus"})
       if (left.contains(name))
         own[name] = left[name];
   }
   if (!own.contains("seconds"))
-    put(own, "seconds", rounded(seconds), {"blend", "ease", "target", "around", "position", "look", "fov", "keys"});
+    put(own, "seconds", rounded(seconds), kAfterSeconds);
   return changed({In::Shots, shot, std::max(index - 1, 0)});
 }
 

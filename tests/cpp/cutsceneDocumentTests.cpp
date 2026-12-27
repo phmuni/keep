@@ -264,6 +264,32 @@ TEST_CASE(cutscene_document_views_of_a_shot) {
   CHECK_EQ(times(document), std::string("0+6"));
 }
 
+TEST_CASE(cutscene_document_focus_of_a_view) {
+  CutsceneDocument document =
+      opened(R"({"shots": [{"seconds": 3, "position": [0, 0, 5], "look": [0, 1, 0], "blur": 0.5, "focus": "Boss"}]})");
+  View view = document.key(0, 0);
+  CHECK_NEAR(view.blur, 0.5f, 1e-6f);
+  CHECK_EQ(view.focusOn, std::string("Boss"));
+  CHECK(!document.setKey(0, 0, view)); // nothing changed
+  View another = view;
+  another.focusOn.clear();
+  another.focus = 4.0f;
+  CHECK(document.addKey(0, 0, another)); // the first keeps its own, and it goes back when one is left
+  CHECK_EQ(document.json({In::Shots, 0})["keys"].dump(),
+           std::string(R"([{"position":[0.0,0.0,5.0],"look":[0.0,1.0,0.0],"blur":0.5,"focus":"Boss"},)"
+                       R"({"position":[0.0,0.0,5.0],"look":[0.0,1.0,0.0],"blur":0.5,"focus":4.0}])"));
+  CHECK(document.reading().problems.empty());
+  CHECK(document.removeKey(0, 0));
+  CHECK_NEAR(document.key(0, 0).focus, 4.0f, 1e-6f);
+  CHECK(!document.json({In::Shots, 0}).contains("keys"));
+  // What it looks at, and all sharp: neither is written
+  another.focus = another.blur = 0.0f;
+  CHECK(document.setKey(0, 0, another));
+  CHECK(!document.json({In::Shots, 0}).contains("focus") && !document.json({In::Shots, 0}).contains("blur"));
+  another.blur = std::numeric_limits<float>::quiet_NaN();
+  CHECK(!document.setKey(0, 0, another));
+}
+
 TEST_CASE(cutscene_document_events_and_their_fields) {
   CutsceneDocument document = opened(R"({"events": [{"at": 1, "type": "sound", "path": "a.wav"},
                                                     {"at": 3, "type": "call", "name": "wake"}]})");

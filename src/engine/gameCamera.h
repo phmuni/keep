@@ -2,12 +2,14 @@
 // The game API for the active camera: where it looks and how wide. Lua's `camera` table is this class (see
 // scripting/lua), reached from C++ as engine.camera(). The full component is engine.activeCamera().
 
+#include "components/camera.h"
 #include "components/cameraRig.h"
+#include "engine/gameEntity.h"
+#include <functional>
 #include <glm/glm.hpp>
 #include <optional>
 
 class Engine;
-class GameEntity;
 
 class GameCamera {
 public:
@@ -65,11 +67,38 @@ public:
   float shadowDistance() const;
   void setShadowDistance(float distance);
 
+  // Depth of field: what is not at that distance is blurred, the more the farther from it. `blur` is how much, 0 to 1:
+  // with 0 all is sharp again. It comes in over `seconds` from what is seen now; real ones, whatever the time scale,
+  // but not while the game is paused. `target`: the distance is that to its middle, wherever it goes. Asked again for
+  // the same, it goes on. The camera has it as its scene says again when another scene takes the place of the open
+  // ones. Whether it is drawn at all is the player's (GameGraphics::setDepthOfField).
+  void setFocus(float distance, float blur, float seconds = 0.0f);
+  void setFocus(const GameEntity &target, float blur, float seconds = 0.0f);
+  // What is seen now (all sharp with no camera)
+  CameraFocus focus() const;
+
 private:
   friend class Engine; // applyRememberedFollow, after a scene load
+  friend class EngineEditing;
   // Puts the remembered follow request on the active camera when it has no rig
   void applyRememberedFollow();
 
+  struct Focusing {
+    GameEntity camera;
+    CameraFocus own;            // what it had before any was asked for
+    CameraFocus written;        // what it was last given: another one is an edit, which is then its own
+    CameraFocus before, wanted; // `wanted` with the target's distance, when there is one
+    GameEntity target;
+    float seconds = 0.0f, elapsed = 0.0f;
+    bool over = false; // it is there, and follows nothing: who else changes the camera's has the say
+  };
+  void focusOn(const GameEntity &target, CameraFocus wanted, float seconds);
+  void updateFocus(float seconds); // each frame, once the camera is in its place
+  void clearFocus();               // as the scene has it
+  // While it runs the camera has its own focus, not the one a script asked for: to take a snapshot of the scene
+  void withOwnFocus(const std::function<void()> &run);
+
   Engine &m_engine;
   std::optional<CameraRig> m_followRequest;
+  std::optional<Focusing> m_focusing;
 };

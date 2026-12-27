@@ -1572,6 +1572,15 @@ function engine.setSsr(enabled) end
 ---@return boolean
 function engine.ssr() end
 
+---Whether what a camera has out of focus is blurred (camera.setFocus, the views of a cutscene): the player's setting, on
+---by default. It costs nothing while all is in focus.
+---@param enabled boolean
+function engine.setDepthOfField(enabled) end
+
+---Whether what is out of focus is blurred.
+---@return boolean
+function engine.depthOfField() end
+
 ---Whether screen-space reflections are effectively active for the current scene (player flag AND scene Skybox).
 ---@return boolean
 function engine.ssrActive() end
@@ -2001,6 +2010,22 @@ function camera.shadowDistance() end
 ---Sets how far the sun's shadows go (80 unless the scene says otherwise). Farther is less sharp up close.
 ---@param distance number
 function camera.setShadowDistance(distance) end
+
+---@class FocusOptions
+---@field on? Entity What is in focus: the distance is that to its middle, wherever it goes
+---@field distance? number Or how far from the camera, in world units
+---@field blur? number How blurred what is nearer or farther gets, 0 to 1. Defaults to 0: all is sharp again
+---@field time? number Seconds to come in from what is seen now: real ones, whatever the time scale. Defaults to 0
+
+---Depth of field: what is not at the distance in focus is blurred, the more the farther from it. `false` makes all sharp
+---at once, `{ time = 0.4 }` over that time. Asked again for the same, it goes on. The camera has it as its scene says
+---again when another scene takes the place of the open ones. The player may have it off (engine.setDepthOfField).
+---@param focus FocusOptions|false
+function camera.setFocus(focus) end
+
+---What is in focus now, and how blurred the rest is (0: all is sharp).
+---@return { distance: number, blur: number }
+function camera.focus() end
 
 ---Sets the vertical field of view in degrees (between 1 and 179).
 ---@param degrees number

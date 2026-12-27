@@ -261,6 +261,12 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip(
           "How finely fog that the lights show in is drawn, in scenes that have it (Skybox > Volumetric fog)");
+    bool depthOfField = engine.graphics().depthOfField();
+    if (ImGui::Checkbox("Depth of field", &depthOfField))
+      engine.graphics().setDepthOfField(depthOfField);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip(
+          "Blurs what a camera has out of focus (Camera > Blur, the views of a cutscene, camera.setFocus)");
   }
 
   // Views for finding problems: they change what is drawn, not the game

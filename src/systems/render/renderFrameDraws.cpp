@@ -501,6 +501,47 @@ void RenderSystem::Frame::drawTransparent(std::vector<TransparentDraw> &draws, u
   gpu::setDepth(gpu::Compare::LessEqual, true);
 }
 
+gpu::Texture RenderSystem::Frame::drawSeeThroughDepth(uint64_t pass) {
+  constexpr float kHides = 0.5f;
+  bool begun = false;
+  const Shader *bound = nullptr;
+  shaders::Draw draw;
+  draw.pass = pass;
+  for (const TransparentDraw &one : transparentDraws) { // (the soft ones are in the scene's depth)
+    const Material &material = resourceSystem.getMaterial(one.part.material);
+    const bool holes = material.getAlphaMode() == AlphaMode::Mask;
+    // The most it may cover, but where a shader of its own says
+    const float most = one.opacity * (holes || one.part.surface != 0 ? 1.0f : material.getBaseColorFactor().a);
+    const Shader &shader = resourceSystem.surfaceShader(one.part.surface, SurfacePass::PrepassCutOut);
+    if (!(most > kHides) || !shader.isValid())
+      continue;
+    if (!begun) {
+      system.m_seeThroughDepth.begin(size, false);
+      gpu::setDepth(gpu::Compare::LessEqual, true);
+    }
+    begun = true;
+    if (&shader != bound)
+      shader.use(gpu::Blend::None);
+    bound = &shader;
+    gpu::setCulling(!material.isDoubleSided());
+    const MaterialTable::Place &place = system.m_materials.of(one.part.material);
+    draw.instances = gpu::allocateValue(transparentInstances[one.part.instance]);
+    draw.material = place.material;
+    draw.extra = place.params;
+    draw.opacity = one.opacity;
+    draw.alphaCutoff = holes ? material.getAlphaCutoff() : kHides / one.opacity;
+    renderer.drawMesh(resourceSystem.getMesh(one.part.mesh), one.part.firstIndex, one.part.indexCount, draw, 1, false);
+  }
+  gpu::setCulling(true);
+  if (!begun) {
+    system.restSeeThroughDepth();
+    return {};
+  }
+  system.m_seeThroughRested = 0;
+  system.m_seeThroughDepth.end();
+  return system.m_seeThroughDepth.depth();
+}
+
 // The edges of a mesh are made the first time they are asked for, from what the GPU has: not once a pass is open
 void RenderSystem::Frame::prepareEdges() {
   for (const DrawRun &run : system.m_opaqueRuns)

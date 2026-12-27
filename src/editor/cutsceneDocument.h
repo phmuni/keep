@@ -77,6 +77,8 @@ public:
   struct View {
     glm::vec3 position{0.0f}, look{0.0f};
     float fov = 0.0f; // 0: the game camera's
+    float blur = 0.0f, focus = 0.0f;
+    std::string focusOn; // see Cutscene::Key
   };
   int keyCount(int shot) const;
   View key(int shot, int index) const;

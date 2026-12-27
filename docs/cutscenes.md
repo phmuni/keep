@@ -41,7 +41,7 @@ are not seen while it is on.
     { "seconds": 3, "blend": 1, "ease": "easeInOutSine", "keys": [
       { "position": [1.6, 2.2, 6], "look": [0, 1.8, 0], "fov": 50 },
       { "position": [0.3, 1.6, 3.4], "look": [0, 1.5, -4], "fov": 42 } ] },
-    { "seconds": 2.5, "target": "Boss", "around": "Boss", "position": [0.5, 1.9, -1.7], "look": [0, 1.7, 0], "fov": 35 }
+    { "seconds": 2.5, "target": "Boss", "around": "Boss", "position": [0.5, 1.9, -1.7], "look": [0, 1.7, 0], "fov": 35, "blur": 0.8 }
   ],
   "events": [
     { "at": 0.8, "type": "move", "entity": "Gate", "position": [0, 5, 0], "seconds": 2.2 },
@@ -73,7 +73,9 @@ A shot is on until the next one begins. Before the first, the view is the game's
 | `seconds` | How long its movement takes. | until the next one; 3 for the last |
 | `blend` | Seconds to come from what was shown before. | 0: a cut |
 | `position`, `look`, `fov` | A still view: where the camera is, what it looks at, and how wide it sees, in degrees. | the `fov` of the game's camera |
-| `keys` | A list of views, in place of the one above: the camera goes through them on a smooth curve. Each may have a `time`, in seconds into the shot. Two in a row in the same place are a wait. | evenly spread |
+| `blur` | How blurred what is out of focus gets, 0 to 1 ([depth of field](camera.md#depth-of-field)). | 0: all is sharp |
+| `focus` | What is in focus: the name of an entity, wherever it goes, or a distance from the camera. | what it looks at |
+| `keys` | A list of views, in place of the one above: the camera goes through them on a smooth curve. Each may have a `time`, in seconds into the shot. Two in a row in the same place are a wait. With another `focus` in each, the focus goes from one to the other. | evenly spread |
 | `ease` | How the speed changes over the whole path, by the [names of the tweens](scripting.md). | `linear` |
 | `target` | The name of an entity to keep looking at, wherever it goes. `look` is then an offset from it, and may be left out. | |
 | `around` | The name of an entity `position` is relative to: x to its right, y up, z behind it. Without a `target`, `look` is too. | |
@@ -125,7 +127,7 @@ that starts a line of dialogue.
 **To film a shot**, fly to where the camera is to be (right button and WASD) and press **+ Shot**. Fly on and press
 **+ View from here**, and the camera goes from one to the other. **Use this view** puts the selected view where you are
 now. With an entity in **Looks at**, the camera keeps to it wherever it goes; with one in **Moves with**, its views go
-along with it.
+along with it. **Blur** leaves sharp only what is **In focus**: what the view looks at, an entity, or a distance.
 
 **The timeline** has the shots on its first row and a row for each type of event.
 

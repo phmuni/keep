@@ -129,6 +129,17 @@ bool enabled = true;
 std::map<std::string, ScriptValue> values;
 ```
 
+## CameraFocus
+
+What the camera is focused on: what is nearer or farther is blurred, the more the farther from it (the depth of field of a lens). The game's UI never is.
+
+```cpp
+float distance = 10.0f; // world units in front of the camera
+float blur = 0.0f; // 0: everything is sharp; 1: what is far away is as blurred as it gets
+// The same with every value within what can be shown
+CameraFocus clamped() const;
+```
+
 ## Camera
 
 Camera component data for view and projection.
@@ -149,6 +160,7 @@ float viewDistance = 100.0f; // how far it sees, in world units
 // How far the sun's shadows go. They are drawn with the same detail in all, so farther is less sharp up close.
 float shadowDistance = 80.0f;
 float aspectRatio = 16.0f / 9.0f;
+CameraFocus focus;
 // After changing yaw or pitch by hand: points front along them (yaw 0 looks down -Z, positive pitch looks up)
 void updateFront();
 // Places the camera at `from`, facing `target` (yaw and pitch follow, so the free camera continues from there). `up`

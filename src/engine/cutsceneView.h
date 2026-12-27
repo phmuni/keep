@@ -6,19 +6,34 @@
 #include "engine/cutscene.h"
 #include "engine/gameEntity.h"
 #include <glm/glm.hpp>
+#include <map>
 #include <optional>
+#include <string>
 #include <vector>
-
-struct Transform;
 
 // The space a shot's keys are in: the world, or that of the entities it is about
 struct ShotSpace {
   struct Anchor {
     glm::vec3 position{0.0f};
-    float yaw = 0.0f; // degrees
-    static Anchor of(const Transform &transform);
+    float yaw = 0.0f;       // degrees
+    glm::vec3 middle{0.0f}; // see middleOf
   };
-  std::optional<Anchor> around, target; // of the entities that are there
+  std::optional<Anchor> around, target;     // of the entities that are there
+  std::map<std::string, glm::vec3> focused; // the middle of those a key has in focus by their name
+
+  // Of a shot; `find(name)` gives the anchor of an entity, or nothing
+  template <typename Find> static ShotSpace of(const Cutscene::Shot &shot, Find &&find) {
+    ShotSpace space;
+    if (!shot.around.empty())
+      space.around = find(shot.around);
+    if (!shot.target.empty())
+      space.target = find(shot.target);
+    for (const Cutscene::Key &key : shot.keys)
+      if (!key.focusOn.empty() && space.focused.find(key.focusOn) == space.focused.end())
+        if (const std::optional<Anchor> on = find(key.focusOn))
+          space.focused[key.focusOn] = on->middle;
+    return space;
+  }
 
   // Whether the entities the shot names are there
   bool holds(const Cutscene::Shot &shot) const {
@@ -31,7 +46,10 @@ struct ShotSpace {
   glm::vec3 lookFromWorld(const glm::vec3 &look) const;
 };
 
-// A shot some seconds into it, without its blend. `last` is the view before it: what the shot does not say (a lens, a
+// Nothing for one that is not there
+std::optional<ShotSpace::Anchor> anchorOf(Engine &engine, const GameEntity &entity);
+
+// A shot some seconds into it, without its blend. `last` is the view before it: what the shot does not say (a
 // direction when it looks at where it is) stays as there; `fov`: of a key without one.
 Camera shotView(const Cutscene::Shot &shot, float into, const ShotSpace &space, const Camera &last, float fov);
 
@@ -55,5 +73,7 @@ template <typename Has> GameEntity firstWith(const GameEntity &root, Has &&has) 
   }
   return {};
 }
+// The middle of its model, or of the first one below it; where it is without one
+glm::vec3 middleOf(Engine &engine, const GameEntity &entity);
 // The one whose model is animated
 GameEntity animatedEntity(Engine &engine, const GameEntity &root);

@@ -504,6 +504,8 @@ void Engine::updateCameraRigs() {
   // The camera rig last of the movement: it trails where the target ended up this frame
   PROFILE_SCOPE("camera rigs");
   cameraSystem.updateRigs(timeSystem.getDeltaTime(), m_systemManager);
+  if (m_editing.m_playMode != EngineEditing::PlayMode::Editing && !timeSystem.isPaused())
+    m_camera.updateFocus(timeSystem.getUnscaledDeltaTime());
   m_cutscene.updateView(timeSystem.getDeltaTime()); // in place of the game's camera, which goes on under it
   // In real time: a slow motion or a hit stop does not hold a shake still, a pause does
   if (m_editing.m_playMode == EngineEditing::PlayMode::Editing)

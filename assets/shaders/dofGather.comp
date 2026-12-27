@@ -1,0 +1,120 @@
+#version 460
+// Depth of field (see depthOfField.h), second step: every pixel gathers the light of those around it whose blur
+// reaches it. What is behind what is in focus and what is in front of it are gathered apart: the first never spreads
+// over anything nearer, the second does, over all that is behind it (its share of the pixel is in alpha).
+
+#include "images.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(push_constant, scalar) uniform Push {
+  Texture source; // dofPrepare.comp's
+  Texture target;
+  Texture around; // dofReach.comp's
+  vec2 pixel;  // 1 / its size
+  float reach; // the largest blur there may be, in its pixels
+} push;
+
+const float COUNT = 49.0; // with the one in the middle
+const float BESIDE = 4.0; // pixels, as far as dofBlend.frag mixes them
+
+// Whether something is blurred enough to be seen so: below half a pixel of the full size it is not, and must not let
+// any light through
+float seen(float blur) { return clamp((blur - 0.25) / 0.75, 0.0, 1.0); }
+
+vec2 middle;
+float own, sharp;
+vec4 behind = vec4(0.0), before = vec4(0.0); // rgb the light, alpha the weights
+float hides = 0.0;
+
+void gather(vec4 tap, float away) {
+  // Behind: no farther than it is blurred, nor than this pixel is, which hides what is behind it. A pixel that is not
+  // blurred takes what is behind it for the pixels beside it, that mix with this one as they are brought to full size;
+  // one nearer than the focus, for what is seen past its own soft edge.
+  const float reaches = clamp(min(tap.a, own) - away + 1.0, 0.0, 1.0) * clamp(tap.a, 0.0, 1.0);
+  const float shows = clamp(tap.a - own - 0.5, 0.0, 1.0) * clamp(abs(own) + BESIDE - away, 0.0, 1.0);
+  const float weight = mix(reaches, shows, sharp);
+  behind += vec4(tap.rgb, 1.0) * weight;
+  // Before: its light is spread over its whole blur, so the wider the less of it there is in each place
+  const float blur = max(-tap.a, 0.0);
+  const float covers = clamp(blur - away + 1.0, 0.0, 1.0) * seen(blur);
+  const float share = covers * push.reach * push.reach / (COUNT * max(blur * blur, 1.0));
+  before += vec4(tap.rgb, 1.0) * share;
+}
+
+// Between pixels, so that a small light is not missed; but at the edge of what is in focus, one of them alone: with that
+// mixed in, it would shine into what is behind it. Between two that are both blurred, one alone would make a slanted
+// edge uneven.
+vec4 tapAt(vec2 offset) {
+  const vec2 at = clamp(middle + offset * push.pixel, 0.5 * push.pixel, 1.0 - 0.5 * push.pixel);
+  const vec4 smoothed = textureLod(sampler2DOf(push.source), at, 0.0);
+  const vec4 one = texelFetch(sampler2DOf(push.source), ivec2(at / push.pixel), 0);
+  const float changes = min(abs(smoothed.a - one.a) * 24.0, 1.0);
+  if (changes < 0.02)
+    return smoothed;
+  const vec4 mixed = textureGather(sampler2DOf(push.source), at, 3);
+  const float low = min(min(mixed.x, mixed.y), min(mixed.z, mixed.w)), high = max(max(mixed.x, mixed.y), max(mixed.z, mixed.w));
+  const float allBlurred = clamp(max(low, -high), 0.0, 1.0);
+  return mix(smoothed, one, changes * (1.0 - allBlurred));
+}
+
+// (written out: reads in a loop wait for one another on some drivers)
+#define PLAIN(x, y)                                                                                                    \
+  gather(textureLod(sampler2DOf(push.source), middle + vec2(x, y) * push.reach * push.pixel, 0.0),                     \
+         length(vec2(x, y)) * push.reach);
+#define EDGES(x, y) gather(tapAt(vec2(x, y) * push.reach), length(vec2(x, y)) * push.reach);
+#define RING1(TAP)                                                                                                     \
+  TAP(0.1250, 0.0000) TAP(-0.1408, 0.1290) TAP(0.0209, -0.2384) TAP(0.1701, 0.2218)                                    \
+  TAP(-0.3098, -0.0548) TAP(0.2920, -0.1858) TAP(-0.0974, 0.3621) TAP(-0.1852, -0.3566)                                \
+  TAP(0.4010, 0.1465) TAP(-0.4166, 0.1720) TAP(0.2006, -0.4286) TAP(0.1481, 0.4721)
+#define RING2(TAP)                                                                                                     \
+  TAP(-0.4459, -0.2584) TAP(0.5227, -0.1149) TAP(-0.3188, 0.4535) TAP(-0.0736, -0.5681)                                \
+  TAP(0.4517, 0.3807) TAP(-0.6076, 0.0251) TAP(0.4430, -0.4409) TAP(-0.0296, 0.6408)                                   \
+  TAP(-0.4213, -0.5048) TAP(0.6671, 0.0898) TAP(-0.5651, 0.3932) TAP(0.1544, -0.6863)
+#define RING3(TAP)                                                                                                     \
+  TAP(0.3570, 0.6230) TAP(-0.6978, -0.2226) TAP(0.6777, -0.3131) TAP(-0.2935, 0.7014)                                  \
+  TAP(-0.2619, -0.7282) TAP(0.6969, 0.3663) TAP(-0.7740, 0.2040) TAP(0.4399, -0.6841)                                  \
+  TAP(0.1399, 0.8141) TAP(-0.6630, -0.5134) TAP(0.8480, -0.0703) TAP(-0.5861, 0.6335)
+#define RING4(TAP)                                                                                                     \
+  TAP(0.0043, -0.8750) TAP(0.5958, 0.6568) TAP(-0.8947, -0.0829) TAP(0.7249, -0.5502)                                  \
+  TAP(-0.1649, 0.9065) TAP(-0.4967, -0.7893) TAP(0.9102, 0.2494) TAP(-0.8494, 0.4359)                                  \
+  TAP(0.3356, -0.9053) TAP(0.3681, 0.9042) TAP(-0.8918, -0.4226) TAP(0.9531, -0.2939)
+// Twelve at a time, from the middle out, up to where nothing around is blurred as far
+#define RINGS(TAP)                                                                                                     \
+  RING1(TAP) if (0.5 * push.reach < farthest) {                                                                        \
+    RING2(TAP) if (0.7 * push.reach < farthest) {                                                                      \
+      RING3(TAP) if (0.86 * push.reach < farthest) {                                                                   \
+        RING4(TAP)                                                                                                     \
+      }                                                                                                                \
+    }                                                                                                                  \
+  }
+
+void main() {
+  const ivec2 place = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(place, imageSize(image2DOf(push.target)))))
+    return; // the last groups reach past the edges
+  middle = (vec2(place) + 0.5) * push.pixel;
+  const vec4 here = texelFetch(sampler2DOf(push.source), place, 0);
+  const vec2 around = texelFetch(sampler2DOf(push.around), ivec2(gl_WorkGroupID.xy), 0).xy;
+  if (around.x <= 0.25) { // all that could reach it is in focus
+    imageStore(image2DOf(push.target), place, vec4(here.rgb, 0.0));
+    return;
+  }
+  const float farthest = around.x + BESIDE;
+  own = here.a;
+  sharp = 1.0 - clamp(own, 0.0, 1.0);
+  gather(here, 0.0);
+  if (around.y > 0.25) {
+    RINGS(EDGES)
+  } else {
+    RINGS(PLAIN)
+  }
+  // With nothing behind it: itself
+  behind = behind.a > 1e-3 ? vec4(behind.rgb / behind.a, 1.0) : vec4(here.rgb, 1.0);
+  const float covered = clamp(before.a, 0.0, 1.0);
+  const vec3 light = before.a > 1e-4 ? before.rgb / before.a : here.rgb;
+  // In full size a sharp pixel shows only what is before it, one blurred by itself what is behind too (dofBlend.frag)
+  const float shows = max((1.0 - covered) * seen(abs(own)), 1e-3);
+  imageStore(image2DOf(push.target), place,
+             vec4((light * covered + behind.rgb * shows) / (covered + shows), covered));
+}

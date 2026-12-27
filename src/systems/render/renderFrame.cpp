@@ -337,7 +337,8 @@ void RenderSystem::Frame::drawView() {
     prepareEdges();
   PostProcess &post = renderer.postProcess();
   PostProcess::SceneUse use;
-  use.readsDepth = air.enabled || taa || showsAo || showsSsr || particlesSeen.any() || trailsSeen;
+  const bool blurs = system.m_depthOfFieldEnabled && !showsAo && !showsSsr && DepthOfField::shows(camera.focus, size.y);
+  use.readsDepth = air.enabled || blurs || taa || showsAo || showsSsr || particlesSeen.any() || trailsSeen;
   use.interrupted = opaqueCopyWanted && prepassRan;
   use.keepsPreviousDepth = taa;
   {
@@ -349,9 +350,19 @@ void RenderSystem::Frame::drawView() {
     post.endScene();
   }
 
-  // Over the lit scene, reading how deep it is: the lit air, then this frame gathered with the ones before it
+  // Over the lit scene, reading how deep it is: the lit air, what is out of focus, then this frame gathered with the
+  // ones before it
   if (air.enabled)
     drawFog(pass);
+  if (blurs) {
+    PROFILE_GPU("depth of field");
+    const gpu::Texture seeThrough = drawSeeThroughDepth(pass);
+    post.replaceScene(
+        system.m_depthOfField.draw(post.sceneColor(), post.sceneDepth(), seeThrough, projection, camera.focus), true);
+  } else {
+    system.m_depthOfField.rest();
+    system.restSeeThroughDepth();
+  }
   if (taa)
     resolveTaa(data);
   finish(data);
@@ -405,6 +416,7 @@ void RenderSystem::Frame::finish(const shaders::FrameData &data) {
   settings.seconds = system.m_frameSeconds;
 
   uint64_t pass = 0;
+  glm::vec2 lens(0.0f); // all sharp
   ParticleSystem::View seenFrom;
   if (particlesSeen.any() || trailsSeen) { // drawn after the temporal antialiasing: without its shift
     shaders::FrameData still = data;
@@ -412,6 +424,8 @@ void RenderSystem::Frame::finish(const shaders::FrameData &data) {
     still.viewProjection = unjitteredProjection * view;
     still.pixel = 1.0f / glm::vec2(post.displayTargetSize());
     still.opaqueDepth = post.sceneDepth();
+    if (system.m_depthOfFieldEnabled)
+      still.lens = lens = DepthOfField::lens(camera.focus, post.displayTargetSize().y);
     pass = gpu::allocateValue(still);
     // Their sizes are in pixels of the view, which is the target's own size with TAAU
     seenFrom = {pass, eye, data.forward, system.m_taaUpscaling ? 1.0f : renderer.getDrawScale(), &system.m_cubemaps};
@@ -444,7 +458,8 @@ void RenderSystem::Frame::finish(const shaders::FrameData &data) {
         }
       }
       if (trailsSeen)
-        systemManager.getSystem<TrailSystem>().draw(renderer, pass);
+        systemManager.getSystem<TrailSystem>().draw(
+            renderer, pass, {eye, data.forward, lens, 2.0f / (projection[1][1] * post.displayTargetSize().y)});
       post.endDisplay();
     }
   }
