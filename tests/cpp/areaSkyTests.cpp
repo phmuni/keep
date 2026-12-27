@@ -34,6 +34,7 @@ std::string writeFile(const std::string &dir, const std::string &name, const std
   return path;
 }
 
+// A little above the middle: a ball there reflects the sky, and at the very middle the horizon, which is neither color
 glm::vec3 centerOf(const std::string &bmpPath) {
   SDL_Surface *loaded = SDL_LoadBMP(bmpPath.c_str());
   if (!loaded) {
@@ -44,7 +45,7 @@ glm::vec3 centerOf(const std::string &bmpPath) {
   SDL_DestroySurface(loaded);
   glm::vec3 color(-1.0f);
   if (rgba) {
-    const uint8_t *row = static_cast<const uint8_t *>(rgba->pixels) + (rgba->h / 2) * rgba->pitch;
+    const uint8_t *row = static_cast<const uint8_t *>(rgba->pixels) + (rgba->h * 2 / 5) * rgba->pitch;
     const uint8_t *pixel = row + (rgba->w / 2) * 4;
     color = glm::vec3(pixel[0], pixel[1], pixel[2]);
     SDL_DestroySurface(rgba);
