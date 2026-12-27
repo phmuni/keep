@@ -716,6 +716,8 @@ void SceneSerializer::registerBuiltIns() {
           json data = {{"index", part->index}};
           if (part->outer >= 0)
             data["outer"] = part->outer;
+          if (!part->owner.empty())
+            data["owner"] = part->owner;
           return data;
         }
         return std::nullopt;
@@ -724,6 +726,7 @@ void SceneSerializer::registerBuiltIns() {
         PrefabPart &part = m_componentManager.addInPlace<PrefabPart>(entity);
         part.index = data.value("index", 0);
         part.outer = data.value("outer", -1);
+        part.owner = data.value("owner", std::string());
       },
       [this](Entity entity) { m_componentManager.removeComponent<PrefabPart>(entity); });
 }
@@ -933,6 +936,7 @@ SceneSerializer::json SceneSerializer::entitiesToJson(const std::vector<Entity> 
                                                       std::vector<Entity> *written) const {
   // Parents are written as their place in this list, since entity numbers change from run to run
   std::vector<Entity> saved;
+  std::vector<size_t> nested; // the places of the nested instances
   std::vector<json> entries;
   for (Entity entity : entities) {
     json components = json::object();
@@ -974,16 +978,27 @@ SceneSerializer::json SceneSerializer::entitiesToJson(const std::vector<Entity> 
         entry["saved"] = true;
     }
     entry["components"] = std::move(components);
+    if (link)
+      nested.push_back(saved.size());
     saved.push_back(entity);
     entries.push_back(std::move(entry));
   }
+  std::unordered_map<Entity, json> places;
+  for (size_t i = 0; i < saved.size(); ++i)
+    places.emplace(saved[i], i);
+  // What hangs from an entity of a nested prefab names it by its key there: "3.1" (see "Nested prefabs" in the header)
+  for (size_t place : nested)
+    for (const auto &[key, entity] : collectParts(saved[place]))
+      places.emplace(entity, std::to_string(place) + "." + key); // not its root, which has its place
   for (size_t i = 0; i < saved.size(); ++i) {
     const Parent *parent = saved[i] == root ? nullptr : m_componentManager.tryGet<Parent>(saved[i]);
     if (!parent)
       continue;
-    auto it = std::find(saved.begin(), saved.end(), parent->entity);
-    if (it != saved.end()) {
-      json linkData = {{"parent", it - saved.begin()}, {"local", parent->local}};
+    auto it = places.find(parent->entity);
+    if (it == places.end() && root != -1)
+      it = places.find(root); // its parent is not in the file: a prefab has one root
+    if (it != places.end()) {
+      json linkData = {{"parent", it->second}, {"local", parent->local}};
       if (!parent->bone.empty())
         linkData["bone"] = parent->bone;
       entries[i]["components"]["Parent"] = std::move(linkData);
@@ -1351,7 +1366,7 @@ bool SceneSerializer::savePrefab(Entity root, const std::string &path) const {
     LOG_E("[Scene] savePrefab: entity %d does not exist", root);
     return false;
   }
-  const std::vector<Entity> entities = prefabEntities(root);
+  const std::vector<Entity> entities = prefabEntities(root, isOwnFile(root, path));
   const std::string cycle = nestingCycle(
       std::filesystem::path(EngineConfig::resolveAsset(path)).lexically_normal().generic_string(), root, entities);
   if (!cycle.empty()) {
@@ -1382,11 +1397,19 @@ std::string SceneSerializer::copyToJson(const std::vector<Entity> &roots) const 
   std::vector<Entity> written;
   json list = entitiesToJson(entities, -1, &written);
   // A part of a prefab copied without its instance's root would link to nothing (or to the wrong instance, pasted
-  // under another): it becomes a plain entity
-  for (size_t i = 0; i < written.size(); ++i)
-    if (list[i]["components"].contains("PrefabPart") &&
-        std::find(entities.begin(), entities.end(), instanceRoot(written[i])) == entities.end())
-      list[i]["components"].erase("PrefabPart");
+  // under another): it becomes a plain entity. A nested instance copied without the one that holds it stands alone.
+  const std::unordered_set<Entity> copied(entities.begin(), entities.end());
+  for (size_t i = 0; i < written.size(); ++i) {
+    json &components = list[i]["components"];
+    if (!components.contains("PrefabPart") || copied.count(ownerInstance(written[i])))
+      continue;
+    if (components.contains("PrefabInstance")) {
+      components["PrefabPart"].erase("outer");
+      components["PrefabPart"].erase("owner");
+    } else {
+      components.erase("PrefabPart");
+    }
+  }
   json scene = {{"format", kFormat}, {"version", kVersion}, {"entities", std::move(list)}};
   roundFloats(scene);
   return scene.dump(-1, ' ', false, json::error_handler_t::replace);
@@ -1579,8 +1602,10 @@ std::vector<Entity> SceneSerializer::createEntities(const json &entries, bool ke
     if (components.contains("Parent")) {
       try {
         const json &parent = components["Parent"];
-        links.push_back({entity, parent.at("parent").get<size_t>(), parent.value("bone", std::string()),
-                         parent.value("local", Transform())});
+        // "3.1", an entity of the prefab nested at 3, which is not here yet: under 3 until it is (see instantiate)
+        const json &place = parent.at("parent");
+        const size_t index = place.is_string() ? std::stoul(place.get<std::string>()) : place.get<size_t>();
+        links.push_back({entity, index, parent.value("bone", std::string()), parent.value("local", Transform())});
       } catch (const std::exception &error) {
         LOG_W("[Scene] Could not load Parent of entity %d: %s", entity, error.what());
       }

@@ -169,9 +169,17 @@ Scene Explorer as `[P door]` and can be selected, reverted or applied on its own
   happens. A nested file that is missing or unreadable leaves its entities as they are (they are not deleted, and
   appear in the file's instances once it returns). Scenes keep every entity of a nested instance in full as before, so
   a missing inner or outer file never loses content.
-- **Limits.** Entities added inside a nested instance (under the door in a house instance) are not kept when the
-  house is written (a warning is logged); add them to the inner prefab, or to a part of the house. A nested
-  instance's name, components and children come from its file: the house file holds only its place and its overrides.
+- **Adding inside a nested instance.** An entity or a prefab put under the door of a house instance (a wreath on its
+  handle) is the house's when the house is applied, and every house gets it. `door.json` knows nothing of it, so doors
+  elsewhere stay as they are, and **Apply to door.json** leaves it out; what is new under the door and not yet in the
+  house goes to the file you apply first. **Save as prefab** over an instance's own file is the same as Apply. In
+  `house.json` it is an entry whose parent is named by its key (`"Parent": {"parent": "3.1"}`). If the door file later
+  loses the handle, the wreath hangs from the door itself.
+- **Limits.** A nested instance's name and components come from its file: the house file holds only its place, its
+  overrides and what it adds. Entities are matched by their place in their file: Apply keeps the order and puts new
+  ones last, but removing an entity from `door.json` moves the ones after it up, so a house that overrides those, or
+  adds something under them, has to be checked.
+  Do not apply the house while `door.json` is missing: the door would be written as plain entities, its link lost.
 
 ## Assets and selection in the editor
 

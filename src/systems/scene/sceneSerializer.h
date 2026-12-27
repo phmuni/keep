@@ -141,8 +141,10 @@ public:
   // then the scene instance's (its own diff against the outer file, with the nested keys), the last one winning.
   // Prefabs that contain themselves, directly or through others, are refused (savePrefab/applyInstance fail,
   // instantiate returns nothing). A nested file that cannot be read leaves its entities as they are.
-  // Not covered: entities added inside a nested instance are not kept by the outer prefab (a warning is logged when
-  // saving), and files with several roots (not linked).
+  // An entity the outer prefab adds inside a nested instance (a wreath on the house's door) is an entry of the outer
+  // file whose Parent is the key of the part it hangs from ("parent": "3.1"): the inner file knows nothing of it. If
+  // the inner file no longer has that part, it hangs from the nearest one above that is left.
+  // Not covered: files with several roots (not linked).
 
   // The root of the linked instance `entity` belongs to (itself, if it is one), or -1
   Entity instanceRoot(Entity entity) const;
@@ -160,7 +162,8 @@ public:
   // Apply always writes the file of the instance `root` is the root of: on a nested root that is the inner file
   // (door.json), with the outer one untouched; on the outer root it is the outer file (house.json), where the
   // nested instances are written as references and whatever differs from their files becomes the outer prefab's
-  // override of them. With `path` on a nested root the entities are only written (not linked), as savePrefab does.
+  // override of them. With `path` on a nested root the entities are only written (not linked), as savePrefab does;
+  // the instance's own file as `path` is the same as none.
   bool applyInstance(Entity root, const std::string &path = {});
   // Drops the overrides: the instance matches its file again (the root keeps its place). On a nested root that is
   // the outer file's view of it (the inner file plus the outer prefab's overrides of it); on an outer root,
@@ -324,6 +327,8 @@ private:
   PartList collectParts(Entity root) const;
   json liveParts(Entity root, const PartList &parts, const std::vector<std::string> &opaque = {}) const;
   json livePart(Entity entity, Entity root, const std::map<Entity, std::string> &keyOf) const;
+  // What the instance changed from `parts` (its file's, or its Baseline's), as a JSON patch
+  json changesFrom(const json &parts, const std::vector<std::string> &opaque, Entity root) const;
   // What `root` is compared with and reverted to: its file's parts, or for a nested root the outer file's view of it
   Baseline baselineOf(Entity root) const;
   static json applyOverrides(const json &base, const json &patch);
@@ -338,8 +343,15 @@ private:
   // that reference: its path and what it changed from that file
   bool canReference(Entity entity) const;
   std::optional<json> nestedLink(Entity entity) const;
-  // The entities a prefab written from `root` holds, root first: nested instances are one entity each
-  std::vector<Entity> prefabEntities(Entity root) const;
+  // The entities a prefab written from `root` holds, root first: a nested instance is one entity, plus what was added
+  // inside it. `ownOnly`, for writing the file `root` is an instance of: without what the prefab holding `root` adds
+  // inside it, and in the order the file has.
+  std::vector<Entity> prefabEntities(Entity root, bool ownOnly = false) const;
+  bool isOwnFile(Entity root, const std::string &path) const; // `path` is the prefab `root` is an instance of
+  // The instance `entity` is a part of by its PrefabPart (not itself), or -1
+  Entity ownerInstance(Entity entity) const;
+  // Notes in the entity's PrefabPart that it belongs to the instance of `path` above it (see PrefabPart::owner)
+  void setOwner(Entity entity, const std::string &path);
   // The file that would make a prefab at `targetKey` contain itself, empty if none
   std::string nestingCycle(const std::string &targetKey, Entity root, const std::vector<Entity> &entities) const;
   void linkEntities(Entity root, const std::string &path, const std::vector<Entity> &entities,

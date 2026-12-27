@@ -492,3 +492,367 @@ TEST_CASE(nested_prefab_fixture_files_and_a_missing_inner_file) {
   CHECK_EQ(file["entities"].size(), size_t(3));
   CHECK_NEAR(file["entities"][1]["components"]["PrefabInstance"]["overrides"][0]["value"].get<float>(), 0.4f, 1e-5f);
 }
+
+namespace {
+// A house instance with a Wreath hung on its door's handle and a Lamp prefab under the door itself, applied to
+// house.json. Returns the instance.
+Entity decorate(Engine &engine, const Files &files) {
+  auto &serializer = engine.getSceneSerializer();
+  GameEntity lamp = engine.create("Lamp", Desc("box"));
+  GameEntity bulb = engine.create("Bulb", Desc("sphere").at(0, 0.5f, 0));
+  CHECK(bulb.setParent(lamp));
+  CHECK(serializer.applyInstance(lamp.id(), files.dir + "/lamp.json"));
+  lamp.destroy();
+
+  const Entity house = serializer.instantiate(files.house)[0];
+  GameEntity wreath = engine.create("Wreath", Desc("sphere").at(2, 1, 0.5f));
+  GameEntity ribbon = engine.create("Ribbon", Desc("box").at(2, 0.5f, 0.5f));
+  CHECK(ribbon.setParent(wreath));
+  CHECK(wreath.setParent(engine.entity(named(engine, house, "Handle"))));
+  const Entity placed = serializer.instantiate(files.dir + "/lamp.json")[0];
+  engine.get<Transform>(placed).position = glm::vec3(2, 0, 1);
+  CHECK(engine.entity(placed).setParent(engine.entity(named(engine, house, "Door"))));
+  CHECK(serializer.applyInstance(house));
+  return house;
+}
+
+// What decorate() added is there, where it was put, and part of the house
+void checkDecorated(Engine &engine, Entity house) {
+  auto &serializer = engine.getSceneSerializer();
+  const Entity wreath = named(engine, house, "Wreath"), ribbon = named(engine, house, "Ribbon");
+  const Entity lamp = named(engine, house, "Lamp"), bulb = named(engine, house, "Bulb");
+  CHECK(wreath != -1);
+  CHECK(ribbon != -1);
+  CHECK(lamp != -1);
+  CHECK(bulb != -1);
+  CHECK_EQ(engine.entity(wreath).parent().id(), named(engine, house, "Handle"));
+  CHECK_EQ(engine.entity(ribbon).parent().id(), wreath);
+  CHECK_EQ(engine.entity(lamp).parent().id(), named(engine, house, "Door"));
+  CHECK_EQ(serializer.instanceRoot(wreath), house);
+  CHECK_EQ(serializer.instanceRoot(ribbon), house);
+  CHECK_EQ(serializer.enclosingInstance(lamp), house);
+  CHECK_EQ(serializer.instanceRoot(bulb), lamp);
+  const glm::vec3 at = engine.get<Transform>(wreath).position - engine.get<Transform>(house).position;
+  CHECK_NEAR(at.x, 2.0f, 1e-3f);
+  CHECK_NEAR(at.y, 1.0f, 1e-3f);
+  CHECK_NEAR(at.z, 0.5f, 1e-3f);
+  CHECK(serializer.instanceOverrides(house).empty());
+  CHECK(serializer.instanceOverrides(named(engine, house, "Door")).empty()); // the door's file knows nothing of them
+  CHECK(serializer.instanceOverrides(lamp).empty());
+}
+
+size_t count(Engine &engine) { return engine.getEntityManager().entities().size(); }
+} // namespace
+
+TEST_CASE(nested_prefab_keeps_what_the_outer_one_adds_inside_it) {
+  const Files files = makeHouse(engine, "nested_added");
+  auto &serializer = engine.getSceneSerializer();
+  const std::string doorFile = readText(files.door);
+  const Entity plain = serializer.instantiate(files.house)[0];
+  const Entity house = decorate(engine, files);
+  CHECK_EQ(readText(files.door), doorFile);
+  checkDecorated(engine, house);
+  checkDecorated(engine, plain); // the instance that was there follows
+
+  // In the file: entries of their own, the wreath named under the door's handle by its key
+  const json file = readJson(files.house);
+  CHECK_EQ(file["entities"].size(), size_t(6)); // House, Wall, the door, Wreath, Ribbon and the lamp
+  const std::string door = std::to_string(nestedEntry(file));
+  bool found = false;
+  for (const json &entry : file["entities"])
+    if (entry.value("name", "") == "Wreath") {
+      found = true;
+      CHECK_EQ(entry["components"]["Parent"]["parent"].get<std::string>(), door + ".1");
+    }
+  CHECK(found);
+
+  // A new one has them, and applying it again changes nothing
+  const size_t before = count(engine);
+  const auto placed = serializer.instantiate(files.house);
+  CHECK_EQ(placed.size(), size_t(8));
+  CHECK_EQ(count(engine), before + 8);
+  checkDecorated(engine, placed[0]);
+  const std::string houseFile = readText(files.house);
+  CHECK(serializer.applyInstance(placed[0]));
+  CHECK_EQ(readText(files.house), houseFile);
+  checkDecorated(engine, placed[0]);
+  const Entity moved = engine.spawn(files.house, glm::vec3(10, 0, 0)).id();
+  CHECK_NEAR(engine.get<Transform>(named(engine, moved, "Ribbon")).position.x, 12.0f, 1e-3f);
+
+  // Changed, removed and put back like any other part
+  engine.get<Model>(named(engine, moved, "Wreath")).opacity = 0.3f;
+  engine.entity(named(engine, moved, "Lamp")).destroy();
+  CHECK_EQ(serializer.instanceOverrides(moved).size(), size_t(3)); // the opacity, the lamp and its bulb
+  serializer.revertInstance(moved);
+  checkDecorated(engine, moved);
+}
+
+TEST_CASE(nested_prefab_additions_survive_a_scene_and_a_third_level) {
+  const Files files = makeHouse(engine, "nested_added_scene");
+  auto &serializer = engine.getSceneSerializer();
+  decorate(engine, files);
+  // A street holding the house, which adds a bow to the wreath, deep inside
+  const Entity house = serializer.instantiate(files.house)[0];
+  GameEntity street = engine.create("Street", Desc("box"));
+  CHECK(engine.entity(house).setParent(street));
+  GameEntity bow = engine.create("Bow", Desc("box").at(2, 1, 1));
+  CHECK(bow.setParent(engine.entity(named(engine, house, "Wreath"))));
+  GameEntity stop = engine.create("Stopper", Desc("box").at(2, 0, 2));
+  CHECK(stop.setParent(engine.entity(named(engine, house, "Handle"))));
+  const std::string streetPath = files.dir + "/street.json";
+  CHECK(serializer.applyInstance(street.id(), streetPath));
+  CHECK_EQ(readJson(streetPath)["entities"].size(), size_t(4)); // Street, the house, Bow and Stopper
+
+  const auto check = [&engine](Entity top) {
+    auto &serializer = engine.getSceneSerializer();
+    const Entity house = named(engine, top, "House");
+    checkDecorated(engine, house);
+    const Entity bow = named(engine, top, "Bow"), stopper = named(engine, top, "Stopper");
+    CHECK(bow != -1);
+    CHECK(stopper != -1);
+    CHECK_EQ(engine.entity(bow).parent().id(), named(engine, top, "Wreath"));
+    CHECK_EQ(engine.entity(stopper).parent().id(), named(engine, top, "Handle"));
+    CHECK_EQ(serializer.instanceRoot(bow), top);
+    CHECK_EQ(serializer.instanceRoot(stopper), top);
+    CHECK(serializer.instanceOverrides(top).empty());
+  };
+  check(street.id());
+  const auto placed = serializer.instantiate(streetPath);
+  CHECK_EQ(placed.size(), size_t(11));
+  check(placed[0]);
+
+  // Applied to its own file, the house does not take what the street adds inside it
+  const std::string houseFile = readText(files.house);
+  CHECK(serializer.applyInstance(named(engine, placed[0], "House")));
+  CHECK_EQ(readText(files.house), houseFile);
+  check(placed[0]);
+  check(street.id());
+
+  // Saved with the scene and loaded again: the same entities, with nothing overridden
+  const size_t before = count(engine);
+  CHECK(testing::saveWholeScene(engine, files.scene));
+  engine.loadScene(files.scene);
+  steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  steps.step(1, [&engine, before, check, streetPath]() {
+    CHECK_EQ(count(engine), before);
+    int streets = 0;
+    for (Entity root : engine.getSceneSerializer().instancesOf(streetPath)) {
+      check(root);
+      ++streets;
+    }
+    CHECK_EQ(streets, 2);
+  });
+}
+
+TEST_CASE(nested_prefab_applied_alone_leaves_the_outer_ones_additions) {
+  const Files files = makeHouse(engine, "nested_added_inner");
+  auto &serializer = engine.getSceneSerializer();
+  const Entity house = decorate(engine, files);
+  const Entity other = serializer.instantiate(files.house)[0];
+  const std::string houseFile = readText(files.house);
+  const Entity door = named(engine, house, "Door");
+  // A lock under the handle, and a knob beside it: new in the door, so written to its file, after what it had
+  GameEntity lock = engine.create("Lock", Desc("box").at(2, 1, 0));
+  CHECK(lock.setParent(engine.entity(named(engine, house, "Handle"))));
+  GameEntity knob = engine.create("Knob", Desc("box").at(2, 2, 0));
+  CHECK(knob.setParent(engine.entity(door)));
+  CHECK(serializer.applyInstance(door));
+  const json doorFile = readJson(files.door);
+  CHECK_EQ(doorFile["entities"].size(), size_t(4)); // Door, Handle, Knob, Lock: neither wreath nor lamp
+  CHECK_EQ(doorFile["entities"][1]["name"].get<std::string>(), std::string("Handle"));
+  CHECK_EQ(readText(files.house), houseFile);
+  for (Entity root : {house, other}) {
+    checkDecorated(engine, root);
+    CHECK_EQ(serializer.instanceRoot(named(engine, root, "Lock")), named(engine, root, "Door"));
+  }
+
+  // The door loses its handle: the wreath hangs from the door, in the instances there are and in a new one
+  editFile(files.door, [](json &file) {
+    json kept = json::array();
+    kept.push_back(file["entities"][0]);
+    file["entities"] = kept;
+  });
+  CHECK_EQ(serializer.refreshPrefabs(), size_t(2));
+  for (Entity root : {house, other, serializer.instantiate(files.house)[0]}) {
+    CHECK_EQ(named(engine, root, "Handle"), Entity(-1));
+    CHECK(named(engine, root, "Wreath") != -1);
+    CHECK_EQ(engine.entity(named(engine, root, "Wreath")).parent().id(), named(engine, root, "Door"));
+    CHECK(serializer.instanceOverrides(root).empty());
+  }
+
+  // Unpacked, the door is no prefab, and what the house added to it is still the house's
+  serializer.unpackInstance(door);
+  CHECK_EQ(serializer.instanceRoot(named(engine, house, "Wreath")), house);
+  serializer.unpackInstance(other);
+  CHECK_EQ(serializer.instanceRoot(named(engine, other, "Wreath")), Entity(-1));
+  CHECK_EQ(serializer.instanceRoot(named(engine, other, "Bulb")), named(engine, other, "Lamp"));
+}
+
+TEST_CASE(nested_prefab_additions_without_the_inner_file_and_in_a_copy) {
+  const Files files = makeHouse(engine, "nested_added_missing");
+  auto &serializer = engine.getSceneSerializer();
+  const Entity house = decorate(engine, files);
+
+  // The door copied on its own: what the house added comes with it, as plain entities, and it stands alone
+  const auto pasted = serializer.pasteFromJson(serializer.copyToJson(named(engine, house, "Door")));
+  CHECK_EQ(pasted.size(), size_t(6)); // Door, Handle, Wreath, Ribbon, Lamp, Bulb
+  CHECK(engine.entity(pasted[0]).setParent(engine.entity(house)));
+  CHECK_EQ(serializer.enclosingInstance(pasted[0]), Entity(-1));
+  CHECK_EQ(serializer.instanceRoot(named(engine, pasted[0], "Handle")), pasted[0]);
+  CHECK_EQ(serializer.instanceRoot(named(engine, pasted[0], "Wreath")), Entity(-1));
+  CHECK(serializer.instanceOverrides(house).empty()); // a second door in the house is not mistaken for its own
+  engine.entity(pasted[0]).destroy();
+
+  // The door's file is gone: a new house still has the wreath, on what stands for the door
+  const std::string doorFile = readText(files.door);
+  std::filesystem::remove(files.door);
+  serializer.restorePrefabFile(files.door, std::nullopt);
+  const Entity broken = serializer.instantiate(files.house)[0];
+  CHECK(named(engine, broken, "Wreath") != -1);
+  CHECK(named(engine, broken, "Lamp") != -1);
+  CHECK_EQ(serializer.instanceRoot(named(engine, broken, "Wreath")), broken);
+  CHECK_EQ(engine.entity(named(engine, house, "Wreath")).parent().id(), named(engine, house, "Handle")); // as it was
+
+  // It comes back: the handle does too, with the wreath on it again
+  std::ofstream(files.door, std::ios::binary) << doorFile;
+  CHECK(serializer.refreshPrefabs() >= size_t(1));
+  checkDecorated(engine, broken);
+  checkDecorated(engine, house);
+}
+
+TEST_CASE(nested_prefab_saved_over_its_own_file_is_applied) {
+  const Files files = makeHouse(engine, "nested_added_replace");
+  auto &serializer = engine.getSceneSerializer();
+  const Entity house = decorate(engine, files);
+  const std::string houseFile = readText(files.house);
+  const Entity door = named(engine, house, "Door");
+  // The file's entities, each with its parent and its place from it (where it was in the world does not matter)
+  const auto outline = [](const std::string &path) {
+    std::string text;
+    for (const json &entry : readJson(path)["entities"])
+      text += entry.value("name", "?") + entry["components"].value("Parent", json()).dump() + "\n";
+    return text;
+  };
+  const std::string doorFile = outline(files.door);
+
+  // Over its own file, the door leaves the house's additions out, by either way, and stays part of the house
+  engine.get<Model>(door).opacity = 1.0f; // what the door file has
+  CHECK(serializer.savePrefab(door, files.door));
+  CHECK_EQ(outline(files.door), doorFile);
+  serializer.refreshPrefabs();
+  CHECK(serializer.applyInstance(door, files.door));
+  CHECK_EQ(outline(files.door), doorFile);
+  CHECK_EQ(serializer.enclosingInstance(door), house);
+  serializer.revertInstance(house);
+  checkDecorated(engine, house);
+
+  // To another file it is a copy of all there is
+  CHECK(serializer.savePrefab(door, files.dir + "/copy.json"));
+  CHECK_EQ(readJson(files.dir + "/copy.json")["entities"].size(), size_t(5)); // Door, Handle, Wreath, Ribbon, the lamp
+
+  // The house over its own file keeps the order the prefabs that hold it count on, also with something new before
+  const Entity again = serializer.instantiate(files.house)[0];
+  CHECK(serializer.savePrefab(again, files.house));
+  CHECK_EQ(readText(files.house), houseFile);
+  GameEntity nail = engine.create("Nail", Desc("box"));
+  CHECK(nail.setParent(engine.entity(named(engine, again, "Wall"))));
+  CHECK(serializer.applyInstance(again, files.house));
+  const json before = json::parse(houseFile), after = readJson(files.house);
+  CHECK_EQ(after["entities"].size(), before["entities"].size() + 1);
+  for (size_t i = 0; i < before["entities"].size(); ++i)
+    CHECK_EQ(after["entities"][i].value("name", ""), before["entities"][i].value("name", ""));
+  checkDecorated(engine, again);
+}
+
+TEST_CASE(nested_prefab_additions_copied_removed_reverted_and_undone) {
+  auto files = std::make_shared<Files>(makeHouse(engine, "nested_added_edit"));
+  auto house = std::make_shared<Entity>(-1);
+  auto other = std::make_shared<Entity>(-1);
+  auto houseFile = std::make_shared<std::string>();
+  steps.step(1, [&engine, files, house, other, houseFile]() {
+    auto &serializer = engine.getSceneSerializer();
+    *house = decorate(engine, *files);
+    *other = serializer.instantiate(files->house)[0];
+    *houseFile = readText(files->house);
+
+    // The whole house copied: another house, the same in everything
+    const auto pasted = serializer.pasteFromJson(serializer.copyToJson(*house));
+    CHECK_EQ(pasted.size(), size_t(8));
+    checkDecorated(engine, pasted[0]);
+    engine.entity(pasted[0]).destroy();
+
+    // Revert on the door leaves the house's additions, and what the scene changed in them
+    engine.get<Model>(named(engine, *house, "Wreath")).opacity = 0.3f;
+    engine.get<Model>(named(engine, *house, "Handle")).opacity = 0.3f;
+    serializer.revertInstance(named(engine, *house, "Door"));
+    CHECK_NEAR(opacity(engine, named(engine, *house, "Handle")), 1.0f, 1e-5f);
+    CHECK_NEAR(opacity(engine, named(engine, *house, "Wreath")), 0.3f, 1e-5f);
+    serializer.revertInstance(*house);
+    checkDecorated(engine, *house);
+
+    // Taken off one house and applied: off the others too
+    engine.editing().beginCheckpoint();
+    engine.entity(named(engine, *house, "Wreath")).destroy();
+    CHECK(serializer.applyInstance(*house));
+    engine.editing().endCheckpoint();
+    CHECK_EQ(named(engine, *other, "Wreath"), Entity(-1));
+    CHECK_EQ(named(engine, *other, "Ribbon"), Entity(-1));
+    CHECK(named(engine, *other, "Lamp") != -1);
+    engine.editing().undo();
+  });
+  steps.step(2, [&engine, files, house, other, houseFile]() {
+    CHECK_EQ(readText(files->house), *houseFile);
+    checkDecorated(engine, *house);
+    checkDecorated(engine, *other);
+    engine.editing().redo();
+  });
+  steps.step(2, [&engine, files, house, other, houseFile]() {
+    CHECK(readText(files->house) != *houseFile);
+    CHECK_EQ(named(engine, *other, "Wreath"), Entity(-1));
+    CHECK(engine.getSceneSerializer().instanceOverrides(*other).empty());
+  });
+}
+
+TEST_CASE(nested_prefab_additions_in_a_scene_saved_without_the_inner_file) {
+  const Files files = makeHouse(engine, "nested_added_scene_missing");
+  decorate(engine, files);
+  const std::string doorFile = readText(files.door);
+  std::filesystem::remove(files.door);
+  engine.getSceneSerializer().restorePrefabFile(files.door, std::nullopt);
+  engine.getSceneSerializer().instantiate(files.house); // a second one, made without the door
+  CHECK(testing::saveWholeScene(engine, files.scene));
+  std::ofstream(files.door, std::ios::binary) << doorFile;
+  engine.loadScene(files.scene);
+  steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  steps.step(1, [&engine, files]() {
+    const auto houses = engine.getSceneSerializer().instancesOf(files.house);
+    CHECK_EQ(houses.size(), size_t(2));
+    for (Entity house : houses)
+      checkDecorated(engine, house);
+  });
+}
+
+TEST_CASE(nested_prefab_odd_parents_in_a_file_do_no_harm) {
+  const Files files = makeHouse(engine, "nested_odd");
+  decorate(engine, files);
+  auto &serializer = engine.getSceneSerializer();
+  const json good = readJson(files.house);
+  const std::vector<json> odd = {json("x"),     json(""),     json("2."),     json(".1"),
+                                 json("2.99"),  json("99.1"), json("2..1"),   json("-2.1"),
+                                 json(nullptr), json(2.5),    json::object(), json("99999999999999999999999.1")};
+  int number = 0;
+  for (const json &parent : odd) {
+    json file = good;
+    for (json &entry : file["entities"])
+      if (entry.value("name", "") == "Wreath")
+        entry["components"]["Parent"]["parent"] = parent;
+    const std::string path = files.dir + "/odd" + std::to_string(number++) + ".json";
+    std::ofstream(path) << file.dump();
+    const auto placed = serializer.instantiate(path);
+    CHECK(!placed.empty());
+    if (!placed.empty()) {
+      serializer.instanceOverrides(placed[0]);
+      CHECK(serializer.savePrefab(placed[0], files.dir + "/odd_copy.json"));
+    }
+  }
+}

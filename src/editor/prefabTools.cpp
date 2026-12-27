@@ -138,10 +138,10 @@ bool PrefabTools::save(Engine &engine, Entity entity, const std::string &file) {
   std::filesystem::create_directories(std::filesystem::path(path).parent_path(), error);
   const Entity owner = serializer.instanceRoot(entity);
   bool saved;
-  if (owner != -1 && (owner != entity || serializer.enclosingInstance(entity) != -1))
+  if (owner != -1 && owner != entity)
     saved = serializer.savePrefab(entity, path); // a part of another instance: written, not linked
-  else
-    saved = serializer.applyInstance(entity, path); // written, and this entity becomes an instance of it
+  else // written, and this entity becomes an instance of it (a nested one stays one of its own file)
+    saved = serializer.applyInstance(entity, path);
   return saved;
 }
 

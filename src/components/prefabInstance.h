@@ -4,6 +4,9 @@
 // (the root too), holding its place in the file's entity list, which is how the structure is matched again later.
 // Entities added to an instance afterwards have no PrefabPart: updates leave them alone.
 //
+// A part belongs to the nearest instance above it, except one that a prefab adds inside another prefab nested in it (a
+// house that hangs a wreath on its door): `owner` then names the file it is a part of, past the nearest instance.
+//
 // What the instance changed from the file (its overrides) is not stored here: it is the difference between the
 // instance as it is and the file as it was when the instance last matched it, found when needed (saving a scene,
 // Apply, an update). Only the path and the indices live in components, so they cost nothing per frame.
@@ -15,6 +18,7 @@ struct PrefabInstance {
 };
 
 struct PrefabPart {
-  int index = 0;  // position in the prefab file's "entities" list
-  int outer = -1; // a nested instance's root only: its position in the enclosing prefab's list (-1: it stands alone)
+  int index = 0;     // position in the prefab file's "entities" list
+  int outer = -1;    // a nested instance's root only: its position in the enclosing prefab's list (-1: it stands alone)
+  std::string owner; // PrefabInstance::path of the instance it is a part of; empty: the nearest one above it
 };
