@@ -613,7 +613,7 @@ Returns `number`.
 
 ### `engine.terrainHeight(x, z)`
 
-The height of the ground (a terrain) at a place, or nil where there is none.
+The height of the ground (a terrain) at a place, or nil where there is none: beyond its sides, or in a hole.
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -624,7 +624,7 @@ Returns `number?`.
 
 ### `engine.terrainLayer(x, z)`
 
-The layer the ground is painted with at a place, 1 to 4, or nil where there is none: for footsteps, say.
+The layer the ground is painted with at a place, 1 to 4, or nil where there is none (nor in a hole): for footsteps, say.
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -632,6 +632,28 @@ The layer the ground is painted with at a place, 1 to 4, or nil where there is n
 | `z` | `number` |  |
 
 Returns `integer?`.
+
+### `engine.digTerrain(place, radius)`
+
+Opens the ground (a terrain) in a circle around a place as the game runs: a floor that falls in, a crater. All of it follows, the grass there and the navigation map too. It is not in a save slot: dig again when the scene loads.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `place` | `vec3` | of several terrains one over the other, the nearest one is dug |
+| `radius` | `number` | in meters; the edge goes by the terrain's samples |
+
+Returns `boolean` changed false when there is no ground there, or it was open already.
+
+### `engine.fillTerrain(place, radius)`
+
+Closes what is open of the ground in a circle around a place. The grass that was there does not come back.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `place` | `vec3` |  |
+| `radius` | `number` |  |
+
+Returns `boolean` changed false when nothing was open there.
 
 ### `engine.setImpostors(enabled)`
 

@@ -293,13 +293,22 @@ struct Ray {
 std::optional<Ray> screenRay(glm::vec2 windowPosition);
 ```
 
-### `terrainHeight`, `terrainLayer`, `pickModel`
+### `terrainHeight`, `terrainLayer`
 
-The ground (Terrain) at a place: its height in the world, if there is any, and the layer painted the most there (1 to 4; 0 where there is none), for footsteps and the like
+The ground (Terrain) at a place: its height in the world, if there is any (none in a hole), and the layer painted the most there (1 to 4; 0 where there is none), for footsteps and the like
 
 ```cpp
 std::optional<float> terrainHeight(float x, float z);
 int terrainLayer(float x, float z);
+```
+
+### `digTerrain`, `fillTerrain`, `pickModel`
+
+Opens the ground (Terrain) in a circle around a place as the game runs, or closes what is open there: a floor that falls in, a crater. All of it follows, the grass there and the navigation map too. Of several terrains one over the other, the one nearest to the place; of those side by side, all that the circle touches. Whether it changed anything. It is not in a save slot: the game digs again.
+
+```cpp
+bool digTerrain(const glm::vec3 &place, float radius);
+bool fillTerrain(const glm::vec3 &place, float radius);
 std::optional<RayHit> pickModel(glm::vec2 windowPosition);
 ```
 

@@ -6,14 +6,14 @@
 
 namespace terrainBrush {
 
-enum class Tool { None, Raise, Lower, Smooth, Flatten, Paint };
+enum class Tool { None, Raise, Lower, Smooth, Flatten, Paint, Dig, Fill }; // Dig makes a hole, Fill closes it
 
 struct Dab {
   Tool tool = Tool::None;
   glm::vec2 center{0.0f}; // in samples
   float radius = 8.0f;    // likewise
   float amount = 0.0f;    // Raise and Lower: how far the middle goes, in the data's units; the others: how much of the
-                          // way there, 0 to 1
+                          // way there, 0 to 1 (Dig and Fill: all of it at once)
   float target = 0.0f;    // Flatten: the height to go to, in the data's units
   int layer = 0;          // Paint
 };

@@ -234,7 +234,7 @@ void RenderSystem::Frame::drawCasters(const glm::mat4 &viewProjection, const Fru
   style.frontOnly = true;
   drawRuns(runs, 0, runs.size(), pass, style);
   if (!system.m_terrains.empty())
-    drawTerrains(pass, system.m_sceneShaders.get(SceneShader::TerrainDepth), from, seen, false);
+    drawTerrains(pass, SceneShader::TerrainDepth, from, seen, false);
 }
 
 glm::vec3 RenderSystem::areaSunDirection(const glm::vec3 &sceneDirection) const {

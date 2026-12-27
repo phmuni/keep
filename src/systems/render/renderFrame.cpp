@@ -243,8 +243,7 @@ void RenderSystem::Frame::drawPrepass(glm::ivec2 target, uint64_t pass) {
   style.cutOut = SurfacePass::PrepassCutOut;
   drawRuns(system.m_opaqueRuns, 0, system.m_opaqueRuns.size(), pass, style);
   if (!system.m_terrains.empty())
-    drawTerrains(pass, system.m_sceneShaders.get(ssrWanted ? SceneShader::TerrainPrepass : SceneShader::TerrainDepth),
-                 eye, frustum, false);
+    drawTerrains(pass, ssrWanted ? SceneShader::TerrainPrepass : SceneShader::TerrainDepth, eye, frustum, false);
   if (anyImpostor(false))
     drawImpostors(pass, system.m_sceneShaders.get(SceneShader::ImpostorPrepass), false, false);
   system.m_depthPrepass.end();

@@ -1486,6 +1486,59 @@ TEST_CASE(docked_editor_terrain_brush_raises_the_ground_input) {
   steps.step(2, [&engine, raised]() { CHECK_NEAR(*engine.terrainHeight(0.0f, 0.0f), *raised, 1e-3f); });
 }
 
+// The Hole brush takes the ground away, and with Shift puts it back, though there is nothing there to click on; each a
+// step of undo
+TEST_CASE(docked_editor_terrain_brush_digs_and_fills_input) {
+  const Entity ground = engine.editing().createTerrain("Ground", glm::vec3(0.0f), 64.0f, 40.0f, 129);
+  engine.tryGet<Camera>(engine.getSystemManager().getSystem<CameraSystem>().getActiveCamera())
+      ->lookAt(glm::vec3(0, 7, 7), glm::vec3(0, 0, -1));
+  showEditor(engine, true);
+  engine.time().setPaused(true);
+  editorOf(engine).selectOnly(ground);
+  editorOf(engine).showTerrainWindow(EditorUISystem::TerrainTab::Sculpt);
+  steps.step(3, [&engine]() {
+    editorOf(engine).terrainTool().tool = terrainBrush::Tool::Dig;
+    editorOf(engine).terrainTool().radius = 1.2f;
+  });
+  stroke(engine, steps, glm::vec3(-1, 0, 0), glm::vec3(1, 0, 0));
+  steps.step(3, [&engine]() {
+    for (float x : {-1.0f, 0.0f, 1.0f})
+      CHECK(!engine.terrainHeight(x, 0.0f));
+    CHECK(engine.terrainHeight(4.0f, 0.0f).has_value());
+    pressWithShift(SDL_SCANCODE_LSHIFT, true);
+  });
+  stroke(engine, steps, glm::vec3(-1, 0, 0), glm::vec3(1, 0, 0));
+  steps.step(3, [&engine]() {
+    pressWithShift(SDL_SCANCODE_LSHIFT, false);
+    CHECK(engine.terrainHeight(0.0f, 0.0f).has_value());
+    engine.editing().undo();
+  });
+  // What is drawn goes along, back and forth
+  const auto drawn = [&engine]() {
+    return engine.getSystemManager().getSystem<RenderSystem>().terrains().cutSquaresDrawn() > 0;
+  };
+  steps.step(3, [&engine, drawn]() {
+    CHECK(!engine.terrainHeight(0.0f, 0.0f));
+    CHECK(drawn());
+    engine.editing().undo();
+  });
+  steps.step(3, [&engine, drawn]() {
+    CHECK(engine.terrainHeight(0.0f, 0.0f).has_value());
+    CHECK(!drawn());
+    engine.editing().redo();
+  });
+  steps.step(3, [&engine, drawn]() {
+    CHECK(!engine.terrainHeight(0.0f, 0.0f));
+    CHECK(drawn());
+    engine.editing().redo();
+  });
+  steps.step(3, [&engine, drawn]() {
+    CHECK(engine.terrainHeight(0.0f, 0.0f).has_value());
+    CHECK(!drawn());
+    editorOf(engine).terrainTool().tool = terrainBrush::Tool::None;
+  });
+}
+
 // The Far Model section shows, baked or not
 // A Far Model made from the Create menu goes into the group of the selection: into a selected entity with children,
 // beside a selected one without; with nothing selected, or a group the running game made, nowhere

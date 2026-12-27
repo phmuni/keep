@@ -8,6 +8,7 @@
 #include "rendering/resources/textureProcessing.h"
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <stb_image/stb_image.h>
 
 namespace {
@@ -61,37 +62,66 @@ void TerrainRenderer::uploadData(Ground &ground, const Terrain &terrain) {
   gpu::generateMipmaps(ground.heights);
   gpu::upload(ground.weights, &data.weights[first], count * sizeof(data.weights[0]), 0, 0, area.y, rows);
   gpu::generateMipmaps(ground.weights);
+  if (data.holes.empty()) {
+    ground.holes.reset();
+  } else {
+    const bool all = !partly || !ground.holes;
+    if (all) {
+      gpu::TextureDesc desc;
+      desc.name = "terrain holes";
+      desc.format = gpu::Format::R8;
+      desc.width = desc.height = data.samples;
+      desc.sampling.wrap = gpu::Wrap::Clamp;
+      ground.holes = gpu::createTexture(desc);
+    }
+    std::vector<uint8_t> shown(data.holes.begin() + static_cast<ptrdiff_t>(all ? 0 : first),
+                               all ? data.holes.end() : data.holes.begin() + static_cast<ptrdiff_t>(first + count));
+    for (uint8_t &hole : shown)
+      hole = hole ? 255 : 0;
+    gpu::upload(ground.holes, shown.data(), shown.size(), 0, 0, all ? 0 : area.y, all ? data.samples : rows);
+  }
   ground.edit = data.edit;
 
-  // How low and how high each square goes
+  // How low and how high each square goes, and what is missing of it
   const int levels = levelsOf(data.samples, kGrid);
-  if (!partly)
+  if (!partly) {
     ground.bounds.assign(static_cast<size_t>(levels), {});
+    ground.cuts.assign(static_cast<size_t>(levels), {});
+  }
   for (int level = 0; level < levels; ++level) {
     auto &squares = ground.bounds[static_cast<size_t>(level)];
     const int side = (data.samples - 1) / (kGrid << level), span = kGrid << level;
     squares.resize(static_cast<size_t>(side) * side);
+    auto &cuts = ground.cuts[static_cast<size_t>(level)];
+    cuts.resize(squares.size(), Ground::Cut::None);
     // A sample on an edge belongs to the squares on both sides of it
     const int x0 = std::max((area.x - 1) / span, 0), x1 = std::min(area.z / span, side - 1);
     const int z0 = std::max((area.y - 1) / span, 0), z1 = std::min(area.w / span, side - 1);
     for (int z = z0; z <= z1; ++z)
       for (int x = x0; x <= x1; ++x) {
         glm::u16vec2 range(65535, 0);
+        bool any = false, whole = false; // missing, not missing
         if (level == 0) {
           for (int sz = z * span; sz <= (z + 1) * span; ++sz)
             for (int sx = x * span; sx <= (x + 1) * span; ++sx) {
               const uint16_t value = data.heights[data.at(sx, sz)];
               range = glm::u16vec2(std::min(range.x, value), std::max(range.y, value));
+              (data.isHole(sx, sz) ? any : whole) = true;
             }
         } else {
           for (int child = 0; child < 4; ++child) {
-            const glm::u16vec2 &of =
-                ground.bounds[static_cast<size_t>(level) - 1]
-                             [static_cast<size_t>(z * 2 + (child >> 1)) * side * 2 + x * 2 + (child & 1)];
+            const size_t below = static_cast<size_t>(level) - 1,
+                         which = static_cast<size_t>(z * 2 + (child >> 1)) * side * 2 + x * 2 + (child & 1);
+            const glm::u16vec2 &of = ground.bounds[below][which];
             range = glm::u16vec2(std::min(range.x, of.x), std::max(range.y, of.y));
+            any = any || ground.cuts[below][which] != Ground::Cut::None;
+            whole = whole || ground.cuts[below][which] != Ground::Cut::All;
           }
         }
         squares[static_cast<size_t>(z) * side + x] = range;
+        cuts[static_cast<size_t>(z) * side + x] = !any    ? Ground::Cut::None
+                                                  : whole ? Ground::Cut::Some
+                                                          : Ground::Cut::All;
       }
   }
 }
@@ -175,11 +205,13 @@ void TerrainRenderer::update(ComponentManager &componentManager) {
   m_edges = gpu::createBuffer(edges.size() * sizeof(uint16_t), edges.data(), "terrain edges");
 }
 
-void TerrainRenderer::draw(Renderer &renderer, ComponentManager &componentManager, const View &view,
-                           shaders::Draw draw) {
-  m_squares = 0;
+void TerrainRenderer::draw(Renderer &renderer, ComponentManager &componentManager, const View &view, shaders::Draw draw,
+                           const UseShader &use) {
+  m_squares = m_cutSquares = 0;
   gpu::bindIndices(view.edges ? m_edges : m_indices, false);
-  std::vector<glm::vec3> squares; // its corner's samples, and how many are between its own corners
+  // Each: its corner's samples, and how many are between its own corners. Whole ones, and ones with holes.
+  std::vector<glm::vec3> squares, cut;
+  std::optional<bool> inUse;
   for (const auto &each : m_terrains) {
     const Entity entity = each.first;
     const Ground &ground = each.second;
@@ -203,9 +235,14 @@ void TerrainRenderer::draw(Renderer &renderer, ComponentManager &componentManage
     };
 
     squares.clear();
+    cut.clear();
     const auto visit = [&](auto &&self, int level, int x, int z) -> void {
       const int span = kGrid << level, side = (ground.samples - 1) / span;
-      const glm::u16vec2 &range = ground.bounds[static_cast<size_t>(level)][static_cast<size_t>(z) * side + x];
+      const size_t which = static_cast<size_t>(z) * side + x;
+      const glm::u16vec2 &range = ground.bounds[static_cast<size_t>(level)][which];
+      const Ground::Cut missing = ground.cuts[static_cast<size_t>(level)][which];
+      if (missing == Ground::Cut::All)
+        return;
       const glm::vec3 low(corner.x + x * span * spacing, worldHeight(range.x), corner.z + z * span * spacing);
       const glm::vec3 high(low.x + span * spacing, worldHeight(range.y), low.z + span * spacing);
       if (!boxVisible(view.planes, view.planeCount, low, high))
@@ -213,18 +250,17 @@ void TerrainRenderer::draw(Renderer &renderer, ComponentManager &componentManage
       const glm::vec2 eye(view.eye.x, view.eye.z);
       const glm::vec2 gap = eye - glm::clamp(eye, glm::vec2(low.x, low.z), glm::vec2(high.x, high.z));
       if (level == 0 || levelAt(glm::length(glm::vec3(gap.x, away, gap.y))) >= static_cast<float>(level)) {
-        squares.emplace_back(x * span, z * span, 1 << level);
+        (missing == Ground::Cut::None ? squares : cut).emplace_back(x * span, z * span, 1 << level);
         return;
       }
       for (int child = 0; child < 4; ++child)
         self(self, level - 1, x * 2 + (child & 1), z * 2 + (child >> 1));
     };
     visit(visit, last, 0, 0);
-    if (squares.empty())
+    if (squares.empty() && cut.empty())
       continue;
 
     shaders::TerrainData data;
-    data.squares = gpu::allocate(squares.data(), squares.size()).address;
     data.corner = corner;
     data.spacing = spacing;
     data.eye = glm::vec2(view.eye.x, view.eye.z);
@@ -237,16 +273,26 @@ void TerrainRenderer::draw(Renderer &renderer, ComponentManager &componentManage
     data.weights = ground.weights;
     data.colors = ground.colors;
     data.normals = ground.normals;
+    if (ground.holes)
+      data.holes = ground.holes;
     for (int i = 0; i < Terrain::kLayers; ++i) {
       const TerrainLayer &layer = terrain->layers[static_cast<size_t>(i)];
       data.layers[i] = glm::vec4(layer.color, layer.roughness);
       data.tiles[i] = 1.0f / std::max(layer.tile, 0.01f);
     }
-    draw.extra = gpu::allocateValue(data);
-    gpu::push(draw);
-    gpu::drawIndexed(kGrid * kGrid * (view.edges ? 10 : 6), static_cast<uint32_t>(squares.size()));
-    renderer.countDraw(static_cast<int>(squares.size()), kGrid * kGrid * 2 * static_cast<int>(squares.size()));
-    m_squares += static_cast<int>(squares.size());
+    for (const bool holes : {false, true}) {
+      const std::vector<glm::vec3> &some = holes ? cut : squares;
+      if (some.empty() || (inUse != holes && !use(holes)))
+        continue;
+      inUse = holes;
+      data.squares = gpu::allocate(some.data(), some.size()).address;
+      draw.extra = gpu::allocateValue(data);
+      gpu::push(draw);
+      gpu::drawIndexed(kGrid * kGrid * (view.edges ? 10 : 6), static_cast<uint32_t>(some.size()));
+      renderer.countDraw(static_cast<int>(some.size()), kGrid * kGrid * 2 * static_cast<int>(some.size()));
+      m_squares += static_cast<int>(some.size());
+      m_cutSquares += holes ? static_cast<int>(some.size()) : 0;
+    }
   }
 }
 

@@ -102,20 +102,4 @@ void erase(GrassData &data, const glm::vec3 &center, float radius) {
     return inCircle(plant.at, center, radius) ? GrassData::Change::Removed : GrassData::Change::None;
   });
 }
-
-std::vector<GrassData::Plant> lift(GrassData &data, const glm::vec3 &center, float radius, float depth,
-                                   const std::function<std::optional<float>(float x, float z)> &heightAt) {
-  std::vector<GrassData::Plant> lifted;
-  const glm::vec3 around(radius, depth, radius);
-  data.change(center - around, center + around, [&](GrassData::Plant &plant) {
-    if (!inCircle(plant.at, center, radius))
-      return GrassData::Change::None;
-    const std::optional<float> height = heightAt(plant.at.x, plant.at.z);
-    if (!height || std::abs(*height - plant.at.y) > 0.1f)
-      return GrassData::Change::None; // on something else: a rock, a bridge
-    lifted.push_back(plant);
-    return GrassData::Change::Removed;
-  });
-  return lifted;
-}
 } // namespace grassBrush

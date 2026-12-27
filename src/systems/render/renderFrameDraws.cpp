@@ -245,7 +245,7 @@ void RenderSystem::Frame::drawOpaque(uint64_t pass) {
   style.edges = wireframe;
   drawRuns(runs, 0, cutOuts, pass, style);
   if (!system.m_terrains.empty())
-    drawTerrains(pass, system.m_sceneShaders.get(SceneShader::Terrain), eye, frustum, wireframe);
+    drawTerrains(pass, SceneShader::Terrain, eye, frustum, wireframe);
   if (!capture)
     drawGrass(pass);
 
@@ -289,15 +289,18 @@ void RenderSystem::Frame::drawGrass(uint64_t pass) {
   system.m_grass.draw(renderer, componentManager, seen, draw);
 }
 
-void RenderSystem::Frame::drawTerrains(uint64_t pass, const Shader &shader, const glm::vec3 &from, const Frustum &seen,
+void RenderSystem::Frame::drawTerrains(uint64_t pass, SceneShader whole, const glm::vec3 &from, const Frustum &seen,
                                        bool edges) {
-  if (!shader.isValid())
-    return;
-  shader.use(gpu::Blend::None, false, edges ? gpu::Topology::Lines : gpu::Topology::Triangles);
   shaders::Draw draw;
   draw.pass = pass;
   system.m_terrains.draw(renderer, componentManager, {from, seen.planes, seen.count, system.terrainDetail(), edges},
-                         draw);
+                         draw, [&](bool holes) {
+                           const Shader &shader = system.m_sceneShaders.get(holes ? withHoles(whole) : whole);
+                           if (!shader.isValid())
+                             return false;
+                           shader.use(gpu::Blend::None, false, edges ? gpu::Topology::Lines : gpu::Topology::Triangles);
+                           return true;
+                         });
 }
 
 void RenderSystem::Frame::drawDecals(uint64_t pass) {

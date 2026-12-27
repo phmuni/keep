@@ -1200,11 +1200,11 @@ float navCost = 1.0f; // of walking on it, for agents that choose a way: as NavA
 
 ## Terrain
 
-Terrain: ground made of a grid of heights, painted with up to four layers. The entity's Transform places its middle (it is never turned or scaled). Drawn by TerrainRenderer, solid through PhysicsSystem; the editor sculpts and paints it (Properties > Terrain).
+Terrain: ground made of a grid of heights, painted with up to four layers, that may have holes. The entity's Transform places its middle (it is never turned or scaled). Drawn by TerrainRenderer, solid through PhysicsSystem; the editor sculpts and paints it (Properties > Terrain).
 
 ```cpp
 static constexpr int kLayers = 4;
-std::string path; // the file with the heights and the paint, relative to assets/
+std::string path; // the file with the heights, the paint and the holes, relative to assets/
 float size = 256.0f; // world units along each side
 float height = 80.0f; // from the lowest the ground can go to the highest; new ground is in the middle
 std::array<TerrainLayer, kLayers> layers = defaultLayers();

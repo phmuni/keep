@@ -15,7 +15,7 @@ namespace {
 std::atomic<uint64_t> g_edits{0};
 
 constexpr char kMagic[4] = {'M', 'T', 'E', 'R'};
-constexpr uint32_t kVersion = 1;
+constexpr uint32_t kVersion = 1, kWithHoles = 2; // the second ends with a bit for each sample
 
 // One value of a grid between its samples
 template <typename Get> float between(Get get, float x, float z, int width, int height) {
@@ -45,6 +45,10 @@ void TerrainData::touch(const glm::ivec4 &area) {
   previousEdit = edit;
   edit = ++g_edits;
   changed = glm::clamp(area, glm::ivec4(0), glm::ivec4(samples - 1));
+  if (!holes.empty() && holes.size() != heights.size()) { // games fill it themselves
+    LOG_W("[Terrain] %zu holes for %zu samples: there must be one for each, or none", holes.size(), heights.size());
+    holes.resize(heights.size(), 0);
+  }
 }
 
 void TerrainData::touch() {
@@ -52,16 +56,80 @@ void TerrainData::touch() {
   previousEdit = 0; // whatever one had, all of it is old
 }
 
+bool TerrainData::digs(const glm::vec2 &center, float radius, bool hole, const std::function<bool(size_t)> &each,
+                       glm::ivec4 *area) const {
+  if (!(radius > 0.0f) || !std::isfinite(center.x) || !std::isfinite(center.y) || (!hole && holes.empty()))
+    return false;
+  const float last = static_cast<float>(samples - 1);
+  const glm::ivec2 nearest(glm::round(glm::clamp(center, -1.0f, last + 1.0f))); // beyond the sides stays beyond them
+  const glm::ivec2 from = glm::min(glm::ivec2(glm::clamp(glm::ceil(center - radius), 0.0f, last)), nearest);
+  const glm::ivec2 to = glm::max(glm::ivec2(glm::clamp(glm::floor(center + radius), 0.0f, last)), nearest);
+  if (area)
+    *area = glm::ivec4(from, to);
+  bool any = false;
+  for (int z = std::max(from.y, 0); z <= std::min(to.y, samples - 1); ++z)
+    for (int x = std::max(from.x, 0); x <= std::min(to.x, samples - 1); ++x) {
+      if (isHole(x, z) == hole || (glm::ivec2(x, z) != nearest && glm::distance(glm::vec2(x, z), center) > radius))
+        continue;
+      any = true;
+      if (!each(at(x, z)))
+        return true;
+    }
+  return any;
+}
+
+bool TerrainData::canDig(const glm::vec2 &center, float radius, bool hole) const {
+  return digs(center, radius, hole, [](size_t) { return false; }, nullptr);
+}
+
+bool TerrainData::dig(const glm::vec2 &center, float radius, bool hole) {
+  glm::ivec4 area(0);
+  const auto change = [&](size_t sample) {
+    if (holes.empty())
+      holes.assign(heights.size(), 0);
+    holes[sample] = hole ? 1 : 0;
+    return true;
+  };
+  if (!digs(center, radius, hole, change, &area))
+    return false;
+  if (std::find(holes.begin(), holes.end(), uint8_t(1)) == holes.end())
+    holes.clear();
+  touch(area);
+  return true;
+}
+
+bool TerrainData::isOpenAround(int x, int z, int quads) const {
+  // In whole numbers: the square, and how far into it
+  const int64_t px = static_cast<int64_t>(x) * (samples - 1), pz = static_cast<int64_t>(z) * (samples - 1);
+  const int sx = static_cast<int>(px / quads), sz = static_cast<int>(pz / quads);
+  const int64_t inX = px % quads, inZ = pz % quads;
+  const auto open = [&](int cx, int cz, bool nextRow) {
+    return cx < 0 || cz < 0 || cx >= samples - 1 || cz >= samples - 1 || isHalfOpen(cx, cz, nextRow);
+  };
+  if (inX == 0 && inZ == 0) // on a sample: the six around it
+    return open(sx, sz, true) && open(sx, sz, false) && open(sx - 1, sz - 1, true) && open(sx - 1, sz - 1, false) &&
+           open(sx - 1, sz, false) && open(sx, sz - 1, true);
+  if (inX == 0) // on a side between two squares
+    return open(sx, sz, true) && open(sx - 1, sz, false);
+  if (inZ == 0)
+    return open(sx, sz, false) && open(sx, sz - 1, true);
+  return (inZ < inX || open(sx, sz, true)) && (inX < inZ || open(sx, sz, false));
+}
+
 void TerrainData::resample(int samplesPerSide) {
   TerrainData other(samplesPerSide);
   if (other.samples == samples)
     return;
   const float step = static_cast<float>(samples - 1) / (other.samples - 1);
+  if (!holes.empty())
+    other.holes.assign(other.heights.size(), 0);
   for (int z = 0; z < other.samples; ++z)
     for (int x = 0; x < other.samples; ++x) {
       other.heights[other.at(x, z)] = static_cast<uint16_t>(
           std::lround(between([&](int sx, int sz) { return static_cast<float>(heights[at(sx, sz)]); }, x * step,
                               z * step, samples, samples)));
+      if (!holes.empty())
+        other.holes[other.at(x, z)] = isOpenAround(x, z, other.samples - 1) ? 1 : 0;
       // The layers stay a whole 255 together: the first takes what the rounding leaves
       int rest = 255;
       glm::u8vec4 &weight = other.weights[other.at(x, z)];
@@ -79,6 +147,9 @@ void TerrainData::resample(int samplesPerSide) {
   samples = other.samples;
   heights = std::move(other.heights);
   weights = std::move(other.weights);
+  if (std::count(other.holes.begin(), other.holes.end(), uint8_t(0)) == static_cast<ptrdiff_t>(other.holes.size()))
+    other.holes.clear(); // too small for this many samples
+  holes = std::move(other.holes);
   touch();
 }
 
@@ -103,6 +174,8 @@ uint64_t TerrainData::contentHash() const {
   for (const glm::u8vec4 &weight : weights)
     hash =
         (hash ^ (weight.x | weight.y << 8 | weight.z << 16 | static_cast<uint32_t>(weight.w) << 24)) * 1099511628211ull;
+  for (uint8_t hole : holes)
+    hash = (hash ^ hole) * 1099511628211ull;
   return hash;
 }
 
@@ -119,15 +192,24 @@ std::optional<TerrainData> TerrainData::read(const std::string &file) {
   in.read(magic, 4);
   in.read(reinterpret_cast<char *>(&version), 4);
   in.read(reinterpret_cast<char *>(&side), 4);
-  if (!in || std::memcmp(magic, kMagic, 4) != 0 || version != kVersion || side < static_cast<uint32_t>(kMinSamples) ||
-      side > static_cast<uint32_t>(kMaxSamples) || validSamples(static_cast<int>(side)) != static_cast<int>(side) ||
-      size != 12 + static_cast<uint64_t>(side) * side * 6) {
+  if (!in || std::memcmp(magic, kMagic, 4) != 0 || (version != kVersion && version != kWithHoles) ||
+      side < static_cast<uint32_t>(kMinSamples) || side > static_cast<uint32_t>(kMaxSamples) ||
+      validSamples(static_cast<int>(side)) != static_cast<int>(side) ||
+      size != 12 + static_cast<uint64_t>(side) * side * 6 +
+                  (version == kWithHoles ? (static_cast<uint64_t>(side) * side + 7) / 8 : 0)) {
     LOG_W("[Terrain] %s is not a terrain file", file.c_str());
     return std::nullopt;
   }
   TerrainData data(static_cast<int>(side));
   in.read(reinterpret_cast<char *>(data.heights.data()), static_cast<std::streamsize>(data.heights.size() * 2));
   in.read(reinterpret_cast<char *>(data.weights.data()), static_cast<std::streamsize>(data.weights.size() * 4));
+  if (version == kWithHoles) {
+    std::vector<uint8_t> bits((data.heights.size() + 7) / 8);
+    in.read(reinterpret_cast<char *>(bits.data()), static_cast<std::streamsize>(bits.size()));
+    data.holes.resize(data.heights.size());
+    for (size_t i = 0; i < data.holes.size(); ++i)
+      data.holes[i] = (bits[i / 8] >> (i % 8)) & 1;
+  }
   if (!in) {
     LOG_W("[Terrain] Cannot read %s", file.c_str());
     return std::nullopt;
@@ -141,12 +223,18 @@ bool TerrainData::write(const std::string &file) const {
   const std::string temporary = file + ".tmp"; // a write cut short leaves the file that was there
   {
     std::ofstream out(temporary, std::ios::binary);
-    const uint32_t side = static_cast<uint32_t>(samples);
+    const uint32_t side = static_cast<uint32_t>(samples), version = holes.empty() ? kVersion : kWithHoles;
     out.write(kMagic, 4);
-    out.write(reinterpret_cast<const char *>(&kVersion), 4);
+    out.write(reinterpret_cast<const char *>(&version), 4);
     out.write(reinterpret_cast<const char *>(&side), 4);
     out.write(reinterpret_cast<const char *>(heights.data()), static_cast<std::streamsize>(heights.size() * 2));
     out.write(reinterpret_cast<const char *>(weights.data()), static_cast<std::streamsize>(weights.size() * 4));
+    if (!holes.empty()) {
+      std::vector<uint8_t> bits((holes.size() + 7) / 8, 0);
+      for (size_t i = 0; i < holes.size(); ++i)
+        bits[i / 8] = static_cast<uint8_t>(bits[i / 8] | (holes[i] ? 1 << (i % 8) : 0));
+      out.write(reinterpret_cast<const char *>(bits.data()), static_cast<std::streamsize>(bits.size()));
+    }
     out.flush();
     if (!out) {
       LOG_E("[Terrain] Cannot write %s", file.c_str());
@@ -218,9 +306,29 @@ float groundAt(const Terrain &terrain, const glm::vec2 &place) {
                  place.x, place.y, data.samples, data.samples) /
          65535.0f * terrain.height;
 }
+
+bool openAt(const TerrainData &data, const glm::vec2 &place) {
+  if (data.holes.empty())
+    return false;
+  const int x = std::min(static_cast<int>(place.x), data.samples - 2),
+            z = std::min(static_cast<int>(place.y), data.samples - 2);
+  return data.isHalfOpen(x, z, place.y - z >= place.x - x);
+}
 } // namespace
 
 std::optional<float> heightAt(const Terrain &terrain, const glm::vec3 &origin, float x, float z) {
+  const auto place = sampleOf(terrain, origin, x, z);
+  if (!place || openAt(*terrain.data, *place))
+    return std::nullopt;
+  return origin.y + groundAt(terrain, *place);
+}
+
+bool isHoleAt(const Terrain &terrain, const glm::vec3 &origin, float x, float z) {
+  const auto place = sampleOf(terrain, origin, x, z);
+  return place && openAt(*terrain.data, *place);
+}
+
+std::optional<float> filledHeightAt(const Terrain &terrain, const glm::vec3 &origin, float x, float z) {
   const auto place = sampleOf(terrain, origin, x, z);
   if (!place)
     return std::nullopt;
@@ -251,7 +359,7 @@ int layerAt(const Terrain &terrain, const glm::vec3 &origin, float x, float z) {
 }
 
 std::optional<Hit> raycast(const Terrain &terrain, const glm::vec3 &origin, const glm::vec3 &from,
-                           const glm::vec3 &direction, float maxDistance) {
+                           const glm::vec3 &direction, float maxDistance, bool filled) {
   const float length = glm::length(direction);
   if (!terrain.data || !(length > 1e-6f) || !(terrain.size > 0.0f))
     return std::nullopt;
@@ -276,31 +384,32 @@ std::optional<Hit> raycast(const Terrain &terrain, const glm::vec3 &origin, cons
   const auto above = [&](float t) {
     const glm::vec3 point = from + ray * t;
     const float edge = terrain.size * 0.5f * (1.0f - 1e-5f);
-    const auto ground = heightAt(terrain, origin, origin.x + glm::clamp(point.x - origin.x, -edge, edge),
-                                 origin.z + glm::clamp(point.z - origin.z, -edge, edge));
+    const auto ground = filledHeightAt(terrain, origin, origin.x + glm::clamp(point.x - origin.x, -edge, edge),
+                                       origin.z + glm::clamp(point.z - origin.z, -edge, edge));
     return point.y - ground.value_or(point.y);
   };
   // In steps of half a square across the ground
   const float across = glm::length(glm::vec2(ray.x, ray.z));
   const float step = std::max(terrain.spacing() * 0.5f / std::max(across, 1e-3f), 1e-3f);
-  float before = start;
-  if (above(start) < 0.0f)
-    return std::nullopt; // from below
+  float before = start, gapBefore = above(start);
   while (before < end) {
     const float now = std::min(before + std::min(step, end - start + 1e-3f), end);
     const float gapNow = above(now);
-    if (gapNow < 0.0f || (now >= end && gapNow <= 1e-4f)) {
+    // From above alone: what is under the ground, or went down a hole, may come out again
+    if (gapBefore >= 0.0f && (gapNow < 0.0f || (now >= end && gapNow <= 1e-4f))) {
       float low = before, high = now;
       for (int i = 0; i < 24; ++i) {
         const float middle = (low + high) * 0.5f;
         (above(middle) < 0.0f ? high : low) = middle;
       }
       const glm::vec3 point = from + ray * high;
-      return Hit{point, normalAt(terrain, origin, point.x, point.z), high};
+      if (filled || !isHoleAt(terrain, origin, point.x, point.z))
+        return Hit{point, normalAt(terrain, origin, point.x, point.z), high};
     }
     if (now >= end)
       break;
     before = now;
+    gapBefore = gapNow;
   }
   return std::nullopt;
 }

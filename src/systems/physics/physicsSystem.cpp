@@ -558,6 +558,9 @@ struct PhysicsSystem::Impl {
       settings.mHeightSamples.reserve(data.heights.size());
       for (uint16_t value : data.heights)
         settings.mHeightSamples.push_back((static_cast<float>(value) - TerrainData::kFlat) / 65535.0f * terrain.height);
+      for (size_t i = 0; i < data.holes.size(); ++i)
+        if (data.holes[i])
+          settings.mHeightSamples[i] = JPH::HeightFieldShapeConstants::cNoCollisionValue;
       const JPH::ShapeSettings::ShapeResult shape = settings.Create();
       if (shape.HasError()) {
         LOG_W("[Physics] Entity %d: could not build its terrain (%s)", entity, shape.GetError().c_str());
@@ -576,6 +579,8 @@ struct PhysicsSystem::Impl {
       for (const auto &[other, each] : bodies)
         if (each.settings.type == BodyType::Dynamic)
           system->GetBodyInterface().ActivateBody(each.id);
+      for (const auto &[id, ragdoll] : ragdolls)
+        system->GetBodyInterface().ActivateBodies(ragdoll.ids.data(), static_cast<int>(ragdoll.ids.size()));
     });
   }
 

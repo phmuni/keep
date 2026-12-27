@@ -224,6 +224,7 @@ struct TerrainData {
   gpu::Texture weights;
   gpu::Texture colors;
   gpu::Texture normals;
+  gpu::Texture holes; // none: no square drawn with it has any
   glm::vec4 layers[4]{};
   glm::vec4 tiles{1.0f};
 };

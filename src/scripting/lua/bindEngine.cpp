@@ -305,6 +305,12 @@ void LuaBindings::bindEngine() {
     const int layer = engine.terrainLayer(x, z);
     return layer > 0 ? sol::optional<int>(layer) : sol::nullopt;
   });
+  // Holes in it as the game runs: engine.digTerrain(place, 2), engine.fillTerrain(place, 2); whether it changed
+  // anything
+  api.set_function("digTerrain",
+                   [this](const glm::vec3 &place, float radius) { return engine.digTerrain(place, radius); });
+  api.set_function("fillTerrain",
+                   [this](const glm::vec3 &place, float radius) { return engine.fillTerrain(place, radius); });
   // Impostors (see GameGraphics::setImpostors): engine.setImpostors(false), engine.impostors()
   api.set_function("setImpostors", [this](bool enabled) { engine.graphics().setImpostors(enabled); });
   api.set_function("impostors", [this]() { return engine.graphics().impostors(); });

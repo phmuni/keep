@@ -62,5 +62,9 @@ Look readLook() {
   look.occlusion = 1.0;
   look.refraction = 0.0;
   look.emission = vec3(0.0);
+#ifdef HOLES
+  if (isHoleAt(vUv)) // once every texture is read: what follows takes no more differences between pixels of it
+    discard;
+#endif
   return look;
 }

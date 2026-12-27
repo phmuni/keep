@@ -1,0 +1,1015 @@
+{
+  "format": "keep-scene",
+  "version": 3,
+  "entities": [
+    {
+      "name": "Camera",
+      "components": {
+        "Transform": {},
+        "Camera": {
+          "active": true,
+          "position": [
+            2.6,
+            4.6,
+            10.5
+          ],
+          "yaw": -13,
+          "pitch": -27,
+          "fov": 55,
+          "viewDistance": 200,
+          "shadowDistance": 50
+        }
+      }
+    },
+    {
+      "name": "Sky",
+      "components": {
+        "Skybox": {
+          "color": [
+            0.55,
+            0.7,
+            0.88
+          ],
+          "ambientColor": [
+            0.6,
+            0.68,
+            0.8
+          ],
+          "ambientIntensity": 0.2
+        }
+      }
+    },
+    {
+      "name": "Sun",
+      "components": {
+        "Transform": {},
+        "Light": {
+          "type": "directional",
+          "direction": [
+            -0.45,
+            -0.75,
+            -0.5
+          ],
+          "color": [
+            1,
+            0.93,
+            0.8
+          ],
+          "intensity": 2.4
+        }
+      }
+    },
+    {
+      "name": "Ground",
+      "components": {
+        "Transform": {},
+        "Terrain": {
+          "path": "../assets/terrains/crypt.terrain",
+          "size": 64.0,
+          "height": 24.0
+        }
+      }
+    },
+    {
+      "name": "Step",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -0.75,
+            5.2
+          ],
+          "scale": [
+            3.8000000000000003,
+            1,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Step",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -1.0,
+            4.6
+          ],
+          "scale": [
+            3.8000000000000003,
+            1,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Step",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -1.25,
+            4.0
+          ],
+          "scale": [
+            3.8000000000000003,
+            1,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Step",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -1.5,
+            3.4
+          ],
+          "scale": [
+            3.8000000000000003,
+            1,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Step",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -1.75,
+            2.8
+          ],
+          "scale": [
+            3.8000000000000003,
+            1,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Step",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -2.0,
+            2.2
+          ],
+          "scale": [
+            3.8000000000000003,
+            1,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Step",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -2.25,
+            1.6
+          ],
+          "scale": [
+            3.8000000000000003,
+            1,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Step",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -2.5,
+            1.0
+          ],
+          "scale": [
+            3.8000000000000003,
+            1,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Step",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -2.75,
+            0.4
+          ],
+          "scale": [
+            3.8000000000000003,
+            1,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Step",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -3.0,
+            -0.2
+          ],
+          "scale": [
+            3.8000000000000003,
+            1,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Step",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -3.25,
+            -0.8
+          ],
+          "scale": [
+            3.8000000000000003,
+            1,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Step",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -3.5,
+            -1.4
+          ],
+          "scale": [
+            3.8000000000000003,
+            1,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Step",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -3.75,
+            -2.0
+          ],
+          "scale": [
+            3.8000000000000003,
+            1,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Step",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -4.0,
+            -2.6
+          ],
+          "scale": [
+            3.8000000000000003,
+            1,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Step",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -4.25,
+            -3.2
+          ],
+          "scale": [
+            3.8000000000000003,
+            1,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Step",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -4.5,
+            -3.8
+          ],
+          "scale": [
+            3.8000000000000003,
+            1,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Side",
+      "components": {
+        "Transform": {
+          "position": [
+            -2.0500000000000003,
+            -2.3,
+            0.5
+          ],
+          "scale": [
+            0.7,
+            5.2,
+            11.2
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.36,
+                0.35,
+                0.34
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Side",
+      "components": {
+        "Transform": {
+          "position": [
+            2.0500000000000003,
+            -2.3,
+            0.5
+          ],
+          "scale": [
+            0.7,
+            5.2,
+            11.2
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.36,
+                0.35,
+                0.34
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Lintel",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0.35,
+            -4.7
+          ],
+          "scale": [
+            4.800000000000001,
+            1.9,
+            1.2
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.36,
+                0.35,
+                0.34
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Room Floor",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -4.5,
+            -10.0
+          ],
+          "scale": [
+            10,
+            1,
+            11
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Room Ceiling",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -0.65,
+            -10.4
+          ],
+          "scale": [
+            10,
+            0.4,
+            10
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Room Back",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -2.3,
+            -15.6
+          ],
+          "scale": [
+            10,
+            4,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.36,
+                0.35,
+                0.34
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Room Left",
+      "components": {
+        "Transform": {
+          "position": [
+            -5.2,
+            -2.3,
+            -10.4
+          ],
+          "scale": [
+            0.6,
+            4,
+            11
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.36,
+                0.35,
+                0.34
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Room Right",
+      "components": {
+        "Transform": {
+          "position": [
+            5.2,
+            -2.3,
+            -10.4
+          ],
+          "scale": [
+            0.6,
+            4,
+            11
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.36,
+                0.35,
+                0.34
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Room Front Left",
+      "components": {
+        "Transform": {
+          "position": [
+            -3.5,
+            -2.3,
+            -5.2
+          ],
+          "scale": [
+            3,
+            4,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.36,
+                0.35,
+                0.34
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Room Front Right",
+      "components": {
+        "Transform": {
+          "position": [
+            3.5,
+            -2.3,
+            -5.2
+          ],
+          "scale": [
+            3,
+            4,
+            0.6
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.36,
+                0.35,
+                0.34
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Tomb",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -3.5,
+            -12.0
+          ],
+          "scale": [
+            1.6,
+            1.0,
+            3.0
+          ]
+        },
+        "Model": {
+          "path": "models/box/box.obj",
+          "parts": [
+            {
+              "part": 0,
+              "color": [
+                0.52,
+                0.5,
+                0.47
+              ]
+            }
+          ],
+          "static": true
+        },
+        "RigidBody": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "name": "Torch",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            -1.6,
+            -8.2
+          ]
+        },
+        "Light": {
+          "type": "point",
+          "color": [
+            1,
+            0.62,
+            0.28
+          ],
+          "intensity": 30.0,
+          "range": 14,
+          "castShadows": true
+        }
+      }
+    }
+  ]
+}

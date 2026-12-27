@@ -99,6 +99,7 @@ road:setNavArea({ size = vec3(3, 2, 60), cost = 0.5 })
   `setAgentSpeed`. Nobody is kept out: with no other way, or a target in the mud, they walk through.
 - **Terrain:** each paint has a `navCost` too (View > Terrain, "Walk cost", under Paint). After painting in a game, call
   `nav.rebuild` for the place, as after changing its heights.
+- **Holes** in a [terrain](large-worlds.md#holes) are left out of the map, those `engine.digTerrain` makes too.
 - **Several:** the smaller box counts where two overlap (boards across the mud), and any box goes over a terrain's paint.
 - **Changing it:** a box added, moved, changed or removed has its tiles of the map made again in the background: do not move
   one every frame. A map tells 62 different costs apart; past those the nearest one is used. `cost` is from 0.05 to 1000.

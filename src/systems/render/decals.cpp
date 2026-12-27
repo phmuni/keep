@@ -358,7 +358,9 @@ const std::vector<glm::mat4> *Decals::forEachTriangle(const Surface &surface, co
     for (int z = firstZ; z <= lastZ; ++z)
       for (int x = firstX; x <= lastX; ++x) {
         const Corner a = corner(x, z), b = corner(x + 1, z), c = corner(x, z + 1), d = corner(x + 1, z + 1);
-        if (!visit({a, c, b}, false) || !visit({b, c, d}, false))
+        // Halved as it is drawn
+        if ((!data.isHalfOpen(x, z, true) && !visit({a, c, d}, false)) ||
+            (!data.isHalfOpen(x, z, false) && !visit({a, d, b}, false)))
           return nullptr;
       }
     return nullptr;

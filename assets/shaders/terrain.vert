@@ -8,6 +8,8 @@
 #ifndef DEPTH_ONLY
 #define VARYING out
 #include "varyings.glsl"
+#elif defined(HOLES)
+layout(location = 2) out vec2 vUv;
 #endif
 
 invariant gl_Position;
@@ -38,5 +40,7 @@ void main() {
   vTangent = vec4(0.0);
   vLightmapUv = vec2(0.0);
   vInstance = 0;
+#elif defined(HOLES)
+  vUv = uv;
 #endif
 }

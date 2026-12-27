@@ -1,6 +1,7 @@
 // The Terrain window and the Terrain section of Properties. What the brush does to the heights and the paint is in
 // terrainBrush.h.
 #include "editor/terrainWindow.h"
+#include "components/grassOnTerrain.h"
 #include "components/hidden.h"
 #include "components/terrain.h"
 #include "components/transform.h"
@@ -130,7 +131,10 @@ void TerrainWindow::drawGroundTab(Engine &engine, Terrain &terrain, Tab tab, SDL
   } kTools[] = {{"Raise", Brush::Raise, "Drag in the view to raise the ground; Shift lowers it"},
                 {"Lower", Brush::Lower, "Drag in the view to lower the ground; Shift raises it"},
                 {"Smooth", Brush::Smooth, "Drag in the view to even out the ground"},
-                {"Flatten", Brush::Flatten, "Drag in the view to bring the ground to the height where the drag began"}};
+                {"Flatten", Brush::Flatten, "Drag in the view to bring the ground to the height where the drag began"},
+                {"Hole", Brush::Dig,
+                 "Drag in the view to take the ground away, for the way into a cave; Shift puts it back.\n"
+                 "The edge goes by the ground's squares: cover it with rocks, or the entrance's model."}};
   if (!paint)
     for (size_t i = 0; i < std::size(kTools); ++i) {
       if (i != 2)
@@ -141,7 +145,8 @@ void TerrainWindow::drawGroundTab(Engine &engine, Terrain &terrain, Tab tab, SDL
     }
   ImGui::SliderFloat("Radius##terrain", &m_tool.radius, 0.5f, std::max(terrain.size * 0.25f, 1.0f), "%.1f",
                      ImGuiSliderFlags_Logarithmic);
-  ImGui::SliderFloat("Strength##terrain", &m_tool.strength, 0.02f, 1.0f, "%.2f");
+  if (m_tool.tool != Brush::Dig) // all of it, or none
+    ImGui::SliderFloat("Strength##terrain", &m_tool.strength, 0.02f, 1.0f, "%.2f");
   if (engine.editing().isTesting())
     ImGui::TextDisabled("Stop the game to use the brush");
   if (!paint)
@@ -206,7 +211,7 @@ void TerrainWindow::drawSection(Engine &engine, ComponentManager &componentManag
   const auto changeAll = [&](const std::function<void()> &change) {
     const Transform *transform = componentManager.tryGet<Transform>(entity);
     const glm::vec3 origin = transform ? transform->position : glm::vec3(0.0f);
-    GrassTool::changeGround(componentManager, terrain, origin, origin, terrain.size, change);
+    changeGroundUnderGrass(componentManager, terrain, origin, origin, terrain.size, change);
   };
   if (!terrain.data)
     terrain.edit();
@@ -294,7 +299,7 @@ void TerrainWindow::updateGroundBrush(Engine &engine, SystemManager &systemManag
     return;
   const auto ray = engine.screenRay(view.mouse());
   const auto hit = ray ? terrain::raycast(*ground, transform->position, ray->origin, ray->direction,
-                                          std::numeric_limits<float>::max())
+                                          std::numeric_limits<float>::max(), true) // a hole can be filled, or reshaped
                        : std::nullopt;
   if (!hit)
     return;
@@ -302,15 +307,17 @@ void TerrainWindow::updateGroundBrush(Engine &engine, SystemManager &systemManag
   Brush tool = m_tool.tool;
   if (io.KeyShift && (tool == Brush::Raise || tool == Brush::Lower))
     tool = tool == Brush::Raise ? Brush::Lower : Brush::Raise;
-  const ImU32 color = tool == Brush::Paint   ? ImGui::ColorConvertFloat4ToU32(ImVec4(1.0f, 0.85f, 0.3f, 0.9f))
-                      : tool == Brush::Lower ? IM_COL32(255, 90, 80, 230)
-                                             : IM_COL32(110, 230, 120, 230);
+  else if (io.KeyShift && tool == Brush::Dig)
+    tool = Brush::Fill;
+  const ImU32 color = tool == Brush::Paint ? ImGui::ColorConvertFloat4ToU32(ImVec4(1.0f, 0.85f, 0.3f, 0.9f))
+                      : tool == Brush::Lower || tool == Brush::Dig ? IM_COL32(255, 90, 80, 230)
+                                                                   : IM_COL32(110, 230, 120, 230);
   const float radius = m_tool.radius;
   drawBrushCircle(
       view, viewToClip(systemManager),
       [&](float angle) {
         glm::vec3 point = hit->point + radius * glm::vec3(std::cos(angle), 0.0f, std::sin(angle));
-        point.y = terrain::heightAt(*ground, transform->position, point.x, point.z).value_or(hit->point.y);
+        point.y = terrain::filledHeightAt(*ground, transform->position, point.x, point.z).value_or(hit->point.y);
         return point;
       },
       color);
@@ -344,8 +351,8 @@ void TerrainWindow::updateGroundBrush(Engine &engine, SystemManager &systemManag
   if (tool == Brush::Paint)
     apply();
   else // the grass on it goes along; so does what is just past the circle, whose slope changes
-    GrassTool::changeGround(componentManager, *ground, transform->position, hit->point,
-                            radius + 2.0f * ground->spacing(), apply);
+    changeGroundUnderGrass(componentManager, *ground, transform->position, hit->point,
+                           radius + 2.0f * ground->spacing(), apply);
   ground->data->busy = true;
   m_data = ground->data;
 }

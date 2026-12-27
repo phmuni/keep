@@ -125,6 +125,23 @@ TEST_CASE(ragdoll_falls_comes_to_rest_and_the_skeleton_follows_the_bodies) {
   });
 }
 
+// One that came to rest falls when the ground under it is dug, and so does a character that stands there
+TEST_CASE(ragdoll_and_character_fall_when_the_ground_is_dug) {
+  engine.editing().createTerrain("Ground", glm::vec3(0.0f), 64.0f, 20.0f, 65);
+  Knight lies = makeKnight(engine, "Lies", 0, 1.0f), stands = makeKnight(engine, "Stands", 6);
+  steps.step(20, [lies]() mutable { CHECK(lies.model.ragdoll(true)); });
+  steps.seconds(8.0f, [&engine, lies, stands]() {
+    CHECK_NEAR(fastest(engine, lies.model.id()), 0.0f, 1e-6f); // asleep
+    CHECK(position(framesOf(engine, lies.model.id())[0]).y > -0.5f);
+    CHECK(engine.get<Transform>(stands.body.id()).position.y > 0.5f);
+    CHECK(engine.digTerrain(glm::vec3(3.0f, 0.0f, 0.0f), 8.0f));
+  });
+  steps.seconds(1.0f, [&engine, lies, stands]() {
+    CHECK(position(framesOf(engine, lies.model.id())[0]).y < -2.0f);
+    CHECK(engine.get<Transform>(stands.body.id()).position.y < -2.0f);
+  });
+}
+
 TEST_CASE(ragdoll_ignores_an_impulse_that_is_not_finite) {
   makeFloor(engine);
   Knight k = makeKnight(engine, "K", 0, 1.0f);

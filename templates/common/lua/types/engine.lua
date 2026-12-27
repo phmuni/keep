@@ -1560,17 +1560,30 @@ function engine.setLodBias(bias) end
 ---@return number
 function engine.lodBias() end
 
----The height of the ground (a terrain) at a place, or nil where there is none.
+---The height of the ground (a terrain) at a place, or nil where there is none: beyond its sides, or in a hole.
 ---@param x number
 ---@param z number
 ---@return number?
 function engine.terrainHeight(x, z) end
 
----The layer the ground is painted with at a place, 1 to 4, or nil where there is none: for footsteps, say.
+---The layer the ground is painted with at a place, 1 to 4, or nil where there is none (nor in a hole): for footsteps, say.
 ---@param x number
 ---@param z number
 ---@return integer?
 function engine.terrainLayer(x, z) end
+
+---Opens the ground (a terrain) in a circle around a place as the game runs: a floor that falls in, a crater. All of it
+---follows, the grass there and the navigation map too. It is not in a save slot: dig again when the scene loads.
+---@param place vec3 of several terrains one over the other, the nearest one is dug
+---@param radius number in meters; the edge goes by the terrain's samples
+---@return boolean changed false when there is no ground there, or it was open already
+function engine.digTerrain(place, radius) end
+
+---Closes what is open of the ground in a circle around a place. The grass that was there does not come back.
+---@param place vec3
+---@param radius number
+---@return boolean changed false when nothing was open there
+function engine.fillTerrain(place, radius) end
 
 ---Turns impostors on or off. On by default: detailed models that are far away are drawn as flat pictures of themselves,
 ---which cost next to nothing. Off draws their meshes (to compare).

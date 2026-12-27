@@ -540,27 +540,59 @@ void Engine::LightingBakeSetup::addTerrains() {
     material.albedo = toLinear(color / std::max(paint, 1.0f));
     const uint32_t which = static_cast<uint32_t>(scene.materials.size());
     scene.materials.push_back(material);
-    const int quads = std::min(ground.data->samples - 1, 128);
-    const auto corner = [&](int x, int z, LightBakeScene::Triangle &triangle, int at) {
+    const TerrainData &data = *ground.data;
+    const int all = data.samples - 1, quads = std::min(all, 128), span = all / quads;
+    // By their samples
+    const auto pointAt = [&](int x, int z) {
       const float half = ground.size * 0.5f * (1.0f - 1e-5f);
       const glm::vec2 place = glm::vec2(transform->position.x, transform->position.z) +
-                              (glm::vec2(x, z) / static_cast<float>(quads) * 2.0f - 1.0f) * half;
-      triangle.position[at] = glm::vec3(
-          place.x, terrain::heightAt(ground, transform->position, place.x, place.y).value_or(transform->position.y),
+                              (glm::vec2(x, z) / static_cast<float>(all) * 2.0f - 1.0f) * half;
+      return glm::vec3(
+          place.x,
+          terrain::filledHeightAt(ground, transform->position, place.x, place.y).value_or(transform->position.y),
           place.y);
-      triangle.normal[at] = terrain::normalAt(ground, transform->position, place.x, place.y);
     };
-    for (int z = 0; z < quads; ++z)
-      for (int x = 0; x < quads; ++x)
-        for (int half = 0; half < 2; ++half) {
-          LightBakeScene::Triangle triangle;
-          triangle.material = which;
-          triangle.owner = entity;
-          corner(x, z, triangle, 0);
-          corner(x + half, z + 1, triangle, 1);
-          corner(x + 1, z + 1 - half, triangle, 2);
-          scene.triangles.push_back(triangle);
+    const auto corner = [&](int x, int z, LightBakeScene::Triangle &triangle, int at) {
+      glm::vec3 point = pointAt(x, z);
+      triangle.normal[at] = terrain::normalAt(ground, transform->position, point.x, point.z);
+      // On the side of a large square, a small one's goes along it, or light would get in between the two
+      const int inX = x % span, inZ = z % span;
+      if ((inX == 0) != (inZ == 0)) {
+        const glm::ivec2 from(x - inX, z - inZ), to = from + (inX != 0 ? glm::ivec2(span, 0) : glm::ivec2(0, span));
+        point.y = glm::mix(pointAt(from.x, from.y).y, pointAt(to.x, to.y).y, static_cast<float>(inX + inZ) / span);
+      }
+      triangle.position[at] = point;
+    };
+    const auto square = [&](int x, int z, int wide) {
+      for (int half = 0; half < 2; ++half) {
+        if (wide == 1 && data.isHalfOpen(x, z, half == 0))
+          continue;
+        LightBakeScene::Triangle triangle;
+        triangle.material = which;
+        triangle.owner = entity;
+        corner(x, z, triangle, 0);
+        corner(x + half * wide, z + wide, triangle, 1);
+        corner(x + wide, z + wide - half * wide, triangle, 2);
+        scene.triangles.push_back(triangle);
+      }
+    };
+    const auto anyHole = [&](int fromX, int fromZ) {
+      if (!data.holes.empty())
+        for (int z = fromZ; z <= fromZ + span; ++z)
+          for (int x = fromX; x <= fromX + span; ++x)
+            if (data.isHole(x, z))
+              return true;
+      return false;
+    };
+    for (int z = 0; z < all; z += span)
+      for (int x = 0; x < all; x += span) {
+        if (span == 1 || !anyHole(x, z)) {
+          square(x, z, span);
+          continue;
         }
+        for (int inner = 0; inner < span * span; ++inner) // small ones around a hole, so that the light finds it
+          square(x + inner % span, z + inner / span, 1);
+      }
     anyStatic = true;
   });
 }

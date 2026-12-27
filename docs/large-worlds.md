@@ -12,7 +12,7 @@ Terrain, grass, levels of detail, impostors, occlusion culling. Part of the [doc
 ## Terrain
 
 3D Object > Terrain makes the ground, and View > Terrain has the brushes, used by dragging in the view: **Sculpt** (Raise,
-which Shift turns to lowering, Lower, Smooth, Flatten), **Paint** (its layers), **Grass** ([below](#grass)) and **Scatter** (trees, rocks and prefabs,
+which Shift turns to lowering, Lower, Smooth, Flatten, and [Hole](#holes)), **Paint** (its layers), **Grass** ([below](#grass)) and **Scatter** (trees, rocks and prefabs,
 over any surface, with Shift to remove them). The ground changed is the selected one, or the scene's. A stroke is one
 undo step. In Properties, **Import heightmap** takes a
 black and white picture (a 16-bit PNG is best) or a square .r16/.raw file. Up to four layers, each with a color, a texture,
@@ -29,6 +29,44 @@ engine.editing().createTerrain("Ground", glm::vec3(0.0f), 512.0f, 120.0f, 513); 
 engine.get<Terrain>(id).edit().importHeightmap(file);
 engine.camera().setShadowDistance(200);  // how far the sun's shadows go, 80 by default (Lua: camera.setShadowDistance)
 ```
+
+### Holes
+
+View > Terrain > Sculpt > **Hole** opens the ground where you drag, for the way into a cave, a crypt or a well; Shift
+closes it. Everything takes it as open: characters, objects, rays and the camera go through, the sun shines in, light
+bakes see it, agents walk around it (or through it, down a stair), and grass and decals stop at its edge.
+`engine.terrainHeight` and `engine.terrainLayer` have nothing to give inside.
+
+- **What is under it is yours to build:** the ground is a surface, seen from above only. A cave needs its own floor, walls
+  and ceiling, as models.
+- **Its edge follows the terrain's samples,** so it is jagged, by one sample at most. Cover it with rocks, or with the
+  model of the entrance. A terrain with more samples per side has a finer edge.
+- **Grass** painted where a hole is dug goes away. Closing the hole does not bring it back; Ctrl+Z does.
+
+**As the game runs,** a floor falls in, or a blast leaves a crater:
+
+```lua
+engine.digTerrain(place, 2)    -- a circle of 2 meters around it; true when it changed anything
+engine.fillTerrain(place, 2)   -- closes what is open there
+```
+
+The characters and dynamic bodies there fall, the grass goes, and the navigation map follows in the next frames. Terrains side by side are dug across their seam. In C++ they are
+`engine.digTerrain` and `engine.fillTerrain` too. Digging makes all of that terrain solid anew, once a frame however many
+the holes: 3.4 ms for 512 quads a side on an M5.
+
+- **For a passage that opens,** a hole dug in the editor under a slab is simpler: `slab:destroy()`, then `nav.rebuild`
+  there. A save slot remembers the slab is gone.
+- **A save slot does not have the holes dug in the game.** Keep that it fell in a field, and dig again:
+
+```lua
+saved = { fallen = false }
+
+function onStart(self)
+  if self.fallen then engine.digTerrain(self.position, 2) end
+end
+```
+
+The example is `examples/assets/scenes/crypt.json`: a stair from a field down to a room, with a torch.
 
 ## Grass
 

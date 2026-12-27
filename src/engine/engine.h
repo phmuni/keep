@@ -361,10 +361,16 @@ public:
     glm::vec3 direction; // unit length
   };
   std::optional<Ray> screenRay(glm::vec2 windowPosition);
-  // The ground (Terrain) at a place: its height in the world, if there is any, and the layer painted the most there (1
-  // to 4; 0 where there is none), for footsteps and the like
+  // The ground (Terrain) at a place: its height in the world, if there is any (none in a hole), and the layer painted
+  // the most there (1 to 4; 0 where there is none), for footsteps and the like
   std::optional<float> terrainHeight(float x, float z);
   int terrainLayer(float x, float z);
+  // Opens the ground (Terrain) in a circle around a place as the game runs, or closes what is open there: a floor that
+  // falls in, a crater. All of it follows, the grass there and the navigation map too. Of several terrains one over the
+  // other, the one nearest to the place; of those side by side, all that the circle touches. Whether it changed
+  // anything. It is not in a save slot: the game digs again.
+  bool digTerrain(const glm::vec3 &place, float radius);
+  bool fillTerrain(const glm::vec3 &place, float radius);
   std::optional<RayHit> pickModel(glm::vec2 windowPosition);
 
   // Decals (see systems/render/decals.h): pictures stuck on the surfaces around a place, such as bullet holes and
@@ -577,6 +583,7 @@ private:
   // What GameEntity and the other halves need of these systems beyond the game API
   PhysicsSystem &physicsSystem();
   NavigationSystem &navigationSystem();
+  bool changeTerrainHoles(const glm::vec3 &place, float radius, bool hole);
   BehaviorSystem &behaviorSystem();
 
   // What GameEntity's methods of the same names do

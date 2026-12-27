@@ -44,6 +44,8 @@ bool apply(TerrainData &data, const Dab &dab) {
   const glm::vec2 low = glm::ceil(dab.center - dab.radius), high = glm::floor(dab.center + dab.radius);
   if (low.x > last || low.y > last || high.x < 0.0f || high.y < 0.0f)
     return false;
+  if (dab.tool == Tool::Dig || dab.tool == Tool::Fill)
+    return data.dig(dab.center, dab.radius, dab.tool == Tool::Dig);
   const glm::ivec4 area(glm::ivec2(glm::max(low, 0.0f)), glm::ivec2(glm::min(high, last)));
   const bool part = dab.tool == Tool::Smooth || dab.tool == Tool::Flatten || dab.tool == Tool::Paint;
   const float amount = part ? std::min(dab.amount, 1.0f) : dab.amount;

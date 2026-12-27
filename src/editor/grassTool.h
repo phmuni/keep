@@ -5,7 +5,6 @@
 
 #include "editor/grassBrush.h"
 #include "foundation/ecs/entityManager.h"
-#include <functional>
 #include <glm/glm.hpp>
 
 class ComponentManager;
@@ -32,10 +31,6 @@ public:
   void update(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager, Entity selected,
               const EditorView &view, bool shown);
   bool active() const { return m_active; }
-
-  // Changes the ground of a terrain by `change`, and moves the grass that stands on it, in a circle, along with it
-  static void changeGround(ComponentManager &componentManager, Terrain &ground, const glm::vec3 &origin,
-                           const glm::vec3 &center, float radius, const std::function<void()> &change);
 
 private:
   void dab(Engine &engine, ComponentManager &componentManager, Entity selected, const glm::vec3 &center, bool erase);

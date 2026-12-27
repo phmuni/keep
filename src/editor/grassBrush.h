@@ -35,9 +35,4 @@ bool grow(GrassData &data, const glm::vec3 &center, const Settings &settings, co
 void restyle(GrassData &data, const glm::vec3 &center, const Settings &settings);
 void erase(GrassData &data, const glm::vec3 &center, float radius);
 
-// For ground that is about to change: takes out the tufts of the circle that stand on it (`heightAt` gives its height),
-// to be put back with GrassData::add once each is moved
-std::vector<GrassData::Plant> lift(GrassData &data, const glm::vec3 &center, float radius, float depth,
-                                   const std::function<std::optional<float>(float x, float z)> &heightAt);
-
 } // namespace grassBrush

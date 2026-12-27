@@ -13,6 +13,9 @@ enum class SceneShader : uint8_t {
   Terrain,
   TerrainPrepass,
   TerrainDepth,
+  TerrainHoles, // the same three, for where it has holes
+  TerrainPrepassHoles,
+  TerrainDepthHoles,
   Grass,
   Decal,
   DecalMultiply,
@@ -21,6 +24,12 @@ enum class SceneShader : uint8_t {
   ImpostorPictures, // what a model's impostor is painted from
   Count
 };
+
+// Of one of the terrain's, the one for where it has holes
+inline SceneShader withHoles(SceneShader terrain) {
+  return static_cast<SceneShader>(static_cast<int>(terrain) + static_cast<int>(SceneShader::TerrainHoles) -
+                                  static_cast<int>(SceneShader::Terrain));
+}
 
 class SceneShaders {
 public:

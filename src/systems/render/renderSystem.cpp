@@ -803,11 +803,21 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
   };
   if (any(Skybox()))
     prepare(m_sceneShaders.get(SceneShader::Sky), scene);
-  if (any(Terrain())) {
-    prepare(m_sceneShaders.get(SceneShader::Terrain), scene);
-    prepare(m_sceneShaders.get(SceneShader::TerrainDepth), depth);
+  bool whole = false, holes = false;
+  componentManager.forEachComponent<Terrain>([&](Entity, Terrain &terrain) {
+    whole = true;
+    holes = holes || (terrain.data && !terrain.data->holes.empty());
+  });
+  for (const bool cut : {false, true}) {
+    if (!(cut ? holes : whole))
+      continue;
+    const auto shaderOf = [&](SceneShader shader) -> const Shader & {
+      return m_sceneShaders.get(cut ? withHoles(shader) : shader);
+    };
+    prepare(shaderOf(SceneShader::Terrain), scene);
+    prepare(shaderOf(SceneShader::TerrainDepth), depth);
     if (reflections)
-      prepare(m_sceneShaders.get(SceneShader::TerrainPrepass), prepass);
+      prepare(shaderOf(SceneShader::TerrainPrepass), prepass);
   }
   if (any(Grass()))
     prepare(m_sceneShaders.get(SceneShader::Grass), scene);

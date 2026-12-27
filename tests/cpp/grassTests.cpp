@@ -4,6 +4,7 @@
 #include "components/camera.h"
 #include "components/characterController.h"
 #include "components/grass.h"
+#include "components/grassOnTerrain.h"
 #include "components/hidden.h"
 #include "components/light.h"
 #include "components/navAgent.h"
@@ -12,6 +13,7 @@
 #include "describe.h"
 #include "editor/grassBrush.h"
 #include "editor/grassTool.h"
+#include "editor/terrainBrush.h"
 #include "engine/engine.h"
 #include "picture.h"
 #include "systems/render/renderSystem.h"
@@ -329,7 +331,7 @@ TEST_CASE(grass_goes_with_the_ground) {
   const size_t count = grass.data->count();
   const std::shared_ptr<GrassData> undo = grass.data;
   Terrain &terrain = engine.get<Terrain>(ground);
-  GrassTool::changeGround(
+  changeGroundUnderGrass(
       engine.getComponentManager(), terrain, glm::vec3(5.0f, 2.0f, 0.0f), glm::vec3(0, 2, 3), 4.0f, [&] {
         TerrainData &data = terrain.edit();
         for (int z = 0; z < data.samples; ++z)
@@ -361,14 +363,43 @@ TEST_CASE(grass_goes_with_the_ground) {
   const Entity second = field(engine, 1.0f);
   engine.get<Transform>(second).position = engine.get<Transform>(entity).position;
   engine.get<Grass>(second).data = engine.get<Grass>(entity).data;
-  GrassTool::changeGround(engine.getComponentManager(), terrain, glm::vec3(5.0f, 2.0f, 0.0f), glm::vec3(5, 2, 0), 64.0f,
-                          [&] { terrain.height = 80.0f; });
+  changeGroundUnderGrass(engine.getComponentManager(), terrain, glm::vec3(5.0f, 2.0f, 0.0f), glm::vec3(5, 2, 0), 64.0f,
+                         [&] { terrain.height = 80.0f; });
   for (const Entity each : {entity, second}) {
     CHECK_EQ(engine.get<Grass>(each).data->count(), count);
     for (const Plant &plant : all(*engine.get<Grass>(each).data))
       if (plant.seed != 77 && glm::length(glm::vec2(plant.at.x, plant.at.z)) < 3.99f) // those on the ground
         CHECK_NEAR(plant.at.y + 1.0f, *engine.terrainHeight(plant.at.x, plant.at.z + 3.0f), 3e-3f);
   }
+}
+
+// What stood where a hole is dug goes with the ground; what is beside it, or on a rock over it, stays
+TEST_CASE(grass_goes_away_over_a_hole) {
+  const Entity ground = engine.editing().createTerrain("Ground", glm::vec3(0.0f), 64.0f, 40.0f, 65);
+  const Entity entity = field(engine, 10.0f, 9.0f);
+  Grass &grass = engine.get<Grass>(entity);
+  grass.edit().add({plantAt(glm::vec3(0.0f, 1.8f, 0.0f), 77)});
+  const std::shared_ptr<GrassData> undo = grass.data;
+  const size_t count = undo->count();
+  Terrain &terrain = engine.get<Terrain>(ground);
+  changeGroundUnderGrass(engine.getComponentManager(), terrain, glm::vec3(0.0f), glm::vec3(0.0f), 6.0f, [&] {
+    terrainBrush::Dab dab;
+    dab.tool = terrainBrush::Tool::Dig;
+    dab.center = glm::vec2(32.0f);
+    dab.radius = 4.0f;
+    dab.amount = 1.0f;
+    CHECK(terrainBrush::apply(terrain.edit(), dab));
+  });
+  CHECK_EQ(undo->count(), count);
+  CHECK(grass.data->count() < count - 300);
+  size_t rock = 0;
+  for (const Plant &plant : all(*grass.data)) {
+    if (plant.at.y > 1.0f)
+      ++rock;
+    else
+      CHECK(engine.terrainHeight(plant.at.x, plant.at.z).has_value());
+  }
+  CHECK_EQ(rock, size_t(1));
 }
 
 // A file that cannot be read is not lost: a save leaves it alone, and when something was made in its place it is kept
