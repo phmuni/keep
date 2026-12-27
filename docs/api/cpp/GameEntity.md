@@ -166,7 +166,7 @@ bool hasScript() const;
 
 ### `has`
 
-Whether it has the component: an engine one ("Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision", "ParticleEmitter", "Trail", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "NavArea", "Hitbox", "Hurtboxes", "Ragdoll", "SpringBones", "Behavior", "Parent") or a game component registered with Engine::registerComponent, by its name
+Whether it has the component: an engine one ("Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision", "ParticleEmitter", "Trail", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "NavArea", "Hitbox", "HandGrip", "Hurtboxes", "Ragdoll", "SpringBones", "Behavior", "Parent") or a game component registered with Engine::registerComponent, by its name
 
 ```cpp
 bool has(std::string_view component) const;
@@ -322,6 +322,16 @@ bool hasHitbox() const;
 void fitHitbox();
 std::vector<SweepHit> sweep(bool active = true);
 void resetHitbox();
+```
+
+### `setHandGrip`, `removeHandGrip`, `fitHandGrip`
+
+The place on a weapon for its bearer's other hand (components/handGrip.h; docs/characters.md, "Hands"): with the weapon attached to a bone, that hand stays there over any animation. On a lever or a handle it is where `reachWith` puts the hand. fitHandGrip moves it to where the animation has the hand now, turned as it is: pose the character with a clip made for two hands and the weapon is held as in it. False when it is attached to no bone, or that character has no such arm.
+
+```cpp
+void setHandGrip(const HandGrip &grip = HandGrip());
+void removeHandGrip();
+bool fitHandGrip();
 ```
 
 ### `setMaterial`
@@ -631,6 +641,17 @@ void stopLookAt();
 bool isLookingAt() const;
 ```
 
+### `reachWith`, `stopReach`, `hasReached`
+
+One of its hands goes to a world point, or to a place on an entity (its HandGrip, or its middle) and stays there as it moves, over what the animation does with that arm: a lever, a door, a ladder's rung, a wall. It takes `options.time` seconds, from wherever the hand is. A target beyond the arm is reached for with a straight arm, and one farther than about one and a half arms is let go; hasReached tells when the palm is there. stopReach gives the arm back, to its weapon's HandGrip or to the animation, over `time` seconds. See docs/characters.md, "Hands".
+
+```cpp
+void reachWith(HandSide hand, const glm::vec3 &target, const ReachOptions &options = ReachOptions());
+void reachWith(HandSide hand, const GameEntity &target, const ReachOptions &options = ReachOptions());
+void stopReach(HandSide hand, float time = 0.25f);
+bool hasReached(HandSide hand) const;
+```
+
 ### `pair`, `stopPair`, `pairedWith`
 
 Two characters in one animation (docs/animation.md, "Paired animations"): a backstab, a riposte, a grab. Both begin their side of it, this one goes to its place beside `target` (or the target to its own, with `bringTarget`) over `options.blend` seconds, and they stay so until either's state or clip is over: nothing else moves or turns them meanwhile, and they do not push each other. False when they cannot now: one is gone, limp, on a NavLink or in another pair; or, with a warning, when a state or a clip is not there. How near they must be, and who may do it to whom, is the game's to check first. Engine::onPairEnded tells when it is over; stopPair lets both go sooner, with what they play going on. pairedWith is the other one (none: valid() is false).
@@ -758,6 +779,7 @@ float mass = 0.0f;
 bool continuous = false; // a fast body does not jump over thin walls (see RigidBody::continuous)
 bool collision = false; // a Collision box that hugs the model (see GameEntity::fitCollision)
 std::optional<HitboxOptions> hitbox; // a swept weapon capsule (see GameEntity::setHitbox)
+std::optional<HandGrip> handGrip; // where the bearer's other hand goes (see GameEntity::setHandGrip)
 std::optional<RagdollSettings> ragdoll; // ragdoll settings (see GameEntity::setRagdollSettings)
 std::optional<Hurtboxes> hurtboxes; // a capsule per bone for weapons to hit (see GameEntity::setHurtboxes)
 std::optional<SpringBones> springBones; // spring bone chains and colliders (see GameEntity::setSpringBones)

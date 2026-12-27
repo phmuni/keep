@@ -66,6 +66,7 @@ CASES = {
     "scene-area-sky": ["scene", "../examples/assets/scenes/area_sky.json"],  # two adjacent areas with different skies and an area-added sun with shadows
     "scene-area-look": ["scene", "../examples/assets/scenes/area_look.json"],  # inside a cave with an automatic exposure and a cold color grading of its own
     "scene-decal-corners": ["scene", "../examples/assets/scenes/decal_corners.json"],  # decals past corners: stretched, flat and folded, on a table, a column and a ball
+    "scene-hands": ["scene", "../examples/assets/scenes/hands.json"],  # a guard with both hands on his spear, by a Hand Grip and reachWith
     "scene-taa": ["scene", "../examples/assets/games/knight/scenes/character.json", "--script", "../tools/smoke/taa_on.lua"],  # the knight with TAA at native resolution
     "scene-taau": ["scene", "../examples/assets/games/knight/scenes/character.json", "--script", "../tools/smoke/taau_on.lua"],  # the knight with TAAU at render scale 0.67
 }

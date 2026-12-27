@@ -21,6 +21,7 @@ Options for engine.create. Everything is optional.
 | `continuous` | `boolean` (optional) | For a small and fast dynamic body (an arrow, a bullet): it does not jump over thin walls. Defaults to false |
 | `collision` | `boolean` (optional) | Adds collision from its model |
 | `hitbox` | `HitboxOptions\|boolean` (optional) | Adds a swept weapon capsule hitbox (true fits it to the model) |
+| `handGrip` | `HandGripOptions\|boolean` (optional) | The place for its bearer's other hand, on a weapon attached with `socket` (true: the defaults) |
 | `ragdoll` | `RagdollSettings\|boolean` (optional) | Adds the ragdoll settings (true: the defaults) |
 | `hurtboxes` | `HurtboxesOptions\|boolean` (optional) | Lets weapons hit the bones of its animated model (true: as fitted to the mesh) |
 | `springBones` | `SpringBonesOptions` (optional) | Adds spring bone chains and colliders to an animated model |

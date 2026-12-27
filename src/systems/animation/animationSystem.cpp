@@ -483,6 +483,8 @@ void AnimationSystem::update(float deltaTime) {
 
   m_poseJobs.clear();
   m_layerPoses.clear();
+  findGrips();
+  const bool anyHands = !m_grips.empty() || !m_hands.empty();
   const bool anySprings = m_componentManager.firstEntityWithComponent<SpringBones>() >= 0;
   m_componentManager.forEachComponent<Animator>([&](Entity entity, Animator &animator) {
     const Model *model = m_componentManager.tryGet<Model>(entity);
@@ -516,6 +518,8 @@ void AnimationSystem::update(float deltaTime) {
         shown.playing = false;
         job.posed = advance(entity, 0, shown, *animation, 0.0f, true, job.base);
         posed = {nullptr, 0.0f, 0.0f, m_updates}; // posed again after it
+        if (anyHands)
+          job.hands = prepareHands(entity, *animation, true, nullptr, nullptr, -1);
         m_poseJobs.push_back(job);
         return;
       }
@@ -561,6 +565,7 @@ void AnimationSystem::update(float deltaTime) {
                                : poseInterval(*model, m_componentManager.tryGet<Transform>(entity));
     posed.waited += deltaTime;
     posed.due -= deltaTime;
+    const bool appeared = posed.animation != animation;
     const bool kept = interval > 0.0f && posed.animation == animation && posed.due > 1e-4f;
     if (!kept) {
       const bool first = posed.animation != animation;
@@ -578,7 +583,7 @@ void AnimationSystem::update(float deltaTime) {
     if (extract.node >= 0 && deltaTime > 0.0f)
       handOverRootMotion(entity, extract, deltaTime);
     const SpringBones *springs = anySprings ? m_componentManager.tryGet<SpringBones>(entity) : nullptr;
-    const bool postPass = !m_overrides.empty() || !m_lookAts.empty() || springs != nullptr;
+    const bool postPass = !m_overrides.empty() || !m_lookAts.empty() || anyHands || springs != nullptr;
     if (!job.posed && !hasLayers && !postPass) {
       if (!kept)
         m_poseJobs.push_back(job); // the rest pose
@@ -615,6 +620,8 @@ void AnimationSystem::update(float deltaTime) {
           prepareLookAt(*job.look, *animation);
         }
       }
+      if (anyHands)
+        job.hands = prepareHands(entity, *animation, deltaTime <= 0.0f || appeared, layered.get(), machine, baseState);
     }
     if (springs) {
       SpringState &state = m_springStates[entity];
@@ -665,6 +672,8 @@ void AnimationSystem::update(float deltaTime) {
     shown.time = preview.time;
     shown.playing = false;
     job.posed = advance(entity, 0, shown, *animation, 0.0f, true, job.base);
+    if (anyHands)
+      job.hands = prepareHands(entity, *animation, true, nullptr, nullptr, -1);
     m_posed[entity] = {nullptr, 0.0f, 0.0f, m_updates};
     m_poseJobs.push_back(job);
   }
@@ -672,6 +681,9 @@ void AnimationSystem::update(float deltaTime) {
   for (const PoseJob &job : m_poseJobs)
     if (job.look && !job.look->targeted && InverseKinematics::angleOf(job.look->applied) < 1e-3f)
       m_lookAts.erase(job.entity);
+
+  if (!m_hands.empty())
+    dropIdleHands();
 
   // Root motion that nothing asked for this frame is over (a paused frame leaves it as it was)
   if (deltaTime > 0.0f)
@@ -901,7 +913,7 @@ void AnimationSystem::pose(const PoseJob &job, PoseScratch &scratch) const {
   std::vector<NodePose> &pose = scratch.pose;
   if (job.posed) {
     posePlayback(animation, job.base, nullptr, pose, scratch);
-  } else if (!job.layerCount && !job.footRig && !job.look && !job.external && !job.springs) {
+  } else if (!job.layerCount && !job.footRig && !job.look && !job.hands && !job.external && !job.springs) {
     *job.joints = animation.restJointMatrices;
     *job.globals = animation.restGlobals;
     return;
@@ -914,6 +926,8 @@ void AnimationSystem::pose(const PoseJob &job, PoseScratch &scratch) const {
     applyFootIK(job, pose, scratch);
   if (job.look)
     applyLookAt(job.entity, *job.look, animation, job.deltaTime, pose, scratch);
+  if (job.hands)
+    applyHands(job, pose, scratch);
   if (job.external)
     applyPoseOverride(*job.external, animation, pose, scratch);
   if (job.springs)

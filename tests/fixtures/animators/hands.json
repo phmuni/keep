@@ -1,0 +1,26 @@
+{
+  "default": "hold",
+  "params": { "free": "bool", "drink": "bool", "window": "bool" },
+  "states": [
+    { "name": "hold", "clip": "Idle" },
+    { "name": "free", "clip": "Idle", "handGrip": false },
+    { "name": "windowed", "clip": "Idle", "speed": 1.0,
+      "events": [{ "name": "handFree", "from": 0.3, "to": 0.6 }] }
+  ],
+  "transitions": [
+    { "from": "hold", "to": "free", "fade": 0.0, "when": [{ "param": "free" }] },
+    { "from": "free", "to": "hold", "fade": 0.0, "when": [{ "param": "free", "op": "false" }] },
+    { "from": "hold", "to": "windowed", "fade": 0.0, "when": [{ "param": "window" }] }
+  ],
+  "layers": [
+    { "name": "arms", "mask": { "head": 1.0 }, "default": "none",
+      "states": [
+        { "name": "none" },
+        { "name": "drink", "clip": "Idle", "handGrip": false }
+      ],
+      "transitions": [
+        { "from": "none", "to": "drink", "fade": 0.1, "when": [{ "param": "drink" }] },
+        { "from": "drink", "to": "none", "fade": 0.1, "when": [{ "param": "drink", "op": "false" }] }
+      ] }
+  ]
+}

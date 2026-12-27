@@ -1,9 +1,10 @@
 # Characters and combat
 
-Foot IK, look-at, spring bones, ragdolls, weapons. Part of the [documentation](README.md).
+Foot IK, look-at, hands, spring bones, ragdolls, weapons. Part of the [documentation](README.md).
 
 - [Foot IK](#foot-ik)
 - [Look-at](#look-at)
+- [Hands](#hands)
 - [Spring bones](#spring-bones)
 - [Bone sockets, weapon hitboxes and hidden parts](#bone-sockets-weapon-hitboxes-and-hidden-parts)
 - [Ragdoll](#ragdoll)
@@ -71,6 +72,65 @@ C++: `GameEntity::lookAt(point | entity, LookAtOptions)`, `stopLookAt()`, `isLoo
 - A machine's layers, foot IK and the rest of the pose are not touched: it works on the final pose, so it also turns the head over an
   attack. About 2.5 microseconds per entity per frame while it is on. The enemy knight
   ([`enemy_knight.lua`](../examples/assets/games/knight/scripts/enemy_knight.lua)) calls it while it hunts the player and lets go when it stops.
+
+## Hands
+
+A hand goes to a place and stays there, over whatever the animation does with that arm: the other hand of a two-handed weapon, a
+lever, a door, a ladder's rung.
+
+### The other hand on a weapon
+
+A `HandGrip` component on the weapon (Add Component > **Hand Grip**) is the place for the hand that does not carry it. An animated character that has that weapon on
+a bone holds it with both hands, in any clip; each weapon has its own grip, so a dagger and a halberd need no clips of their own:
+
+```lua
+local spear = engine.create("Spear", { model = "models/spear.glb", socket = { target = knight, bone = "handslot.r" },
+                                       handGrip = { offset = vec3(0, 0.3, 0) } })
+spear:setHandGrip({ rotation = vec3(-90, 0, 0) })  -- turns the hand too; what is left out stays as it was
+spear:fitHandGrip()                                -- where the clip that plays now has the hand
+spear:removeHandGrip()
+```
+
+- **`offset`** is where the palm goes, in the weapon's own space: drag it with **Edit in viewport**. The weapon may be a child of what is on the bone, and the
+  grip a child of the weapon.
+- **`rotation`** (with `turnHand`, "Turn the hand") turns the hand as well, in degrees from how it is with the model at rest, its arms out. Without it the hand
+  keeps in line with the forearm.
+- **`fitHandGrip`** ("Take from the pose") puts the grip where the animation has the hand: play a clip made for two hands, press it once,
+  and the hand stays there in every other clip.
+- **Letting go**: the hand takes `time` seconds (0.2) to come and to go. It goes when the weapon is hidden, detached or destroyed or the grip is not `enabled`, and:
+  - in a state with `"handGrip": false` in the [state machine](animation.md), of the base or of a layer ("Hand grips" in the Animator window): a
+    potion, a throw;
+  - while an [animation event](animation.md#animation-events) window named `handFree` (`freeWindow`) is open, for a part of a clip.
+
+### Reaching for something
+
+```lua
+self.model:reachWith("left", lever, { time = 0.35 })     -- an entity, followed: at its Hand Grip, or its middle
+self.model:reachWith("right", vec3(0.4, 1.2, 2), { rotation = vec3(0, 90, 0) })
+if self.model:hasReached("left") then pullLever() end
+self.model:reachWith("left", nil, { time = 0.35 })       -- back to its weapon, or to the animation
+```
+
+C++: `GameEntity::reachWith(HandSide, point | entity, ReachOptions)`, `stopReach`, `hasReached`, `setHandGrip`, `removeHandGrip`, `fitHandGrip`.
+
+- **Options**: `offset` (added to the target, in the entity's own space), `rotation` (as a grip's; in the world's space for a point), `weight` and `time`
+  (seconds to get there, from wherever the hand is: from one rung to the next, too).
+- It comes before a weapon's grip, and the hand goes back to the weapon after it.
+- `hasReached` is false on the way, and while the target is too far. With a `weight` below 1 it is true once the hand is as far along as that takes it.
+- On a lever or a handle a `HandGrip` moves no hand by itself: it says where and how `reachWith` puts it.
+
+### What to know
+
+- **An arm is as long as it is.** A little beyond it the arm is straight and the hand short of its place; from there to about one and a half arms
+  away it lets go little by little. A clip made for one hand that swings the weapon far to the side takes it out of the other's reach:
+  use one that keeps it in front, or bring the hand that carries it to a place in front of the body with `reachWith`, as the example does.
+- The fingers are the animation's: they do not close around the grip.
+- The arms are found by the bones' names, as [foot IK](#foot-ik)'s legs are. The palm is at the rig's slot (`handslot.l`), or amid the fingers' first joints.
+- It works on the final pose, after the look-at; a ragdoll takes it over. In the editor, and while the game is paused, a hand is on its grip, or off it, at once.
+- **Cost** (M5, Release): about 0.3 µs of CPU a character for a weapon held with both hands, 0.5 µs for two hands that reach (400 knights on one thread).
+
+Example: [`hands.json`](../examples/assets/scenes/hands.json), a guard with both hands on his spear who walks to a lever and pulls it
+(`cd bin && ./engine scene ../examples/assets/scenes/hands.json --play`).
 
 ## Spring bones
 

@@ -1,5 +1,6 @@
 #include "editor/offsetHandles.h"
 
+#include "components/handGrip.h"
 #include "components/hitbox.h"
 #include "components/hurtboxes.h"
 #include "components/lightPlacement.h"
@@ -39,6 +40,8 @@ OffsetHandleOwner offsetHandleOwner(OffsetHandle handle) {
   case OffsetHandle::HurtboxTip:
   case OffsetHandle::HurtboxCenter:
     return OffsetHandleOwner::Hurtbox;
+  case OffsetHandle::HandGripOffset:
+    return OffsetHandleOwner::HandGrip;
   default:
     return OffsetHandleOwner::Light;
   }
@@ -48,6 +51,7 @@ const char *offsetHandleName(OffsetHandle handle) {
   switch (handle) {
   case OffsetHandle::LightOffset:
   case OffsetHandle::EmitterOffset:
+  case OffsetHandle::HandGripOffset:
     return "Offset";
   case OffsetHandle::LightDirection:
   case OffsetHandle::EmitterDirection:
@@ -93,6 +97,8 @@ std::vector<OffsetHandle> offsetHandlesOf(ComponentManager &components, Entity e
     return components.has<Hurtboxes>(entity)
                ? std::vector{OffsetHandle::HurtboxStart, OffsetHandle::HurtboxTip, OffsetHandle::HurtboxCenter}
                : std::vector<OffsetHandle>{};
+  if (owner == OffsetHandleOwner::HandGrip)
+    return components.has<HandGrip>(entity) ? std::vector{OffsetHandle::HandGripOffset} : std::vector<OffsetHandle>{};
   const ParticleEmitter *emitter = components.tryGet<ParticleEmitter>(entity);
   if (!emitter)
     return {};
@@ -127,6 +133,12 @@ std::optional<glm::mat4> offsetHandleMatrix(ComponentManager &components, Entity
     if (handle == OffsetHandle::EmitterDirection)
       return along(transform.position + emitter.offset, emitter.emitDirection);
     return at(emitter.attractPoint + (emitter.attractPointRelative ? transform.position : glm::vec3(0.0f)));
+  }
+  case OffsetHandleOwner::HandGrip: {
+    const glm::mat4 model = modelMatrixOf(transform);
+    glm::mat4 own(jointRotation(model));
+    own[3] = model * glm::vec4(components.get<HandGrip>(entity).offset, 1.0f);
+    return own;
   }
   default: {
     const Hitbox &hitbox = components.get<Hitbox>(entity);
@@ -183,6 +195,9 @@ bool setOffsetHandle(ComponentManager &components, Entity entity, OffsetHandle h
     break;
   case OffsetHandle::EmitterAttractPoint:
     components.get<ParticleEmitter>(entity).attractPoint = value;
+    break;
+  case OffsetHandle::HandGripOffset:
+    components.get<HandGrip>(entity).offset = value;
     break;
   default: {
     Hitbox &hitbox = components.get<Hitbox>(entity);

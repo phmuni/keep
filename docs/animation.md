@@ -60,7 +60,7 @@ are like its own: state machines, blends, layers, events, root motion and IK. Th
 - **Different rigs**: poses are carried over, 30 or more a second. Arms and legs point where the source's do even if one
   model rests in a T and the other in an A; the turns of a bone the model does not have (a third spine) reach those after it;
   models facing other ways are turned to agree; the hips move in proportion to their height over the feet. Hands and feet are
-  not placed exactly: with arms of another length, a two-handed grip may drift.
+  not placed exactly: with arms of another length, a two-handed grip may drift (a [Hand Grip](characters.md#hands) on the weapon holds it).
 - A clip with a name the model already has is not added. `name` names the clip of a file that has only one; without it, one
   called what the exporter calls them all (`mixamo.com`, `Take 001`) takes the file's name.
 
@@ -106,7 +106,7 @@ parameters (`speed`, `grounded`, a `jump` trigger) instead of calling `play` at 
   `"time": "<a float parameter>"` the parameter says where in the clip it is, instead of the clock: 0.5 is halfway, 1.5 the
   same a lap later when it loops, and going down plays it backward. It is for what follows a distance and not the time: hands
   on a ladder's rungs (`self:climbing().height / rise`), a lever, a door. Events and transitions' `exitTime` go by it too, and
-  `speed` does not count.
+  `speed` does not count. `"handGrip": false` lets the other hand off a two-handed weapon in this state ([Hands](characters.md#hands)).
 - **`transitions`** (checked in order, at most one fires per frame): `from` a state name or `"any"` (default; it never
   restarts the state it is in), `to`, `fade` seconds (0.2), `exitTime` (the share of the state's clip played before it may
   fire, 1 is the end; a transition with neither `exitTime` nor `when` waits for 1), and `when`, a list of conditions that

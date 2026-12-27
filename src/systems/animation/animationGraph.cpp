@@ -247,6 +247,13 @@ bool parseStates(const json &list, const std::map<std::string, AnimationGraph::P
         return false;
       }
     }
+    if (item.contains("handGrip")) {
+      if (!item["handGrip"].is_boolean()) {
+        error = "state \"" + state.name + "\"" + where(layer) + ": \"handGrip\" is true or false";
+        return false;
+      }
+      state.handGrip = item["handGrip"].get<bool>();
+    }
     if (item.contains("footIK")) {
       if (allowEmpty || !item["footIK"].is_boolean()) {
         error = "state \"" + state.name + "\"" + where(layer) +
@@ -512,8 +519,14 @@ bool AnimationGraph::parse(const json &data, AnimationGraph &graph, std::string 
       graph.layers.push_back(std::move(layer));
     }
   }
+  const auto freesHands = [](const StateSet &set) {
+    return std::any_of(set.states.begin(), set.states.end(), [](const State &state) { return !state.handGrip; });
+  };
   graph.hasEvents = anyEvents(graph.base);
-  for (const Layer &layer : graph.layers)
+  graph.freesHands = freesHands(graph.base);
+  for (const Layer &layer : graph.layers) {
     graph.hasEvents = graph.hasEvents || anyEvents(layer);
+    graph.freesHands = graph.freesHands || freesHands(layer);
+  }
   return true;
 }

@@ -2,6 +2,7 @@
 // Skeletal animation: poses the skeleton of every animated model with an Animator from its clip (crossfading between
 // two while switching) and keeps the joint matrices the renderer skins with.
 
+#include "components/handGrip.h"
 #include "components/springBones.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/systemManager.h"
@@ -17,6 +18,7 @@
 #include <glm/glm.hpp>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -168,6 +170,26 @@ public:
   // Whether it is turning toward something (not while easing out after clearLookAt)
   bool isLookingAt(Entity entity) const;
 
+  // Hands (docs/characters.md, "Hands"): one of the entity's hands goes to a world point, or to a place on an entity
+  // that it follows, over whatever the animation does with that arm, until stopReach. It comes before what a HandGrip
+  // on a weapon asks of the same hand, and that hand goes back to the weapon after it. `entity` is the animated model.
+  void reachPoint(Entity entity, HandSide side, const glm::vec3 &point, const ReachOptions &options);
+  void reachEntity(Entity entity, HandSide side, Entity target, const ReachOptions &options);
+  void stopReach(Entity entity, HandSide side, float time);
+  struct HandInfo {
+    bool reaching = false; // it was asked to reach for something
+    Entity holding = -1;   // the HandGrip it is on, or on its way to
+    bool arrived = false;  // the palm is where it was to go, or as far on the way as its weight takes it, for either
+  };
+  HandInfo handInfo(Entity entity, HandSide side) const;
+  // Nobody looks at or reaches for what the game asked any more, at once (the editor's Stop)
+  void forgetTargets();
+  // Where the hand's palm is in the world, as the character is posed now; nothing without that arm
+  std::optional<glm::vec3> palmPosition(Entity entity, HandSide side) const;
+  // Puts a grip (its offset and rotation) where the animation has that hand now, on the attached entity that has it.
+  // False when it is on no skeleton, that has no such arm, or the hand is the one that carries the weapon.
+  bool fitGrip(Entity entity, HandGrip &grip) const;
+
   // Spring bones (docs/characters.md, "Spring bones"): snaps every chain of the entity back to the animated pose on the
   // next update (no velocity, no swing), e.g. after moving a character by hand.
   void resetSpringBones(Entity entity);
@@ -190,9 +212,9 @@ public:
                        float weight);
   void clearPoseOverride(Entity entity);
   // The editor's preview (the Animator window's timeline scrubbed while the game is frozen): in the next update the
-  // entity shows `clip` at `time` seconds instead of what its Animator and machine say, with no layers, IK or events.
-  // For that one update only (the window asks again each frame it wants it), and nothing of it is saved: the component
-  // is not touched.
+  // entity shows `clip` at `time` seconds instead of what its Animator and machine say, with no layers, foot IK,
+  // look-at or events (a hand on a weapon stays there). For that one update only (the window asks again each frame it
+  // wants it), and nothing of it is saved: the component is not touched.
   void setPreviewPose(Entity entity, const std::string &clip, float time);
   // Where each node of the entity's skeleton is in the model's space now (pose or rest pose); null without a skinned
   // model
@@ -343,6 +365,7 @@ private:
   struct FootRig;
   struct FootState;
   struct LookAtState;
+  struct HandsState;
   struct PoseOverride;
   struct SpringState;
   struct PoseJob {
@@ -356,6 +379,7 @@ private:
     bool footAllowed = false;
     float footMaxStep = 0.0f;
     LookAtState *look = nullptr;
+    HandsState *hands = nullptr;
     const PoseOverride *external = nullptr;
     SpringState *springs = nullptr;
     float springWeight = 0.0f;
@@ -516,6 +540,74 @@ private:
   static void prepareLookAt(LookAtState &state, const MeshAnimation &animation);
   void applyLookAt(Entity entity, LookAtState &state, const MeshAnimation &animation, float deltaTime,
                    std::vector<NodePose> &pose, PoseScratch &scratch) const;
+
+  // ---- Hands (animationSystemHands.cpp) ----
+  struct Arm {
+    int upper = -1, lower = -1, wrist = -1, hand = -1; // the wrist: the bone under the forearm (it may be the hand)
+    glm::vec3 palm{0.0f};                              // in the hand's space
+    glm::quat restTurn{1.0f, 0.0f, 0.0f, 0.0f};        // the hand's rotation in the model at rest
+    float length = 0.0f;                               // from the shoulder to the palm, in the model's units
+    bool valid = false;
+  };
+  struct HandHold {
+    enum class Kind { None, Grip, Reach };
+    Kind kind = Kind::None; // None: the arm is the animation's
+    Entity entity = -1;     // the grip, or what is reached for (-1: a point)
+    bool operator!=(const HandHold &other) const { return kind != other.kind || entity != other.entity; }
+  };
+  struct Hand {
+    Arm arm;
+    // What it was asked to reach for
+    bool asked = false;
+    bool jumped = false; // to somewhere else on what it is at already
+    Entity target = -1;  // -1: `point`
+    glm::vec3 point{0.0f};
+    ReachOptions options;
+    float letGo = 0.25f;
+    // What it holds now, and how far along it is on its way there from what it held before
+    HandHold hold;
+    float duration = 0.0f; // what it holds takes this long to come to and to let go
+    float moveTime = 0.0f;
+    float progress = 1.0f;
+    bool changed = false;                     // since it was last posed
+    bool fromAnimation = true;                // or from `from`
+    std::array<glm::quat, 3> from{}, shown{}; // the upper arm's, forearm's and wrist's local rotations
+    // Where that is in this frame: `offset` in `place`, which is on a bone (`node`) or in the world (-1)
+    int node = -1;
+    glm::mat4 place{1.0f};
+    glm::vec3 offset{0.0f};
+    bool turned = false;
+    glm::quat turn{1.0f, 0.0f, 0.0f, 0.0f};
+    float weight = 1.0f;
+    // From the last pose: the palm in the animation's own, in the model's space, and whether it got to its place
+    bool posed = false;
+    glm::vec3 animatedPalm{0.0f};
+    glm::quat animatedTurn{1.0f, 0.0f, 0.0f, 0.0f};
+    bool reached = false;
+  };
+  struct HandsState {
+    std::array<Hand, 2> hands; // left, right
+    const MeshAnimation *armsFor = nullptr;
+    bool warned = false;
+  };
+  std::unordered_map<Entity, HandsState> m_hands;
+  struct HeldGrip {
+    Entity model = -1, entity = -1;
+    const HandGrip *grip = nullptr;
+    int node = -1;
+    glm::mat4 place{1.0f}; // the grip's entity on that node
+  };
+  std::vector<HeldGrip> m_grips; // this frame's, by model
+  static void findArms(HandsState &state, const MeshAnimation &animation);
+  // The bone an entity hangs from (itself, or by a parent that does) and its place on it; `hidden`: it or one of those
+  bool placeOnSkeleton(Entity entity, Entity &model, int &node, glm::mat4 &place, bool &hidden) const;
+  void findGrips();
+  // What the hands of an animated model do in this frame; null when they are the animation's. `atOnce`: a weapon is
+  // held from the start, with no way to it (the character has just appeared, or time stands still).
+  HandsState *prepareHands(Entity entity, const MeshAnimation &animation, bool atOnce, const AnimationGraph *graph,
+                           const AnimationStateMachine *machine, int baseState);
+  void applyHands(const PoseJob &job, std::vector<NodePose> &pose, PoseScratch &scratch) const;
+  void dropIdleHands();
 
   struct PoseOverride {
     std::vector<glm::mat4> globals;

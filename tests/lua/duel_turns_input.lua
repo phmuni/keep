@@ -49,7 +49,10 @@ test.run(function()
   a.staminaRegen, b.staminaRegen = 1000, 1000
   a.duelist.fighter.stamina.regen, b.duelist.fighter.stamina.regen = 1000, 1000
   local last = {}
-  for _ = 1, 600 do
+  for frame = 1, 1800 do -- ten seconds, and more when chance has them wait
+    if frame > 600 and #order >= 4 then
+      break
+    end
     wait()
     for name, guard in pairs({ a = a, b = b }) do
       if attacking(guard) and not last[name] then

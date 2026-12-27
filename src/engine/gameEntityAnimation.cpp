@@ -183,6 +183,60 @@ bool GameEntity::isLookingAt() const {
   return model >= 0 && system<AnimationSystem>().isLookingAt(model);
 }
 
+void GameEntity::reachWith(HandSide hand, const glm::vec3 &target, const ReachOptions &options) {
+  if (const Entity model = animatedModel(); model >= 0) {
+    if (!m_engine->has<Animator>(model))
+      m_engine->addComponent<Animator>(model); // one that nothing animates reaches from its rest pose
+    system<AnimationSystem>().reachPoint(model, hand, target, options);
+  }
+}
+
+void GameEntity::reachWith(HandSide hand, const GameEntity &target, const ReachOptions &options) {
+  if (!target.valid()) {
+    LOG_W("[Entity] reachWith: %s was given an entity that is gone", describe().c_str());
+    return;
+  }
+  if (const Entity model = animatedModel(); model >= 0) {
+    if (!m_engine->has<Animator>(model))
+      m_engine->addComponent<Animator>(model);
+    system<AnimationSystem>().reachEntity(model, hand, target.m_id, options);
+  }
+}
+
+void GameEntity::stopReach(HandSide hand, float time) {
+  if (const Entity model = animatedModel(); model >= 0)
+    system<AnimationSystem>().stopReach(model, hand, time);
+}
+
+bool GameEntity::hasReached(HandSide hand) const {
+  const Entity model = animatedModel();
+  if (model < 0)
+    return false;
+  const AnimationSystem::HandInfo info = system<AnimationSystem>().handInfo(model, hand);
+  return info.reaching && info.holding < 0 && info.arrived;
+}
+
+void GameEntity::setHandGrip(const HandGrip &grip) {
+  if (!valid())
+    return;
+  HandGrip &own =
+      m_engine->has<HandGrip>(m_id) ? m_engine->get<HandGrip>(m_id) : m_engine->addComponent<HandGrip>(m_id);
+  own = grip;
+}
+
+void GameEntity::removeHandGrip() {
+  if (m_engine)
+    m_engine->removeComponent<HandGrip>(m_id);
+}
+
+bool GameEntity::fitHandGrip() {
+  HandGrip *grip = m_engine ? m_engine->tryGet<HandGrip>(m_id) : nullptr;
+  if (!grip || !system<AnimationSystem>().fitGrip(m_id, *grip))
+    return false;
+  grip->turnHand = true;
+  return true;
+}
+
 bool GameEntity::pair(const GameEntity &target, const PairOptions &options) {
   if (!valid() || !target.valid())
     return false;

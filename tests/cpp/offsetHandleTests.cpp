@@ -142,6 +142,25 @@ TEST_CASE(offset_handle_of_the_middle_moves_the_whole_blade) {
   CHECK_NEAR(components.get<Hitbox>(id).tip - components.get<Hitbox>(id).start, before.tip - before.start, 1e-4f);
 }
 
+// A hand's place on a weapon goes with it, turned and scaled
+TEST_CASE(offset_handle_moves_a_hand_grip) {
+  GameEntity entity = turnedEntity(engine);
+  const Entity id = entity.id();
+  ComponentManager &components = engine.getComponentManager();
+  CHECK(offsetHandlesOf(components, id, OffsetHandleOwner::HandGrip).empty());
+  CHECK(!offsetHandleMatrix(components, id, OffsetHandle::HandGripOffset));
+  HandGrip grip;
+  grip.offset = glm::vec3(0.1f, 0.4f, -0.2f);
+  entity.setHandGrip(grip);
+  CHECK(offsetHandlesOf(components, id, OffsetHandleOwner::HandGrip) == Handles{OffsetHandle::HandGripOffset});
+  const glm::mat4 model = TransformSystem::calculateModelMatrix(components.get<Transform>(id));
+  const glm::vec3 at((*offsetHandleMatrix(components, id, OffsetHandle::HandGripOffset))[3]);
+  CHECK_NEAR(at, glm::vec3(model * glm::vec4(grip.offset, 1.0f)), 1e-4f);
+  const glm::vec3 to = at + glm::vec3(0.3f, -0.2f, 0.5f);
+  CHECK(setOffsetHandle(components, id, OffsetHandle::HandGripOffset, glm::translate(glm::mat4(1.0f), to)));
+  CHECK_NEAR(glm::vec3((*offsetHandleMatrix(components, id, OffsetHandle::HandGripOffset))[3]), to, 1e-4f);
+}
+
 TEST_CASE(handle_directions_snap_to_whole_steps) {
   const glm::vec3 near45 = glm::normalize(glm::vec3(0.68f, 0.03f, 0.73f));
   CHECK_NEAR(snappedDirection(near45, 15.0f), glm::normalize(glm::vec3(1, 0, 1)), 1e-4f);
@@ -273,14 +292,16 @@ TEST_CASE(viewport_edit_buttons_start_and_end_the_mode) {
   components.addInPlace<NavLink>(id);
   components.addInPlace<ParticleEmitter>(id);
   components.addInPlace<Hitbox>(id);
+  components.addInPlace<HandGrip>(id);
   engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
   engine.time().setPaused(true);
   EditorUISystem &editor = engine.getSystemManager().getSystem<EditorUISystem>();
   steps.step(3, [&editor, id]() { editor.selectOnly(id); });
   const testing::widgets::Path joint{"jointHandles", "###editInViewport"}, link{"navLinkHandles", "###editInViewport"},
       emitter{"offsetHandles", static_cast<int>(OffsetHandleOwner::Emitter), "###editInViewport"},
-      hitbox{"offsetHandles", static_cast<int>(OffsetHandleOwner::Hitbox), "###editInViewport"};
-  for (const testing::widgets::Path &button : {joint, link, emitter, hitbox}) {
+      hitbox{"offsetHandles", static_cast<int>(OffsetHandleOwner::Hitbox), "###editInViewport"},
+      grip{"offsetHandles", static_cast<int>(OffsetHandleOwner::HandGrip), "###editInViewport"};
+  for (const testing::widgets::Path &button : {joint, link, emitter, hitbox, grip}) {
     steps.step(3, [&editor, button]() {
       CHECK(!editor.viewportEditOn());
       testing::widgets::press("PropertiesScroll", button);

@@ -44,7 +44,7 @@ struct PanelProbe {
   float strength = 2.0f;
 };
 
-constexpr size_t kSections = 26;
+constexpr size_t kSections = 27;
 
 struct Section {
   std::string name;
@@ -81,6 +81,7 @@ TEST_CASE(properties_panel_draws_and_removes_each_component) {
     addSection<Joint>(all, engine, *entity, "Remove##joint");
     addSection<SpringBones>(all, engine, *entity, "Remove##springBones");
     addSection<Hitbox>(all, engine, *entity, "Remove##hitbox");
+    addSection<HandGrip>(all, engine, *entity, "Remove##handgrip");
     addSection<Hurtboxes>(all, engine, *entity, "Remove##hurtboxes");
     addSection<Script>(all, engine, *entity, "Remove##script");
     addSection<Animator>(all, engine, *entity, "Remove##anim");

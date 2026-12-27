@@ -14,6 +14,7 @@
 #include "components/cubemap.h"
 #include "components/decal.h"
 #include "components/farModel.h"
+#include "components/handGrip.h"
 #include "components/hitbox.h"
 #include "components/hurtboxes.h"
 #include "components/joint.h"
@@ -209,6 +210,11 @@ bool EditorUISystem::renderComponentSections(Engine &engine, SystemManager &syst
   if (section<Hitbox>(components, entity, "Hitbox", "hitbox", [&](Hitbox &hitbox) {
         draw(hitbox, engine, entity);
         drawOffsetHandlePicker(engine, components, OffsetHandleOwner::Hitbox);
+      }))
+    return true;
+  if (section<HandGrip>(components, entity, "Hand Grip", "handgrip", [&](HandGrip &grip) {
+        draw(grip, engine, entity);
+        drawOffsetHandlePicker(engine, components, OffsetHandleOwner::HandGrip);
       }))
     return true;
   if (section<Hurtboxes>(components, entity, "Hurtboxes", "hurtboxes",

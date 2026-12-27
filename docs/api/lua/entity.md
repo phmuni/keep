@@ -131,7 +131,7 @@ Takes its trail off, ribbon and all.
 
 ### `Entity:has(component)`
 
-Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator", "Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "Hurtboxes", "Ragdoll", "SpringBones", "NavAgent", "NavLink", "NavArea", "Behavior", "Parent" or "Hidden", or a game component registered in C++ (by the name it was registered with).
+Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator", "Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "HandGrip", "Hurtboxes", "Ragdoll", "SpringBones", "NavAgent", "NavLink", "NavArea", "Behavior", "Parent" or "Hidden", or a game component registered in C++ (by the name it was registered with).
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -397,6 +397,39 @@ Returns `RaycastHit[]`.
 ### `Entity:resetHitbox()`
 
 Clears the current swing's hit list and previous blade pose so the next sweep starts fresh.
+
+### HandGripOptions
+
+Options for Entity:setHandGrip (and `handGrip` in engine.create). Those left out stay as they are.
+
+| Field | Type | |
+| --- | --- | --- |
+| `hand` | `"left"\|"right"` (optional) | The hand that comes to it ("left") |
+| `offset` | `vec3` (optional) | Where the palm goes, in the entity's own space (vec3(0)) |
+| `rotation` | `vec3` (optional) | Turns the hand too, in degrees in the entity's own space, from how it is with the model at rest, arms out |
+| `turnHand` | `boolean` (optional) | Whether `rotation` counts (it does once given); otherwise the hand keeps in line with the forearm |
+| `weight` | `number` (optional) | 0 to 1: how much of the way from the animation's arm it goes (1) |
+| `time` | `number` (optional) | Seconds the hand takes to come to it, and to let go (0.2) |
+| `freeWindow` | `string` (optional) | While a window of the character's animation events with this name is open, the hand is the animation's ("handFree") |
+| `enabled` | `boolean` (optional) | Defaults to true |
+
+### `Entity:setHandGrip(options)`
+
+The place on a weapon for its bearer's other hand: with the weapon attached to a bone, that hand stays there whatever the animation does. On a lever or a handle, it is where Entity:reachWith puts the hand.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `options` | `HandGripOptions` (optional) |  |
+
+### `Entity:removeHandGrip()`
+
+Takes its hand grip off: the hand lets go.
+
+### `Entity:fitHandGrip()`
+
+Moves its hand grip to where the animation has that hand now, turned as it is: play a clip made for two hands first. False when it is attached to no bone, or that character has no such arm.
+
+Returns `boolean`.
 
 ### `Entity:setMaterial(path, part)`
 
@@ -906,6 +939,35 @@ Turns the bones of the entity's skeleton (its model, or the first one below it) 
 ### `Entity:isLookingAt()`
 
 Whether it is turning toward something (not while easing out after `lookAt(nil)`).
+
+Returns `boolean`.
+
+### ReachOptions
+
+| Field | Type | |
+| --- | --- | --- |
+| `offset` | `vec3` (optional) | added to the target; for an entity, in its own space (vec3(0)) |
+| `rotation` | `vec3` (optional) | turns the hand too, in degrees from how it is with the model at rest, arms out: in the entity's space, or the world's for a point. Without it the hand keeps in line with the forearm, or as the entity's hand grip says |
+| `weight` | `number` (optional) | 0 to 1: how much of the way from the animation's arm it goes (1) |
+| `time` | `number` (optional) | seconds it takes to get there, or to let go (0.25) |
+
+### `Entity:reachWith(hand, target, options)`
+
+One of its hands goes to `target` and stays there, over what the animation does with that arm: a world point, or an entity (its hand grip, or its middle), followed as it moves. `nil` lets go: the arm goes back to its weapon or to the animation. A target beyond the arm is reached for with a straight arm; one farther than about one and a half arms is let go. `self.model:reachWith("left", lever)`, `self.model:reachWith("left", nil)`.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `hand` | `"left"\|"right"` |  |
+| `target` | `vec3\|Entity\|nil` |  |
+| `options` | `ReachOptions` (optional) |  |
+
+### `Entity:hasReached(hand)`
+
+Whether the hand is at what `reachWith` sent it to: false on its way there, and while that is too far for the arm.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `hand` | `"left"\|"right"` |  |
 
 Returns `boolean`.
 

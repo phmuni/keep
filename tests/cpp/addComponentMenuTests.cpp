@@ -74,6 +74,7 @@ Labels componentsOf(Engine &engine, Entity entity) {
   note("Collision (AABB)", components.has<Collision>(entity));
   note("Joint", components.has<Joint>(entity));
   note("Hitbox", components.has<Hitbox>(entity));
+  note("Hand Grip", components.has<HandGrip>(entity));
   note("Nav Agent", components.has<NavAgent>(entity));
   note("Nav Link", components.has<NavLink>(entity));
   note("Script", components.has<Script>(entity));
@@ -173,6 +174,7 @@ TEST_CASE(add_component_menu_adds_each_component_as_one_undo_step) {
                                                          {"Character Controller"},
                                                          {"Collision (AABB)"},
                                                          {"Hitbox", "Transform"},
+                                                         {"Hand Grip", "Transform"},
                                                          {"Nav Agent"},
                                                          {"Nav Link", "Transform"},
                                                          {"Script"},

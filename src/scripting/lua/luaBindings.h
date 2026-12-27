@@ -124,6 +124,8 @@ private:
   static std::optional<glm::vec3> vectorField(const sol::table &table, const char *key);
   EntityDesc entityDesc(const sol::optional<sol::table> &options);
   HitboxOptions hitboxOptions(const sol::optional<sol::table> &options);
+  static HandSide handSide(const std::string &name, const char *where);
+  static HandGrip handGrip(const sol::table &options, const HandGrip &defaults);
   RagdollSettings ragdollSettings(const sol::table &table);
   Hurtboxes hurtboxes(const sol::table &table);
   SpringBones springBones(const sol::table &table);

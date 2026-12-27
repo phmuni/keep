@@ -454,6 +454,16 @@ void LuaBindings::bindEntity() {
         return hits;
       },
       "resetHitbox", &GameEntity::resetHitbox,
+      // setHandGrip({ hand, offset, rotation, turnHand, weight, time, freeWindow, enabled }): what is left out stays as
+      // it is
+      "setHandGrip",
+      [this](GameEntity &e, Optional<sol::table> options) {
+        const HandGrip *now = engine.tryGet<HandGrip>(e.id());
+        const HandGrip current = now ? *now : HandGrip();
+        e.setHandGrip(options ? handGrip(*options, current) : current);
+      },
+      "removeHandGrip", &GameEntity::removeHandGrip,
+      "fitHandGrip", &GameEntity::fitHandGrip,
 
       // Material files; the optional last argument is a part, as for setColor: none means every part
       "setMaterial", [](GameEntity &e, Optional<std::string> path, Optional<sol::object> part) {
@@ -675,6 +685,31 @@ void LuaBindings::bindEntity() {
           throw sol::error("lookAt: the target is a vec3, an entity, or nil to let go");
       },
       "isLookingAt", &GameEntity::isLookingAt,
+      // reachWith("left", target, { offset, rotation, weight, time }): target is a vec3, an entity, or nil to let go
+      "reachWith",
+      [](GameEntity &e, const std::string &hand, const sol::object &target, Optional<sol::table> options) {
+        const HandSide side = LuaBindings::handSide(hand, "reachWith");
+        ReachOptions reach;
+        if (options) {
+          reach.offset = fieldOr(*options, "offset", reach.offset);
+          if (const sol::optional<glm::vec3> rotation = optionalField<glm::vec3>(*options, "rotation"))
+            reach.rotation = *rotation;
+          reach.weight = fieldOr(*options, "weight", reach.weight);
+          reach.time = fieldOr(*options, "time", reach.time);
+        }
+        if (target == sol::lua_nil)
+          e.stopReach(side, reach.time);
+        else if (target.is<glm::vec3>())
+          e.reachWith(side, target.as<glm::vec3>(), reach);
+        else if (target.is<GameEntity>())
+          e.reachWith(side, target.as<GameEntity>(), reach);
+        else
+          throw sol::error("reachWith: the target is a vec3, an entity, or nil to let go");
+      },
+      "hasReached",
+      [](const GameEntity &e, const std::string &hand) {
+        return e.hasReached(LuaBindings::handSide(hand, "hasReached"));
+      },
       // ragdoll(true, { impulse = vec3, at = vec3 }) goes limp; ragdoll(false, { blendBack = 0.5 }) gets up again
       "ragdoll",
       [](GameEntity &e, bool on, Optional<sol::table> options) {

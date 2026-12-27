@@ -13,6 +13,7 @@ struct AudioSource;
 struct CameraRig;
 struct CharacterController;
 struct Collision;
+struct HandGrip;
 struct Hitbox;
 struct NavAgent;
 struct Behavior;
@@ -36,6 +37,7 @@ void draw(NavAgent &agent, Engine &engine, Entity entity);
 void draw(NavArea &area);
 bool draw(Behavior &behavior, Engine &engine); // whether to open its file in the Behavior Tree window
 void draw(Hitbox &hitbox, Engine &engine, Entity entity);
+void draw(HandGrip &grip, Engine &engine, Entity entity);
 void draw(SpringBones &springs, Engine &engine, Entity entity);
 
 // sectionsScene.cpp

@@ -7,39 +7,20 @@
 #include "rendering/resources/skeletonPose.h"
 #include "rendering/resources/skeletonRoles.h"
 #include "systems/animation/animationSystem.h"
+#include "systems/animation/poseMath.h"
 #include "systems/scene/transformSystem.h"
 
 #include <algorithm>
 #include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
 
+using namespace PoseMath;
+
 namespace {
 constexpr float kFixedStep = 1.0f / 60.0f;
 constexpr int kMaxSubsteps = 4;
 constexpr float kResetDeltaTime = 0.25f;
 constexpr float kTeleportDistance2 = 4.0f; // 2 m squared
-
-glm::mat4 localMatrix(const NodePose &pose) {
-  const glm::quat &q = pose.rotation;
-  const float xx = q.x * q.x, yy = q.y * q.y, zz = q.z * q.z;
-  const float xz = q.x * q.z, xy = q.x * q.y, yz = q.y * q.z;
-  const float wx = q.w * q.x, wy = q.w * q.y, wz = q.w * q.z;
-  glm::mat4 m;
-  m[0] = glm::vec4(1.0f - 2.0f * (yy + zz), 2.0f * (xy + wz), 2.0f * (xz - wy), 0.0f) * pose.scale.x;
-  m[1] = glm::vec4(2.0f * (xy - wz), 1.0f - 2.0f * (xx + zz), 2.0f * (yz + wx), 0.0f) * pose.scale.y;
-  m[2] = glm::vec4(2.0f * (xz + wy), 2.0f * (yz - wx), 1.0f - 2.0f * (xx + yy), 0.0f) * pose.scale.z;
-  m[3] = glm::vec4(pose.translation, 1.0f);
-  return m;
-}
-
-void computeGlobals(const Skeleton &skeleton, const std::vector<NodePose> &pose, std::vector<glm::mat4> &globals) {
-  globals.resize(skeleton.nodes.size());
-  for (int node : skeleton.order) {
-    const glm::mat4 local = localMatrix(pose[node]);
-    const int parent = skeleton.nodes[node].parent;
-    globals[node] = parent >= 0 ? SkeletonPose::detail::affineProduct(globals[parent], local) : local;
-  }
-}
 
 bool isFiniteVec3(const glm::vec3 &v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
 

@@ -4,6 +4,7 @@
 
 #include "components/characterController.h"
 #include "components/collision.h"
+#include "components/handGrip.h"
 #include "components/hitbox.h"
 #include "components/model.h"
 #include "components/navAgent.h"
@@ -174,6 +175,45 @@ void ComponentSections::draw(Hitbox &hitbox, Engine &engine, Entity entity) {
   if (edited)
     hitbox.hasPrevious = false;
   ImGui::TextDisabled("Drawn by Settings > Debug views > Show hitboxes");
+}
+
+void ComponentSections::draw(HandGrip &grip, Engine &engine, Entity entity) {
+  GameEntity owner = engine.entity(entity);
+  ImGui::Checkbox("Enabled##handgrip", &grip.enabled);
+  int hand = static_cast<int>(grip.hand);
+  if (ImGui::Combo("Hand##handgrip", &hand, "Left\0Right\0"))
+    grip.hand = static_cast<HandSide>(hand);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("The hand that comes to it: the one that does not carry the weapon");
+  ImGui::DragFloat3("Offset##handgrip", &grip.offset.x, 0.005f);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Where the palm goes, in this entity's own space (scaled by its Transform)");
+  ImGui::Checkbox("Turn the hand##handgrip", &grip.turnHand);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Turns the hand to the grip as well; otherwise it stays in line with the forearm");
+  if (grip.turnHand) {
+    ImGui::DragFloat3("Rotation##handgrip", &grip.rotation.x, 0.5f);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Degrees, in this entity's own space, from the hand of the model at rest (arms out)");
+  }
+  if (!owner.attachedBone().empty()) {
+    if (ImGui::Button("Take from the pose##handgrip") && !owner.fitHandGrip())
+      LOG_W("[Editor] Hand Grip: there is no such hand to take the place of, or it is the one that carries this");
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Puts the grip where the animation has the hand now, turned as it is: for a character that\n"
+                        "plays a clip made for a weapon of two hands");
+  }
+  ImGui::SliderFloat("Weight##handgrip", &grip.weight, 0.0f, 1.0f, "%.2f");
+  ImGui::DragFloat("Time##handgrip", &grip.time, 0.01f, 0.0f, 5.0f, "%.2f s", ImGuiSliderFlags_AlwaysClamp);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("How long the hand takes to come to it, and to let go");
+  char window[64];
+  std::snprintf(window, sizeof(window), "%s", grip.freeWindow.c_str());
+  if (ImGui::InputText("Free window##handgrip", window, sizeof(window)))
+    grip.freeWindow = window;
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("The hand lets go while an animation event window with this name is open (the Animator window's\n"
+                      "events). A state's own \"Hand grips\" does the same for all of the state.");
 }
 
 void ComponentSections::draw(SpringBones &springs, Engine &engine, Entity entity) {

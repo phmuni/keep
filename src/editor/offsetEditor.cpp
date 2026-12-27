@@ -1,6 +1,6 @@
-// "Edit in viewport" of the Light, Particle Emitter, Hitbox and Hurtboxes sections: while it is on, the selected
-// entity's gizmo is replaced by a handle on one of the component's own points or directions (editor/offsetHandles.h).
-// Each drag is one undo step (the gizmo's click opens it, see beginEditTracking).
+// "Edit in viewport" of the Light, Particle Emitter, Hitbox, Hand Grip and Hurtboxes sections: while it is on, the
+// selected entity's gizmo is replaced by a handle on one of the component's own points or directions
+// (editor/offsetHandles.h). Each drag is one undo step (the gizmo's click opens it, see beginEditTracking).
 
 #include "editor/editorUISystem.h"
 
@@ -189,10 +189,11 @@ void EditorUISystem::renderOffsetGizmo(SystemManager &systemManager, ComponentMa
       }
     }
     // Dragged by the body, it is the whole of it that goes, whichever point is picked
-    const OffsetHandle whole = owner == OffsetHandleOwner::Light     ? OffsetHandle::LightOffset
-                               : owner == OffsetHandleOwner::Emitter ? OffsetHandle::EmitterOffset
-                               : hurtbox                             ? OffsetHandle::HurtboxCenter
-                                                                     : OffsetHandle::HitboxCenter;
+    const OffsetHandle whole = owner == OffsetHandleOwner::Light      ? OffsetHandle::LightOffset
+                               : owner == OffsetHandleOwner::Emitter  ? OffsetHandle::EmitterOffset
+                               : owner == OffsetHandleOwner::HandGrip ? OffsetHandle::HandGripOffset
+                               : hurtbox                              ? OffsetHandle::HurtboxCenter
+                                                                      : OffsetHandle::HitboxCenter;
     if (const std::optional<glm::mat4> body = m_handles.grabbing() ? placeOf(whole) : std::nullopt)
       if (const std::optional<glm::vec3> to = m_handles.grabbed(glm::vec3((*body)[3]))) {
         if (hurtbox)

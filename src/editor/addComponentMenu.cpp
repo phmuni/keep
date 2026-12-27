@@ -11,6 +11,7 @@
 #include "components/collision.h"
 #include "components/cubemap.h"
 #include "components/decal.h"
+#include "components/handGrip.h"
 #include "components/hitbox.h"
 #include "components/hurtboxes.h"
 #include "components/joint.h"
@@ -169,6 +170,12 @@ void EditorUISystem::renderAddComponentMenu(Engine &engine, SystemManager &syste
       compItem("Hitbox", [&] {
         needTransform();
         engine.entity(selectedEntity).setHitbox();
+      });
+    }
+    if (!componentManager.has<HandGrip>(selectedEntity)) {
+      compItem("Hand Grip", [&] {
+        needTransform();
+        engine.entity(selectedEntity).setHandGrip();
       });
     }
     if (!componentManager.has<Hurtboxes>(selectedEntity) &&

@@ -49,6 +49,7 @@ NOT_FACADES = {"GameUISystem", "GameProgress", "GameBehaviors"}
 ALIASES = {
     ("GameEntity", "hasScript"): "script",  # Lua's `script` is the entity itself or nil, a different type
     ("GameEntity", "stopLookAt"): "lookAt",  # entity:lookAt(nil)
+    ("GameEntity", "stopReach"): "reachWith",  # entity:reachWith(hand, nil)
     ("PlayerSettings", "resetAll"): "reset",  # settings.reset() with no name resets all of them
     ("GameGraphics", "ambientColor"): "ambient",
     ("GameGraphics", "ambientIntensity"): "ambient",

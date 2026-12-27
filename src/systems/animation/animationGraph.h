@@ -49,6 +49,7 @@ struct AnimationGraph {
     std::vector<BlendPoint> blend;       // ascending by `at`, x first
     std::vector<Event> events;
     RootMotion rootMotion; // the base layer's states only: the clip's root bone moves the character
+    bool handGrip = true;  // false: hands let go of the weapons they were brought to (HandGrip) in this state
     bool footIK = true;    // the base layer's states only: foot IK acts in this state (when the graph has it)
 
     // How much of each clip of the blend plays with the parameters at `value`: shares that add up to 1. One alone at
@@ -101,6 +102,7 @@ struct AnimationGraph {
     float maxStep = 0.4f;  // how far (world units) above and below the character's feet it looks for ground
   };
   FootIK footIK;
+  bool freesHands = false; // some state has "handGrip": false
 
   std::map<std::string, Param> params; // shared by the base and every layer
   StateSet base;                       // the top-level states: the base layer, which is called "base"

@@ -7,6 +7,7 @@
 #include "components/characterController.h"
 #include "components/cubemap.h"
 #include "components/decal.h"
+#include "components/handGrip.h"
 #include "components/hitbox.h"
 #include "components/joint.h"
 #include "components/light.h"

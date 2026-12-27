@@ -148,6 +148,8 @@ private:
         node.badges += " [root]";
       if (state.contains("footIK") && state.value("footIK", true) == false)
         node.badges += " [no IK]";
+      if (state.contains("handGrip") && state.value("handGrip", true) == false)
+        node.badges += " [hand free]";
       if (state.contains("events") && state["events"].is_array() && !state["events"].empty())
         node.badges += " [" + std::to_string(state["events"].size()) + " ev]";
       node.size = nodeSize(node.title, node.sub, node.badges);

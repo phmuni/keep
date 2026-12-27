@@ -253,6 +253,7 @@ a time.
 | Particle Emitter | Offset, Direction (cone and box shapes), Attract point (with Attract Mode or Distance-Based Color on) |
 | Hitbox | Start and Tip of the blade, Center (both together) and Radius; its capsule is drawn meanwhile |
 | [Hurtboxes](characters.md#hurtboxes) | The same four, on the capsule of the bone picked; all the capsules are drawn meanwhile |
+| [Hand Grip](characters.md#hands) | Offset: where the palm goes |
 
 - **Every point is a dot.** The one picked has the gizmo; click another to pick it, or drag it right away. A direction's
   dot is at the end of its arrow: click it, then turn it with the rings. The section has the same choice.

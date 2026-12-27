@@ -234,6 +234,32 @@ SpringBones LuaBindings::springBones(const sol::table &table) {
   return result;
 }
 
+HandSide LuaBindings::handSide(const std::string &name, const char *where) {
+  if (name == "left")
+    return HandSide::Left;
+  if (name == "right")
+    return HandSide::Right;
+  throw sol::error(std::string(where) + ": the hand is \"left\" or \"right\", not \"" + name + "\"");
+}
+
+// entity:setHandGrip's and engine.create's `handGrip` table, over what the grip has already (components/handGrip.h)
+HandGrip LuaBindings::handGrip(const sol::table &options, const HandGrip &defaults) {
+  HandGrip grip = defaults;
+  if (const sol::optional<std::string> hand = optionalField<std::string>(options, "hand"))
+    grip.hand = handSide(*hand, "handGrip");
+  grip.offset = fieldOr(options, "offset", grip.offset);
+  if (const std::optional<glm::vec3> rotation = vectorField(options, "rotation")) {
+    grip.rotation = *rotation;
+    grip.turnHand = true;
+  }
+  grip.turnHand = fieldOr(options, "turnHand", grip.turnHand);
+  grip.weight = fieldOr(options, "weight", grip.weight);
+  grip.time = fieldOr(options, "time", grip.time);
+  grip.freeWindow = fieldOr(options, "freeWindow", grip.freeWindow);
+  grip.enabled = fieldOr(options, "enabled", grip.enabled);
+  return grip;
+}
+
 // engine.create's table as the description the C++ side takes (see EntityDesc for the fields)
 HitboxOptions LuaBindings::hitboxOptions(const sol::optional<sol::table> &table) {
   HitboxOptions options;
@@ -316,6 +342,10 @@ EntityDesc LuaBindings::entityDesc(const sol::optional<sol::table> &options) {
     desc.hurtboxes = hurtboxes(*hurt);
   else if (fieldOr(o, "hurtboxes", false))
     desc.hurtboxes = Hurtboxes();
+  if (const sol::optional<sol::table> grip = o["handGrip"])
+    desc.handGrip = handGrip(*grip, HandGrip());
+  else if (fieldOr(o, "handGrip", false))
+    desc.handGrip = HandGrip();
   const sol::object sb = o["springBones"];
   if (sb.valid() && sb.get_type() != sol::type::lua_nil) {
     if (sb.get_type() != sol::type::table)

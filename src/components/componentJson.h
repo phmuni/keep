@@ -16,6 +16,7 @@
 #include "components/decal.h"
 #include "components/farModel.h"
 #include "components/gravityLens.h"
+#include "components/handGrip.h"
 #include "components/hitbox.h"
 #include "components/hurtboxes.h"
 #include "components/joint.h"
@@ -115,6 +116,10 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Hurtboxes, scale, bones)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SpringCollider, bone, offset, tail, radius)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SpringChain, root, stiffness, drag, gravity, radius, enabled)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SpringBones, chains, colliders, weight)
+
+NLOHMANN_JSON_SERIALIZE_ENUM(HandSide, {{HandSide::Left, "left"}, {HandSide::Right, "right"}})
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(HandGrip, hand, offset, turnHand, rotation, weight, time, freeWindow,
+                                                enabled)
 
 NLOHMANN_JSON_SERIALIZE_ENUM(FogMode, {{FogMode::Linear, "linear"}, {FogMode::Exponential, "exponential"}})
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Fog, enabled, mode, matchSky, color, start, finish, density)

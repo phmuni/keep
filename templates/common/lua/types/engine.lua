@@ -359,7 +359,7 @@ function Entity:addTrail() end
 function Entity:removeTrail() end
 
 ---Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator",
----"Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "Hurtboxes", "Ragdoll", "SpringBones", "NavAgent", "NavLink", "NavArea", "Behavior", "Parent" or "Hidden", or a game component
+---"Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "HandGrip", "Hurtboxes", "Ragdoll", "SpringBones", "NavAgent", "NavLink", "NavArea", "Behavior", "Parent" or "Hidden", or a game component
 ---registered in C++ (by the name it was registered with).
 ---@param component string
 ---@return boolean
@@ -530,6 +530,30 @@ function Entity:sweep(active) end
 
 ---Clears the current swing's hit list and previous blade pose so the next sweep starts fresh.
 function Entity:resetHitbox() end
+
+---Options for Entity:setHandGrip (and `handGrip` in engine.create). Those left out stay as they are.
+---@class HandGripOptions
+---@field hand? "left"|"right" The hand that comes to it ("left")
+---@field offset? vec3 Where the palm goes, in the entity's own space (vec3(0))
+---@field rotation? vec3 Turns the hand too, in degrees in the entity's own space, from how it is with the model at rest, arms out
+---@field turnHand? boolean Whether `rotation` counts (it does once given); otherwise the hand keeps in line with the forearm
+---@field weight? number 0 to 1: how much of the way from the animation's arm it goes (1)
+---@field time? number Seconds the hand takes to come to it, and to let go (0.2)
+---@field freeWindow? string While a window of the character's animation events with this name is open, the hand is the animation's ("handFree")
+---@field enabled? boolean Defaults to true
+
+---The place on a weapon for its bearer's other hand: with the weapon attached to a bone, that hand stays there whatever
+---the animation does. On a lever or a handle, it is where Entity:reachWith puts the hand.
+---@param options? HandGripOptions
+function Entity:setHandGrip(options) end
+
+---Takes its hand grip off: the hand lets go.
+function Entity:removeHandGrip() end
+
+---Moves its hand grip to where the animation has that hand now, turned as it is: play a clip made for two hands first.
+---False when it is attached to no bone, or that character has no such arm.
+---@return boolean
+function Entity:fitHandGrip() end
 
 ---Gives a part the shared material of a material file (assets/materials/*.mat.json: a shader with its values, the
 ---color, the textures and the PBR values). Every part using the file shows a change to it; changing this part
@@ -875,6 +899,26 @@ function Entity:lookAt(target, options) end
 ---@return boolean
 function Entity:isLookingAt() end
 
+---@class ReachOptions
+---@field offset? vec3 added to the target; for an entity, in its own space (vec3(0))
+---@field rotation? vec3 turns the hand too, in degrees from how it is with the model at rest, arms out: in the entity's space, or the world's for a point. Without it the hand keeps in line with the forearm, or as the entity's hand grip says
+---@field weight? number 0 to 1: how much of the way from the animation's arm it goes (1)
+---@field time? number seconds it takes to get there, or to let go (0.25)
+
+---One of its hands goes to `target` and stays there, over what the animation does with that arm: a world point, or an
+---entity (its hand grip, or its middle), followed as it moves. `nil` lets go: the arm goes back to its weapon or to the
+---animation. A target beyond the arm is reached for with a straight arm; one farther than about one and a half arms is
+---let go. `self.model:reachWith("left", lever)`, `self.model:reachWith("left", nil)`.
+---@param hand "left"|"right"
+---@param target vec3|Entity|nil
+---@param options? ReachOptions
+function Entity:reachWith(hand, target, options) end
+
+---Whether the hand is at what `reachWith` sent it to: false on its way there, and while that is too far for the arm.
+---@param hand "left"|"right"
+---@return boolean
+function Entity:hasReached(hand) end
+
 ---@class RagdollOptions
 ---@field impulse? vec3 a push when going limp (the killing blow), in kg * units/s
 ---@field at? vec3 where in the world the push lands (the middle of the chest)
@@ -1085,6 +1129,7 @@ function Entity:sound(path, volume, pitch) end
 ---@field continuous? boolean For a small and fast dynamic body (an arrow, a bullet): it does not jump over thin walls. Defaults to false
 ---@field collision? boolean Adds collision from its model
 ---@field hitbox? HitboxOptions|boolean Adds a swept weapon capsule hitbox (true fits it to the model)
+---@field handGrip? HandGripOptions|boolean The place for its bearer's other hand, on a weapon attached with `socket` (true: the defaults)
 ---@field ragdoll? RagdollSettings|boolean Adds the ragdoll settings (true: the defaults)
 ---@field hurtboxes? HurtboxesOptions|boolean Lets weapons hit the bones of its animated model (true: as fitted to the mesh)
 ---@field springBones? SpringBonesOptions Adds spring bone chains and colliders to an animated model

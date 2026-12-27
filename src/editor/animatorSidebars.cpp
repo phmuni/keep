@@ -244,6 +244,16 @@ private:
       drawRootMotion(*state);
       drawFootIK(*state);
     }
+    bool holds = state->value("handGrip", true);
+    if (ImGui::Checkbox("Hand grips##state", &holds)) {
+      if (holds)
+        state->erase("handGrip");
+      else
+        (*state)["handGrip"] = false;
+      doc.touch();
+    }
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Off: the other hand lets go of its weapon (Hand Grip) for as long as this state lasts");
     drawEvents(*state);
     ImGui::Separator();
     if (ImGui::SmallButton("Delete state##state") && report(doc.deleteState(layer, view.name, error), error))

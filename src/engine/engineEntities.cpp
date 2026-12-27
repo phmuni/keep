@@ -310,6 +310,8 @@ GameEntity Engine::create(std::string_view name, const EntityDesc &desc) {
   GameEntity created(*this, builder.build());
   if (desc.hitbox)
     created.setHitbox(*desc.hitbox);
+  if (desc.handGrip)
+    created.setHandGrip(*desc.handGrip);
   if (desc.ragdoll)
     created.setRagdollSettings(*desc.ragdoll);
   if (desc.hurtboxes)

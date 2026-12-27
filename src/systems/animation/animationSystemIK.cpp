@@ -11,6 +11,7 @@
 #include "rendering/resources/skeletonPose.h"
 #include "rendering/resources/skeletonRoles.h"
 #include "systems/animation/animationSystem.h"
+#include "systems/animation/poseMath.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/transformSystem.h"
 
@@ -18,41 +19,9 @@
 #include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
 
+using namespace PoseMath;
+
 namespace {
-glm::mat4 localMatrix(const NodePose &pose) {
-  return glm::translate(glm::mat4(1.0f), pose.translation) * glm::mat4_cast(pose.rotation) *
-         glm::scale(glm::mat4(1.0f), pose.scale);
-}
-
-void computeGlobals(const Skeleton &skeleton, const std::vector<NodePose> &pose, std::vector<glm::mat4> &globals) {
-  globals.resize(skeleton.nodes.size());
-  for (int node : skeleton.order) {
-    const glm::mat4 local = localMatrix(pose[node]);
-    const int parent = skeleton.nodes[node].parent;
-    globals[node] = parent >= 0 ? globals[parent] * local : local;
-  }
-}
-
-// The rotation of a matrix, with whatever scale it has taken out
-glm::quat rotationOf(const glm::mat4 &matrix) {
-  glm::mat3 basis(matrix);
-  for (int c = 0; c < 3; ++c) {
-    const float length = glm::length(basis[c]);
-    if (length > 1e-8f)
-      basis[c] /= length;
-  }
-  return glm::normalize(glm::quat_cast(basis));
-}
-
-glm::quat worldRotationOf(const std::vector<glm::mat4> &globals, int node) {
-  return node >= 0 ? rotationOf(globals[node]) : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
-}
-
-// Sets a node's local rotation so that its world rotation is `world`, given its parent's
-void setWorldRotation(std::vector<NodePose> &pose, int node, const glm::quat &world, const glm::quat &parentWorld) {
-  pose[node].rotation = glm::normalize(glm::inverse(parentWorld) * world);
-}
-
 // The character a model belongs to: its CharacterController or the nearest up the parents; null without one
 const CharacterController *characterOf(ComponentManager &components, Entity entity) {
   for (int hops = 0; entity >= 0 && hops < 64; ++hops) {
