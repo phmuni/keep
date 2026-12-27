@@ -1296,7 +1296,8 @@ function engine.preload(path) end
 ---@field height? number In place of size, from its bottom to its top
 ---@field depth? number How far in and out of the surface it reaches, for what is not flat. Defaults to half its size
 ---@field rotation? number Degrees around the normal; any without it. At 0 its top is up on a wall
----@field maxAngle? number Degrees that what it wraps around can be turned away. Defaults to 70
+---@field maxAngle? number Degrees that what it is on can be turned away ("stretch"). Defaults to 70; 90 takes walls too
+---@field corners? "stretch"|"flat"|"fold" At a corner: "stretch" (the default) gets longer on what is turned away; "flat" stays on the face it lies on; "fold" bends around it like paper
 ---@field blend? "lit"|"multiply" "lit" (the default) covers the surface; "multiply" darkens it, keeping its look
 ---@field roughness? number Defaults to 0.9
 ---@field metallic? number Defaults to 0

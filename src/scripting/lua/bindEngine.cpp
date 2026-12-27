@@ -185,6 +185,12 @@ void LuaBindings::bindEngine() {
     if (blend != "lit" && blend != "multiply")
       throw std::runtime_error("addDecal: blend is \"lit\" or \"multiply\"");
     options.blend = blend == "multiply" ? DecalBlend::Multiply : DecalBlend::Lit;
+    const std::string corners = fieldOr<std::string>(o, "corners", "stretch");
+    if (corners != "stretch" && corners != "flat" && corners != "fold")
+      throw std::runtime_error("addDecal: corners is \"stretch\", \"flat\" or \"fold\"");
+    options.corners = corners == "fold"   ? DecalCorners::Fold
+                      : corners == "flat" ? DecalCorners::Flat
+                                          : DecalCorners::Stretch;
     const sol::object on = o["entity"];
     if (on.is<GameEntity>()) {
       options.entity = on.as<GameEntity>().id();

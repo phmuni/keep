@@ -315,7 +315,8 @@ What engine.addDecal sticks on.
 | `height` | `number` (optional) | In place of size, from its bottom to its top |
 | `depth` | `number` (optional) | How far in and out of the surface it reaches, for what is not flat. Defaults to half its size |
 | `rotation` | `number` (optional) | Degrees around the normal; any without it. At 0 its top is up on a wall |
-| `maxAngle` | `number` (optional) | Degrees that what it wraps around can be turned away. Defaults to 70 |
+| `maxAngle` | `number` (optional) | Degrees that what it is on can be turned away ("stretch"). Defaults to 70; 90 takes walls too |
+| `corners` | `"stretch"\|"flat"\|"fold"` (optional) | At a corner: "stretch" (the default) gets longer on what is turned away; "flat" stays on the face it lies on; "fold" bends around it like paper |
 | `blend` | `"lit"\|"multiply"` (optional) | "lit" (the default) covers the surface; "multiply" darkens it, keeping its look |
 | `roughness` | `number` (optional) | Defaults to 0.9 |
 | `metallic` | `number` (optional) | Defaults to 0 |

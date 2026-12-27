@@ -34,5 +34,9 @@ test.run(function()
 
   test.ok(not pcall(engine.addDecal, {}), "it needs a place")
   test.ok(not pcall(engine.addDecal, { position = vec3(0, 0, 0), blend = "add" }))
+  test.ok(not pcall(engine.addDecal, { position = vec3(0, 0, 0), corners = "bend" }))
+  for _, corners in ipairs { "stretch", "flat", "fold" } do
+    test.ok(engine.addDecal { position = vec3(0, 0, 0), corners = corners }, corners)
+  end
   test.ok(not pcall(engine.addDecal, { position = vec3(0, 0, 0), entity = 5 }))
 end)

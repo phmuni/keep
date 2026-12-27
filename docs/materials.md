@@ -210,7 +210,7 @@ stuck on in), and is lit as they are. It goes along with what it is on.
 - **In the scene:** a `Decal` component (Add Entity > Effects > Decal, or Add Component). Its box is centered on the
   entity, and it paints down the entity's own Y, so the Transform turns and stretches it; Align to surface places it.
   Fields: `texture` and `normalMap` (transparent at the borders for a soft edge), `color`, `opacity`, `size`, `depth`,
-  `maxAngle` (70° by default), `blend` (`lit` covers the surface; `multiply` darkens it, keeping its look), `roughness`
+  `corners` and `maxAngle` (below), `blend` (`lit` covers the surface; `multiply` darkens it, keeping its look), `roughness`
   and `metallic`.
 - **While the game runs:**
 
@@ -220,6 +220,36 @@ local id = engine.addDecal{ position = hit.point, normal = hit.normal, texture =
 engine.removeDecal(id)       -- engine.clearDecals(), engine.decalCount()
 engine.setMaxDecals(512)     -- 256 by default, 1024 at most; the oldest goes first; 0 turns them off
 ```
+
+`corners` says how the picture goes past a corner, such as the one between a floor and a wall:
+
+| `corners` | At a corner |
+| --- | --- |
+| `stretch` (the default) | Goes straight down its box. What is turned away gets it longer, up to `maxAngle` degrees (70 by default, which leaves walls out; at 90 it smears down them as far as `depth` reaches) |
+| `flat` | Stays on the face it lies on and ends at the corner, never longer: it paints what is turned less than 30° away |
+| `fold` | Bends around it like paper: up a wall, over the edge of a table, around a column, as long on one side as on the other |
+
+A folded picture starts at the surface in the middle of its box (`depth` says how far from it that can be) and goes on
+over what touches it, one model to the next. Things to know:
+
+- Where three faces meet (the corner of a box or of a room) and on something rounded, like a ball, no paper lies flat:
+  the picture gives there, the most at the corner itself, so it goes on whole over every edge. Along a wall or over one
+  edge it is exact.
+- What it reaches by two ways that have nothing to do with each other, such as the floor behind a crate and over the
+  crate, does not match: there is a seam at the foot of the crate.
+- What stands on the surface is only gone over when its triangles are large enough where they touch it: from some 1% of
+  the picture's size (2 cm under a picture of 1.6 m). The picture goes on under something finer.
+- It does not cross gaps, nor go on and off an animated model: on one, it covers the piece of the mesh it starts on.
+- Cutting it takes longer than the others: under a millisecond on walls and props, some 4 ms with 2000 triangles under
+  it or over the corner of a box, up to 50 ms over a corner of a very fine mesh. It stops at the 8000 nearest triangles. It is cut once, not each frame; for many small bullet holes, `stretch` is enough.
+
+[decal_corners.json](../examples/assets/scenes/decal_corners.json) has them side by side.
+
+**Dragging one in the editor**, with **Align to surface** and **Tilt to surface** on, as they start: the spot you grab stays under the cursor, over floors and
+up walls, and the picture is not taken behind a wall. Hold `Shift` to go a tenth as fast as the mouse, for the last
+few centimeters; `Ctrl` (or Snap) puts it on a 0.1 grid of the model it is on. A `flat` one is kept whole on the face you
+point at, flush with its edges and with the walls that stand on it, and jumps whole to the next face when the cursor
+goes there.
 
 `entity` limits one to that entity. Decals added at run time all go when the scene is replaced. In C++:
 `Engine::addDecal(DecalOptions)` and the same names.

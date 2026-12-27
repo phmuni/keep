@@ -6,6 +6,8 @@
 #include <functional>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <optional>
+#include <vector>
 
 namespace surfacePlacement {
 
@@ -43,6 +45,29 @@ glm::vec3 snapInFrame(const glm::vec3 &point, const glm::vec3 &normal, const glm
 // `heading` degrees around the normal; pictureHeading is the one a rotation has.
 glm::quat pictureRotation(const glm::vec3 &normal, float heading);
 float pictureHeading(const glm::quat &rotation);
+
+// Where a face ends, in the axes of a picture on it (its right, its bottom): it is there while dot(p, outward) <= at
+struct Border {
+  glm::vec2 outward{1.0f, 0.0f};
+  float at = 0.0f;
+};
+// How far to move a picture reaching `half` to each side so it is whole inside the borders: the least that does. On a
+// face too small for it, it goes in the middle of the borders it cannot keep.
+glm::vec2 moveInside(const std::vector<Border> &borders, const glm::vec2 &half);
+
+// What keepWhole asks about the face a picture is on
+struct Face {
+  std::function<bool(const glm::vec3 &)> supported; // the face is there, under this point
+  // The way from one point to another along the face, if something stands on it: where, and the way it is seen from
+  struct Wall {
+    glm::vec3 point, normal;
+  };
+  std::function<std::optional<Wall>(const glm::vec3 &, const glm::vec3 &)> blocked;
+};
+// The place nearest `center` (on the face) where a picture turned by `rotation` lies whole on it: off its edges and out
+// of the walls that stand on it. It looks along eight ways from the center, so it takes straight edges as they are and
+// may miss a notch narrower than half of the picture.
+glm::vec3 keepWhole(const glm::vec3 &center, const glm::quat &rotation, const glm::vec2 &half, const Face &face);
 
 // The rotation a new entity takes on a surface facing `normal`: the one it has (`rotation`, standing as it is) or, with
 // `lean`, that one tipped so its up (+Y) goes along the normal, as Align to surface's Tilt does. A zero normal (a ray

@@ -143,3 +143,39 @@ TEST_CASE(surface_placement_resting_rotation) {
   CHECK_NEAR(glm::abs(glm::dot(restingRotation(glm::vec3(0.0f), yaw, true), yaw)), 1.0f, 1e-5f);
   CHECK_NEAR(restingRotation(slope * 3.0f, kNone, true) * kUp, slope, 1e-5f);
 }
+
+// A picture kept whole on a face 4 by 3 around the origin, seen from above, with a wall along x = 1 on it
+TEST_CASE(surface_placement_keeps_a_picture_whole_on_its_face) {
+  using namespace surfacePlacement;
+  bool wall = false;
+  Face face;
+  face.supported = [](const glm::vec3 &p) { return std::abs(p.x) <= 2.0f && std::abs(p.z) <= 1.5f; };
+  face.blocked = [&](const glm::vec3 &from, const glm::vec3 &to) -> std::optional<Face::Wall> {
+    if (!wall || (from.x < 1.0f) == (to.x < 1.0f))
+      return std::nullopt;
+    return Face::Wall{glm::mix(from, to, (1.0f - from.x) / (to.x - from.x)), glm::vec3(from.x < 1.0f ? -1 : 1, 0, 0)};
+  };
+  const glm::quat straight(1.0f, 0.0f, 0.0f, 0.0f);
+  const glm::vec2 half(0.5f, 0.25f);
+  const auto at = [&](const glm::vec3 &center, const glm::quat &rotation = glm::quat(1, 0, 0, 0)) {
+    return keepWhole(center, rotation, half, face);
+  };
+  CHECK_NEAR(at(glm::vec3(0.3f, 0, 0.2f)), glm::vec3(0.3f, 0, 0.2f), 1e-6f);      // room enough: where it is
+  CHECK_NEAR(at(glm::vec3(1.9f, 0, 0.2f)), glm::vec3(1.5f, 0, 0.2f), 2e-3f);      // off an edge, straight away from it
+  CHECK_NEAR(at(glm::vec3(-1.95f, 0, 1.45f)), glm::vec3(-1.5f, 0, 1.25f), 5e-3f); // and out of a corner
+  // Turned 45 degrees it reaches 0.53 to each side
+  const float reach = 0.75f * std::sqrt(0.5f);
+  CHECK_NEAR(at(glm::vec3(1.9f, 0, 0.0f), glm::angleAxis(glm::radians(45.0f), glm::vec3(0, 1, 0))),
+             glm::vec3(2.0f - reach, 0, 0), 1e-2f);
+  wall = true;
+  CHECK_NEAR(at(glm::vec3(0.8f, 0, 0.2f)), glm::vec3(0.5f, 0, 0.2f), 2e-3f); // clear of the wall, on the side it is on
+  CHECK_NEAR(at(glm::vec3(1.1f, 0, 0.2f)), glm::vec3(1.5f, 0, 0.2f), 2e-3f); // just fits between the wall and the edge
+  // Larger than the face: in its middle
+  wall = false;
+  const glm::vec3 large = keepWhole(glm::vec3(1.0f, 0, 0.1f), straight, glm::vec2(5.0f, 0.5f), face);
+  CHECK_NEAR(large, glm::vec3(0.0f, 0, 0.1f), 0.05f);
+
+  CHECK_NEAR(moveInside({}, half), glm::vec2(0.0f), 1e-6f);
+  CHECK_NEAR(moveInside({{glm::vec2(1, 0), 0.2f}}, half), glm::vec2(-0.3f, 0.0f), 1e-5f);
+  CHECK_NEAR(moveInside({{glm::vec2(1, 0), 0.4f}, {glm::vec2(-1, 0), 0.2f}}, half), glm::vec2(0.1f, 0.0f), 1e-5f);
+}

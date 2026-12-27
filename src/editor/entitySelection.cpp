@@ -18,6 +18,7 @@
 #include "rendering/resources/mesh.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/app/stateSystem.h"
+#include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/sceneSerializer.h"
 #include "systems/scene/sceneSystem.h"
@@ -399,7 +400,10 @@ void EditorUISystem::handleClickSelection(Engine &engine, SystemManager &systemM
   auto hit = engine.pickModel(viewMouse());
   if (hit) {
     // A decal is where its picture is: a click on the surface inside its box picks it (the smallest, of several)
+    // One that folds is also around the corner, out of its box
     float smallest = std::numeric_limits<float>::max();
+    std::optional<glm::vec3> spot; // where on the picture picked, from its middle
+    const Decals &decals = systemManager.getSystem<RenderSystem>().decals();
     componentManager.forEachComponent<Decal>([&](Entity entity, Decal &decal) {
       const Transform *transform = componentManager.tryGet<Transform>(entity);
       if (!transform || componentManager.has<Hidden>(entity))
@@ -410,9 +414,13 @@ void EditorUISystem::handleClickSelection(Engine &engine, SystemManager &systemM
       if (!(volume > 1e-12f) || volume >= smallest)
         return;
       const glm::vec3 inside = glm::vec3(glm::inverse(box) * glm::vec4(hit->point, 1.0f));
-      if (glm::all(glm::lessThanEqual(glm::abs(inside), glm::vec3(0.5f)))) {
+      std::optional<glm::vec3> on;
+      if (decal.corners == DecalCorners::Fold)
+        on = decals.spotOf(entity, hit->point, componentManager);
+      if (on || glm::all(glm::lessThanEqual(glm::abs(inside), glm::vec3(0.5f)))) {
         smallest = volume;
         hit->entity = entity;
+        spot = on;
       }
     });
     m_marquee.active = false;
@@ -435,8 +443,12 @@ void EditorUISystem::handleClickSelection(Engine &engine, SystemManager &systemM
       selectOnly(pick.root);
     const Entity target = isSelected(pick.next) ? pick.next : pick.selected != -1 ? pick.selected : pick.root;
     m_scrollToSelection = isSelected(target);
-    if (grabbing && isSelected(target))
+    if (grabbing && isSelected(target)) {
+      // Grabbed around the corner to go over surfaces, it is held by that spot of the picture, not by one off its plane
+      if (spot && target == hit->entity && m_gizmo.align())
+        hit->point = componentManager.get<Transform>(target).position + *spot;
       m_gizmo.pressBody(hit->point, collapseTo);
+    }
   } else {
     // Empty space: clears (unless adding), and may start a box
     if (!io.KeyCtrl)

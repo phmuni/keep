@@ -70,8 +70,17 @@ void EditorUISystem::drawDecal(Engine &engine, Decal &decal) {
   ImGui::DragFloat2("Size##decal", &decal.size.x, 0.02f, 0.01f, 100.0f, "%.2f");
   ImGui::DragFloat("Depth##decal", &decal.depth, 0.02f, 0.01f, 100.0f, "%.2f");
   tip("How tall its box is: surfaces inside it are painted");
-  ImGui::SliderFloat("Max angle##decal", &decal.maxAngle, 0.0f, 89.0f, "%.0f");
-  tip("How much a surface can be turned away (degrees) and still be painted");
+  int corners = static_cast<int>(decal.corners);
+  if (ImGui::Combo("Corners##decal", &corners, "Stretch\0Flat\0Fold\0"))
+    decal.corners = static_cast<DecalCorners>(corners);
+  tip("Where a floor meets a wall, or a table ends:\n"
+      "Stretch goes straight down its box, and gets longer on what is turned away\n"
+      "Flat stays on the face it lies on: dragged past the corner, it jumps to the next one\n"
+      "Fold bends around the corner like paper, without getting longer");
+  if (decal.corners == DecalCorners::Stretch) {
+    ImGui::SliderFloat("Max angle##decal", &decal.maxAngle, 0.0f, 90.0f, "%.0f");
+    tip("How much a surface can be turned away (degrees) and still be painted. At 90 it smears down the walls");
+  }
   int blend = static_cast<int>(decal.blend);
   if (ImGui::Combo("Blend##decal", &blend, "Lit\0Multiply\0"))
     decal.blend = static_cast<DecalBlend>(blend);

@@ -23,6 +23,7 @@
 #include "systems/app/inputSystem.h"
 #include "systems/app/stateSystem.h"
 #include "systems/physics/ragdollSystem.h"
+#include "systems/render/renderSystem.h"
 #include "systems/scene/sceneSerializer.h"
 #include "systems/scene/transformSystem.h"
 #include "testing.h"
@@ -509,6 +510,88 @@ TEST_CASE(docked_editor_decal_body_drag_input) {
     CHECK_NEAR(decal.position(), glm::vec3(-2.5f, 0, -1.5f), 0.4f); // the spot pressed went to the cursor
     CHECK_NEAR(decal.position().y, 0.0f, 1e-3f);
     CHECK_EQ(engine.find("Floor").position(), glm::vec3(0, -0.5f, 0));
+  });
+}
+
+// With Flat corners it stays whole on the face pointed at: by the foot of the wall on the floor side it stops at the
+// wall, and pointed at the wall it jumps onto it, off the floor
+TEST_CASE(docked_editor_flat_decal_stays_whole_input) {
+  pillarScene(engine);
+  GameEntity decal = engine.create("Decal", Desc().at(3, 0, 1));
+  Decal &look = engine.getComponentManager().addInPlace<Decal>(decal.id());
+  look.size = glm::vec2(2.0f);
+  look.corners = DecalCorners::Flat;
+  editorOf(engine).selectOnly(decal.id());
+  dragFrom(engine, steps, glm::vec3(3, 0, 1), glm::vec3(-3, 0, -2.0f)); // half a unit from the wall: 1 is needed
+  steps.step(2, [&engine, decal]() {
+    CHECK_NEAR(decal.position(), glm::vec3(-3, 0, -1.5f), 0.4f);
+    CHECK_NEAR(decal.position().z, -1.5f, 1e-2f); // its edge is on the wall's foot, whatever the pixels are
+    CHECK_NEAR(decal.position().y, 0.0f, 1e-3f);
+    engine.getComponentManager().get<Transform>(decal.id()).position = glm::vec3(3, 0, 1);
+  });
+  dragFrom(engine, steps, glm::vec3(3, 0, 1), glm::vec3(-3, 0.6f, -2.5f));
+  steps.step(2, [decal]() {
+    CHECK_NEAR(decal.position().z, -2.5f, 1e-3f); // on the wall
+    CHECK_NEAR(decal.position().y, 1.0f, 1e-2f);  // up from where the cursor is, off the floor
+  });
+}
+
+// Holding Shift, the cursor's way counts a tenth
+TEST_CASE(docked_editor_drag_with_shift_is_fine_input) {
+  pillarScene(engine);
+  GameEntity decal = engine.create("Decal", Desc().at(3, 0, 1));
+  engine.getComponentManager().addInPlace<Decal>(decal.id()).size = glm::vec2(2.0f);
+  editorOf(engine).selectOnly(-1);
+  const auto at = [&engine](float x) { return screenOf(engine, glm::vec3(x, 0, 1.5f)); };
+  const auto shift = [](bool down) {
+    SDL_Event event{};
+    event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+    event.key.windowID = windowId();
+    event.key.scancode = SDL_SCANCODE_LSHIFT;
+    event.key.key = SDLK_LSHIFT;
+    event.key.mod = down ? SDL_KMOD_LSHIFT : SDL_KMOD_NONE;
+    event.key.down = down;
+    SDL_PushEvent(&event);
+  };
+  steps.step(6, [at]() { mouseEvent(at(3.5f), SDL_EVENT_MOUSE_MOTION); });
+  steps.step(2, [at]() { mouseEvent(at(3.5f), SDL_EVENT_MOUSE_BUTTON_DOWN); });
+  steps.step(3, [at]() { mouseEvent(at(1.0f), SDL_EVENT_MOUSE_MOTION); });
+  auto before = std::make_shared<float>(0.0f);
+  steps.step(3, [=]() {
+    *before = decal.position().x;
+    shift(true);
+  });
+  steps.step(3, [at]() { mouseEvent(at(-4.0f), SDL_EVENT_MOUSE_MOTION); }); // 5 units to the left
+  steps.step(3, [=]() {
+    CHECK_NEAR(*before - decal.position().x, 0.5f, 0.15f);
+    *before = decal.position().x;
+    shift(false);
+  });
+  steps.step(2, [=]() { CHECK_NEAR(decal.position().x, *before, 1e-3f); }); // letting go of it does not jump
+  steps.step(2, [at]() { mouseEvent(at(-4.0f), SDL_EVENT_MOUSE_BUTTON_UP); });
+}
+
+// A press on the part of a folded decal that is up the wall, out of its box, picks it
+TEST_CASE(docked_editor_folded_decal_is_picked_around_the_corner_input) {
+  pillarScene(engine);
+  GameEntity decal = engine.create("Decal", Desc().at(-3, 0, -2.0f));
+  Decal &look = engine.getComponentManager().addInPlace<Decal>(decal.id());
+  look.size = glm::vec2(4.0f);
+  look.depth = 0.5f;
+  look.corners = DecalCorners::Fold;
+  editorOf(engine).selectOnly(-1);
+  const glm::vec3 onWall(-3, 1.0f, -2.5f); // 1.5 of the picture's 2 from its middle to its top
+  steps.step(6, [&engine, onWall]() { mouseEvent(screenOf(engine, onWall), SDL_EVENT_MOUSE_MOTION); });
+  steps.step(2, [&engine, onWall]() { mouseEvent(screenOf(engine, onWall), SDL_EVENT_MOUSE_BUTTON_DOWN); });
+  steps.step(4, [&engine, onWall]() { mouseEvent(screenOf(engine, onWall), SDL_EVENT_MOUSE_BUTTON_UP); });
+  steps.step(2, [&engine, decal, onWall]() {
+    CHECK_EQ(editorOf(engine).selectedEntity, decal.id());
+    const Decals &decals = engine.getSystemManager().getSystem<RenderSystem>().decals();
+    const auto spot = decals.spotOf(decal.id(), onWall, engine.getComponentManager());
+    CHECK(spot.has_value());
+    if (spot)
+      CHECK_NEAR(*spot, glm::vec3(0, 0, -1.5f), 1e-2f);
+    CHECK(!decals.spotOf(decal.id(), glm::vec3(-3, 2.0f, -2.5f), engine.getComponentManager())); // past its top
   });
 }
 

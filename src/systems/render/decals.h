@@ -1,7 +1,8 @@
 #pragma once
 // Decals at run time (see components/decal.h). Each is made of triangles cut from the surfaces inside its box, once, on
-// the CPU; they are drawn over those surfaces, pulled a little toward the camera, with the lit shader. So a decal costs
-// what its few triangles cover, follows a body that moves, and takes the surface's lightmap and shadows.
+// the CPU (those that fold at corners: decalFold.h); they are drawn over those surfaces, pulled a little toward the
+// camera, with the lit shader. So a decal costs what its few triangles cover, follows a body that moves, and takes the
+// surface's lightmap and shadows.
 //
 // On an animated model it is cut from the pose of the moment and bends with the bones after that (setPoses).
 // See-through and cut-out parts take none.
@@ -58,6 +59,8 @@ public:
     glm::vec2 lightmapUv{0.0f};
     glm::vec4 joints{0.0f}, weights{0.0f}; // of an animated model; a point between corners takes the bones of both
   };
+  // What is between two corners, `t` of the way
+  static Corner mix(const Corner &a, const Corner &b, float t);
   Cutter(const glm::mat4 &box, const glm::mat4 &model, float maxAngleDegrees);
   // False when the box or the model is flat: nothing can be cut
   bool valid() const { return m_valid; }
@@ -69,7 +72,8 @@ public:
 private:
   glm::mat4 m_toBox{1.0f};
   glm::mat3 m_normals{1.0f};
-  glm::vec3 m_up{0.0f}, m_tangent{0.0f};
+  glm::vec3 m_up{0.0f}, m_right{0.0f};          // of the box, in the world
+  glm::vec3 m_tangent{0.0f}, m_tangentUp{0.0f}; // the picture's right and the box's up, in the model's space
   float m_minCosine = 0.0f;
   bool m_valid = false;
 };
@@ -122,6 +126,9 @@ public:
     for (const auto &[entity, item] : m_placed)
       each(item.texture, item.normalMap);
   }
+  // Where a point of the world is on the picture of a Decal component, if that is painted there: from its middle, in
+  // the world, as if it lay flat. Not on animated models.
+  std::optional<glm::vec3> spotOf(Entity decal, const glm::vec3 &point, ComponentManager &components) const;
   const std::vector<Batch> &batches() const { return m_batches; }
   const std::vector<DecalVertex> &vertices() const { return m_vertices; } // the batches' triangles, in order
   // Where shaders read the triangles
@@ -151,8 +158,9 @@ private:
     std::vector<Piece> pieces;
     uint64_t surfaces = 0;  // of a component's decal: what was inside its box
     bool waiting = false;   // a component's, not cut yet
-    glm::mat4 cutBox{0.0f}; // the box and the angle of the last cut
+    glm::mat4 cutBox{0.0f}; // the box, the angle and the corners of the last cut
     float cutMaxAngle = -1.0f;
+    DecalCorners cutCorners = DecalCorners::Stretch;
   };
   struct Shape {
     uint64_t revision = 0;
@@ -177,7 +185,17 @@ private:
                                   const Test &accept) const;
   static uint64_t stateOf(Entity entity, ComponentManager &components, ResourceSystem &resources);
   void cut(Item &item, const std::vector<Surface> &surfaces, ComponentManager &components, ResourceSystem &resources);
-  bool cutOn(Item &item, const Surface &surface, ComponentManager &components, ResourceSystem &resources);
+  void cutOn(Item &item, const Surface &surface, ComponentManager &components, ResourceSystem &resources);
+  // DecalCorners::Fold: one sheet over all of `surfaces`
+  void foldOn(Item &item, const std::vector<Surface> &surfaces, ComponentManager &components,
+              ResourceSystem &resources);
+  // The triangles of a surface that take decals, near the box around a decal: visit(corners, bothSides) in the space of
+  // the surface, posed as they are now, until it returns false. The pose, for toRest; none: not animated.
+  using Visit = std::function<bool(const decals::Cutter::Corner (&)[3], bool)>;
+  const std::vector<glm::mat4> *forEachTriangle(const Surface &surface, const glm::mat4 &box,
+                                                ComponentManager &components, ResourceSystem &resources,
+                                                const Visit &visit);
+  static void addPiece(Item &item, Piece piece, const std::vector<glm::mat4> *pose);
   // False when nothing is left of what it was on
   bool keepUp(Item &item, ComponentManager &components, ResourceSystem &resources);
   void place(Entity entity, Item &item, ComponentManager &components, ResourceSystem &resources, const Test &isStatic,

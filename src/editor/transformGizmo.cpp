@@ -5,6 +5,7 @@
 #include "components/hidden.h"
 #include "components/model.h"
 #include "components/parent.h"
+#include "components/terrain.h"
 #include "components/transform.h"
 #include "editor/editorShared.h"
 #include "editor/editorUISystem.h"
@@ -26,6 +27,7 @@
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
 #include <limits>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 #define GLM_ENABLE_EXPERIMENTAL
@@ -54,7 +56,7 @@ void TransformGizmo::drawControls() {
   ImGui::SameLine();
   ImGui::Checkbox("Snap##gizmo", &m_snap);
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("0.5 units, 15 degrees, 0.1 scale; holding Ctrl snaps too");
+    ImGui::SetTooltip("0.5 units (0.1 for a decal over surfaces), 15 degrees, 0.1 scale; holding Ctrl snaps too");
   ImGui::SameLine();
   ImGui::Checkbox("Solid##gizmo", &m_solid);
   if (ImGui::IsItemHovered())
@@ -74,7 +76,8 @@ void TransformGizmo::drawControls() {
         "along their axis or plane. With Snap on, its place goes to the 0.5 grid of the surface's model\n"
         "and its heading to 15 degrees; the rotate gizmo then turns it around the surface's normal.\n"
         "While dragging: R turns it 90 degrees around the surface's normal; T (without Tilt) tips it 90\n"
-        "degrees towards the camera's side.");
+        "degrees towards the camera's side. Holding Shift, it goes a tenth as fast as the mouse.\n"
+        "With Tilt, a decal whose Corners are Flat stays whole on the face pointed at, and jumps to the next one.");
   ImGui::SameLine();
   // Only means something with Align on: greyed out (its choice kept) while Align is off
   ImGui::BeginDisabled(!m_align);
@@ -88,13 +91,30 @@ void TransformGizmo::drawControls() {
 }
 
 namespace {
-constexpr float kSnapAngle = 15.0f; // the Snap option, in degrees (kSnapStep: in units)
+constexpr float kSnapAngle = 15.0f;  // the Snap option, in degrees (kSnapStep: in units)
+constexpr float kPictureStep = 0.1f; // likewise in units, of a picture (Decal) dragged over surfaces
+constexpr float kFine = 0.1f;        // of the mouse's way, while Shift is held
 // The turn around +Y left in a rotation once its tilt (the shortest turn taking +Y to where its up went) is taken
 // out: the heading it keeps on a slope, in degrees. The twist of a swing-twist split.
 float headingAround(const glm::quat &rotation) { return glm::degrees(2.0f * std::atan2(rotation.y, rotation.w)); }
 } // namespace
 
 bool TransformGizmo::snapping() const { return m_snap || ImGui::GetIO().KeyCtrl; }
+
+glm::vec2 TransformGizmo::dragCursor() const {
+  const ImVec2 mouse = ImGui::GetIO().MousePos;
+  return glm::vec2(mouse.x, mouse.y) + m_cursorBehind;
+}
+
+void TransformGizmo::followMouse(bool dragging) {
+  const ImGuiIO &io = ImGui::GetIO();
+  const glm::vec2 mouse(io.MousePos.x, io.MousePos.y);
+  if (!dragging)
+    m_cursorBehind = glm::vec2(0.0f);
+  else if (io.KeyShift)
+    m_cursorBehind -= (mouse - m_mouse) * (1.0f - kFine);
+  m_mouse = mouse;
+}
 
 // Drawn over the game view, behind the editor's windows
 void TransformGizmo::place(const EditorView &view) {
@@ -256,6 +276,7 @@ void TransformGizmo::drawOn(SystemManager &systemManager, ComponentManager &comp
   place(m_view);
   // The heading kept while aligning to surfaces is the one the entity had when the drag started
   const bool bodyGrab = m_bodyGrab.active && operation == ImGuizmo::TRANSLATE;
+  followMouse(ImGuizmo::IsUsing() || (bodyGrab && !m_bodyGrab.fresh));
   if (!ImGuizmo::IsUsing() && (!bodyGrab || m_bodyGrab.fresh)) {
     m_alignHeading = componentManager.has<Decal>(m_entity) ? surfacePlacement::pictureHeading(rotationOf(*transform))
                                                            : headingAround(rotationOf(*transform));
@@ -307,8 +328,8 @@ void TransformGizmo::drawOn(SystemManager &systemManager, ComponentManager &comp
   }
   if (operation == ImGuizmo::TRANSLATE && m_align && ImGuizmo::IsUsing() &&
       ImGuizmo::GetActiveHandleType() == ImGuizmo::MT_MOVE_SCREEN &&
-      alignToSurface(systemManager, componentManager, *transform, snapping))
-    return;
+      (alignToSurface(systemManager, componentManager, *transform, snapping) || m_cursorBehind != glm::vec2(0.0f)))
+    return; // off any surface the gizmo goes to the mouse, which Shift left the cursor of the drag behind: it stays
   if (!gizmoMoved)
     return;
 
@@ -724,10 +745,9 @@ bool TransformGizmo::alignToSurface(SystemManager &systemManager, ComponentManag
 
   auto &resourceSystem = systemManager.getSystem<ResourceSystem>();
   const glm::mat4 viewProjection = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera);
-  const glm::vec2 mouse(io.MousePos.x, io.MousePos.y);
 
   // The cursor's ray
-  const glm::vec2 ndc = m_view.toNdc(io.MousePos);
+  const glm::vec2 cursor = dragCursor(), ndc = m_view.toNdc(ImVec2(cursor.x, cursor.y));
   const glm::mat4 inverse = glm::inverse(viewProjection);
   glm::vec4 nearPoint = inverse * glm::vec4(ndc, 0.0f, 1.0f), farPoint = inverse * glm::vec4(ndc, 1.0f, 1.0f);
   nearPoint /= nearPoint.w;
@@ -794,7 +814,18 @@ bool TransformGizmo::alignToSurface(SystemManager &systemManager, ComponentManag
   const glm::vec3 grabbed = rotation * grab;
   const glm::vec3 grabbedAlong = normal * glm::dot(grabbed, normal);
   constexpr float kLift = 0.01f; // the ray down starts a little above the center, for an entity whose base is it
+  // Something standing on the surface between two points of it
+  const auto between = [&](const glm::vec3 &from, const glm::vec3 &to,
+                           const ModelQueries::Filter &accept) -> std::optional<ModelHit> {
+    const float apart = glm::distance(from, to);
+    if (apart < 1e-5f)
+      return std::nullopt;
+    return queries.raycast(from + normal * kLift, (to - from) / apart, apart, accept);
+  };
   const auto onSurface = [&](const glm::vec3 &at) {
+    // A picture is not taken behind a wall, where the floor may go on and nothing of it would be seen
+    if (picture && between(hit->point, at, other))
+      return false;
     const auto below = queries.raycast(at + normal * kLift, -normal, std::numeric_limits<float>::max(), other);
     // The surface pointed at, or another in its plane (a floor of several tiles)
     return below && glm::dot(below->normal, normal) > 0.99f &&
@@ -804,7 +835,7 @@ bool TransformGizmo::alignToSurface(SystemManager &systemManager, ComponentManag
   const bool canHold = surfacePlacement::grabbedOrigin(origin, direction, hit->point, normal, height, grabbed, center);
   if (canHold && hit->entity != m_alignSurface) { // with the ray along the surface, decided once it is not
     m_alignSurface = hit->entity;
-    m_alignHeld = onSurface(center);
+    m_alignHeld = picture || onSurface(center); // a picture is never too large for its surface: always slid back
   }
   const glm::vec3 overHit = hit->point + normal * height - (grabbed - grabbedAlong); // the grabbed spot over the hit
   glm::vec3 position = canHold && m_alignHeld ? surfacePlacement::slideToSupport(center, overHit, onSurface) : overHit;
@@ -821,9 +852,35 @@ bool TransformGizmo::alignToSurface(SystemManager &systemManager, ComponentManag
                                                glm::normalize(glm::vec3(world[2]))));
       frameOrigin = glm::vec3(world[3]);
     }
-    position =
-        surfacePlacement::snapInFrame(position - normal * height, normal, frameRotation, frameOrigin, kSnapStep) +
-        normal * height;
+    position = surfacePlacement::snapInFrame(position - normal * height, normal, frameRotation, frameOrigin,
+                                             picture ? kPictureStep : kSnapStep) +
+               normal * height;
+  }
+  if (const Decal *decal = componentManager.tryGet<Decal>(m_entity);
+      decal && decal->corners == DecalCorners::Flat && m_alignTilt && onSurface(position)) {
+    const glm::vec2 half = 0.5f * glm::abs(decal->size * glm::vec2(transform.scale.x, transform.scale.z));
+    // Many rays, all near it: only what is there is asked
+    const float reach = 3.0f * glm::length(half) + kLift;
+    std::unordered_set<Entity> near;
+    componentManager.forEachComponent<Terrain>([&](Entity entity, Terrain &) { near.insert(entity); });
+    componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
+      if (const Transform *placed = componentManager.tryGet<Transform>(entity))
+        if (boxesOverlap(
+                worldBox(resourceSystem.getMesh(model.meshHandle), transformSystem.calculateModelMatrix(*placed)),
+                {position - reach, position + reach}))
+          near.insert(entity);
+    });
+    const auto nearby = [&](Entity entity) { return near.count(entity) > 0 && other(entity); };
+    surfacePlacement::Face face;
+    face.supported = [&](const glm::vec3 &at) {
+      const auto below = queries.raycast(at + normal * kLift, -normal, 2.0f * kLift, nearby);
+      return below && glm::dot(below->normal, normal) > 0.99f;
+    };
+    face.blocked = [&](const glm::vec3 &from, const glm::vec3 &to) -> std::optional<surfacePlacement::Face::Wall> {
+      const auto wall = between(from, to, nearby);
+      return wall ? std::optional<surfacePlacement::Face::Wall>({wall->point, wall->normal}) : std::nullopt;
+    };
+    position = surfacePlacement::keepWhole(position, rotation, half, face);
   }
   transform.position = position;
   return true;
@@ -841,7 +898,7 @@ void TransformGizmo::moveGrabFreely(SystemManager &systemManager, Transform &tra
   const glm::vec3 forward = -glm::normalize(glm::vec3(cameraToWorld[2]));
   const glm::mat4 inverse =
       glm::inverse(cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera));
-  const glm::vec2 ndc = m_view.toNdc(ImGui::GetIO().MousePos);
+  const glm::vec2 cursor = dragCursor(), ndc = m_view.toNdc(ImVec2(cursor.x, cursor.y));
   glm::vec4 nearPoint = inverse * glm::vec4(ndc, 0.0f, 1.0f), farPoint = inverse * glm::vec4(ndc, 1.0f, 1.0f);
   nearPoint /= nearPoint.w;
   farPoint /= farPoint.w;

@@ -81,6 +81,10 @@ private:
   void moveGrabFreely(SystemManager &systemManager, Transform &transform, const glm::vec3 &point,
                       const glm::vec3 &local, bool snapped = false);
 
+  // Where the cursor drags to: the mouse, but going a tenth as fast while Shift is held
+  glm::vec2 dragCursor() const;
+  void followMouse(bool dragging); // once a frame
+
   void drawResizeHandles(SystemManager &systemManager, ComponentManager &componentManager, Transform &transform,
                          const glm::mat4 &view, const glm::mat4 &projection);
   // The transform with the dragged face moved `offset` outward from where it started
@@ -103,6 +107,9 @@ private:
   glm::quat m_dragStartRotation{1.0f, 0.0f, 0.0f, 0.0f};
   glm::vec3 m_dragStartAngles{0.0f};
   glm::quat m_dragRotation{1.0f, 0.0f, 0.0f, 0.0f}; // the rotate gizmo's unsnapped rotation during the drag
+
+  glm::vec2 m_mouse{0.0f};        // as of the last frame
+  glm::vec2 m_cursorBehind{0.0f}; // how far Shift left the cursor of this drag from the mouse
 
   float m_alignHeading = 0.0f; // degrees around +Y, from when the drag started; R adds 90 in Tilt mode
   // The rotation the entity keeps without Tilt: from when the drag started, turned by R and T

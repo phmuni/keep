@@ -225,8 +225,11 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Cubemap, size, blendDistance, in
                                                 bakedPath)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FarModel, area, distance, detail, textureSize, bakedPath, bakedHash)
 NLOHMANN_JSON_SERIALIZE_ENUM(DecalBlend, {{DecalBlend::Lit, "lit"}, {DecalBlend::Multiply, "multiply"}})
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Decal, texture, normalMap, color, opacity, size, depth, maxAngle, blend,
-                                                roughness, metallic)
+NLOHMANN_JSON_SERIALIZE_ENUM(DecalCorners, {{DecalCorners::Stretch, "stretch"},
+                                            {DecalCorners::Flat, "flat"},
+                                            {DecalCorners::Fold, "fold"}})
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Decal, texture, normalMap, color, opacity, size, depth, maxAngle,
+                                                corners, blend, roughness, metallic)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TerrainLayer, texture, normalMap, color, tile, roughness, navCost)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Terrain, path, size, height, layers)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Lightmap, texelsPerUnit, samples, bounces, intensity, bakedPath)
