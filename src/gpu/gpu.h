@@ -39,8 +39,10 @@ constexpr uint32_t kMaxTextures = 16384; // places in the table
 // --- Start and end ---
 
 struct StartOptions {
-  SDL_Window *window = nullptr; // made with SDL_WINDOW_VULKAN. Null: no window, frames are drawn into textures only
-  glm::ivec2 size{1, 1};        // what screen() measures without one
+  SDL_Window *window =
+      nullptr; // made with SDL_WINDOW_VULKAN if it `presents`. Null: no window, frames are drawn into textures only
+  bool presents = true;  // false: nothing is shown in the window, which only says how big the frames are
+  glm::ivec2 size{1, 1}; // what screen() measures without a window
   bool vsync = true;
   bool validation = false; // Khronos' validation layer, where it is installed: its messages go to the log
 };

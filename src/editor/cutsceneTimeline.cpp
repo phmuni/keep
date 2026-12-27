@@ -94,7 +94,7 @@ glm::vec2 CutsceneWindow::onScreen(const Selection &what) const {
 }
 glm::vec2 CutsceneWindow::endOnScreen(const Selection &what) const {
   const Item *item = itemOf(what);
-  return item ? glm::vec2(item->high.x - 1.0f, item->low.y + ui(5.0f)) : glm::vec2(-1.0f);
+  return item ? glm::vec2(item->high.x - 3.0f, item->low.y + ui(5.0f)) : glm::vec2(-1.0f);
 }
 glm::vec2 CutsceneWindow::rulerAt(float time) const { return {xOf(time), m_rulerTop + ui(kRuler) * 0.5f}; }
 

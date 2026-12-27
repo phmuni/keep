@@ -111,7 +111,7 @@ bool createInstance(const StartOptions &options) {
   application.pEngineName = "Keep";
   application.apiVersion = VK_API_VERSION_1_3;
   std::vector<const char *> extensions, layers;
-  if (options.window) {
+  if (options.window && options.presents) {
     Uint32 count = 0;
     const char *const *names = SDL_Vulkan_GetInstanceExtensions(&count);
     if (!names)
@@ -612,7 +612,7 @@ bool start(const StartOptions &options) {
   c.vsync = options.vsync;
   c.offscreenSize = glm::max(options.size, glm::ivec2(1));
   bool started = createInstance(options);
-  if (started && c.window && !SDL_Vulkan_CreateSurface(c.window, c.instance, nullptr, &c.surface))
+  if (started && c.window && options.presents && !SDL_Vulkan_CreateSurface(c.window, c.instance, nullptr, &c.surface))
     started = fail(std::string("The window cannot show what Vulkan draws: ") + SDL_GetError());
   started = started && chooseDevice() && createDevice();
   if (started && !(createFrames() && startTextures() && startPipelines() && startSwapchain()))

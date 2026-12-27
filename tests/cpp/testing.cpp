@@ -39,12 +39,18 @@ void Steps::realTime(uint64_t ms) {
   step(2, {});
 }
 
+bool overdue(int waited, int frames, uint64_t since) {
+  return waited >= frames && SDL_GetTicks() - since >= static_cast<uint64_t>(frames) * 1000 / 60;
+}
+
 bool Steps::tick() {
   while (m_next < m_steps.size()) {
     const Step &step = m_steps[m_next];
     if (step.condition) {
       if (!step.condition()) {
-        if (++m_waited <= step.frames)
+        if (m_waited++ == 0)
+          m_waitingSince = SDL_GetTicks();
+        if (!overdue(m_waited - 1, step.frames, m_waitingSince))
           return false;
         fail("(steps)", 0,
              "timed out after " + std::to_string(step.frames) + " frames waiting for: " + step.description);

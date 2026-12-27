@@ -33,7 +33,8 @@ void TestHost::setup(Engine &engine) {
 void TestHost::update(Engine &engine, float) {
   if (m_finished)
     return;
-  ++m_frame;
+  if (m_frame++ == 0)
+    m_started = SDL_GetTicks();
   try {
     if (step(engine))
       m_finished = true;
@@ -42,7 +43,7 @@ void TestHost::update(Engine &engine, float) {
     testing::context().fail(std::string("uncaught exception: ") + error.what());
     m_finished = true;
   }
-  if (!m_finished && m_frame >= m_maxFrames) {
+  if (!m_finished && testing::overdue(m_frame, m_maxFrames, m_started)) {
     testing::context().fail(timeoutMessage());
     m_finished = true;
   }

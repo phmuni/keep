@@ -3,11 +3,14 @@
 //   engine_tests --list              the C++ tests (TEST_CASE) by name
 //   engine_tests <name>              one C++ test
 //   engine_tests <file.lua>          one Lua test script (tests/lua), with the `test` helper
-//   options: --frames <n>            the frame limit (1200 by default, 20 s of game time) before a test counts as hung
+//   options: --frames <n>            the frame limit (1200 by default) before a test counts as hung, which it does not
+//                                    before the time they take at 60 a second either (20 s)
+//            --window                a real window on macOS, where the tests draw without one
+//            (WindowSystem::setOffscreen)
 //            --no-validation         without Vulkan's validation layer. With it, which is the default, a test also
 //                                    fails on any message of its, and when it is not installed
 //
-// One test per process: the engine opens a window and starts the GPU. tools/run_tests.py runs them all.
+// One test per process: the engine starts the GPU, and opens a window but on macOS. tools/run_tests.py runs them all.
 
 #include "engine/engine.h"
 #include "gpu/gpu.h"
@@ -25,6 +28,7 @@ int main(int argc, char **argv) {
   commandLine.deterministic = true; // fixed 1/60 s frames and seeded randomness: the tests count frames
   int maxFrames = 1200;
   bool validation = true;
+  [[maybe_unused]] bool window = false;
   std::string test;
   for (size_t i = 0; i < commandLine.arguments.size(); ++i) {
     const std::string &arg = commandLine.arguments[i];
@@ -36,6 +40,8 @@ int main(int argc, char **argv) {
       maxFrames = std::atoi(commandLine.arguments[++i].c_str());
     } else if (arg == "--no-validation") {
       validation = false;
+    } else if (arg == "--window") {
+      window = true;
     } else if (test.empty() && arg[0] != '-') {
       test = arg;
     } else {
@@ -44,8 +50,9 @@ int main(int argc, char **argv) {
     }
   }
   if (test.empty()) {
-    std::fprintf(stderr,
-                 "Usage: engine_tests --list | <cpp test name> | <file.lua> [--frames <n>] [--no-validation]\n");
+    std::fprintf(
+        stderr,
+        "Usage: engine_tests --list | <cpp test name> | <file.lua> [--frames <n>] [--window] [--no-validation]\n");
     return 2;
   }
 
@@ -59,6 +66,9 @@ int main(int argc, char **argv) {
   // Nobody sees or hears a test: no sound card to open, and no window to wait for the system to bring to the front
   EngineConfig::extraAssetsDir() = EngineConfig::resolvePath("../examples/assets");
   WindowSystem::setUnattended(true);
+#ifdef __APPLE__
+  WindowSystem::setOffscreen(!window);
+#endif
   WindowSystem::setDialogs(false); // nor answers it
   AudioSystem::setNullBackend(true);
   WindowSystem::setValidation(validation);

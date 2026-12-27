@@ -3,6 +3,7 @@
 // when the test says it is over, fails, or takes too many frames.
 
 #include "engine/app.h"
+#include <cstdint>
 #include <memory>
 #include <string>
 
@@ -33,6 +34,7 @@ protected:
 private:
   int m_maxFrames;
   int m_frame = 0;
+  uint64_t m_started = 0;
   bool m_finished = false;
 };
 

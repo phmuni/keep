@@ -6,6 +6,13 @@
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <cmath>
+#include <string>
+
+// On macOS a test that fell back to a real window would pass, and leave a port in the window server
+TEST_CASE(window_is_none_when_the_tests_ask_for_none) {
+  const char *driver = SDL_GetCurrentVideoDriver();
+  CHECK_EQ(std::string(driver ? driver : "") == "offscreen", WindowSystem::isOffscreen());
+}
 
 TEST_CASE(window_resolutions_fit_the_display) {
   const std::vector<glm::ivec2> sizes = engine.resolutions();

@@ -49,7 +49,7 @@ public:
     step(static_cast<int>(std::lround(seconds * 60.0f)), std::move(action));
   }
   // Waits until `condition` holds (checked each frame, from the frame after the previous step), then runs `action`; a
-  // failure if that takes more than `maxFrames`
+  // failure if that takes more than `maxFrames` (see overdue)
   void until(std::function<bool()> condition, std::string description, int maxFrames,
              std::function<void()> action = {}) {
     m_steps.push_back({maxFrames, std::move(action), std::move(condition), std::move(description)});
@@ -71,7 +71,13 @@ private:
   std::vector<Step> m_steps;
   size_t m_next = 0;
   int m_waited = 0;
+  uint64_t m_waitingSince = 0;
 };
+
+// Whether a wait of `frames` is over, `since` some SDL_GetTicks(): not before that many frames, nor before the time
+// they take at 60 a second. What runs on the real clock (the audio, the looks at files) would get next to none of it
+// from frames that nothing holds back, a millisecond or less each.
+bool overdue(int waited, int frames, uint64_t since);
 
 using TestFunction = void (*)(Engine &, Steps &);
 struct TestCase {

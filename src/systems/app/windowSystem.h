@@ -19,6 +19,7 @@ private:
   static inline bool s_highDensity = true;
   static inline bool s_sizeRequested = false;
   static inline bool s_unattended = false;
+  static inline bool s_offscreen = false;
   static inline bool s_validation = false;
   static inline bool s_dialogs = true;
 
@@ -38,6 +39,12 @@ public:
   // the ~300 ms the first window waits for the system to bring it to the front. Before SDL starts, which is when the
   // window system is created.
   static void setUnattended(bool enabled) { s_unattended = enabled; }
+
+  // No window at all, only what stands for one: frames are drawn and never shown, no display is needed, and the
+  // system's window server never hears of the program. For the tests on macOS, whose window server keeps a Mach port of
+  // every program that ever connected to it, and is killed, with the whole session, at some 300,000. Before SDL starts.
+  static void setOffscreen(bool enabled) { s_offscreen = enabled; }
+  static bool isOffscreen() { return s_offscreen; }
 
   // Whether an error that ends the program opens a window that waits for an answer. Off in the tests, which write it to
   // stderr instead: nobody answers them.

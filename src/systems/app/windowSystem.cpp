@@ -20,6 +20,8 @@ WindowSystem::WindowSystem(float screenWidth, float screenHeight) { initialize(s
 bool WindowSystem::initialize(float screenWidth, float screenHeight) {
   if (s_unattended)
     SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
+  if (s_offscreen)
+    SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "offscreen", SDL_HINT_OVERRIDE); // over the environment's
   if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
     LOG_E("[Window System] Failed to initialize SDL: %s", SDL_GetError());
     return false;
@@ -59,7 +61,7 @@ bool WindowSystem::initialize(float screenWidth, float screenHeight) {
 SDL_Window *WindowSystem::createWindow(const char *title, int width, int height, SDL_WindowFlags flags) {
   // SDL has to make the window for the same Vulkan that the GPU layer starts. Without one the window still opens, for
   // startGpu to say what is missing.
-  if (SDL_Vulkan_LoadLibrary(gpu::libraryPath()))
+  if (!s_offscreen && SDL_Vulkan_LoadLibrary(gpu::libraryPath()))
     flags |= SDL_WINDOW_VULKAN;
   SDL_Window *window = SDL_CreateWindow(title, width, height, flags);
   if (!window)
@@ -77,6 +79,7 @@ void WindowSystem::showError(const std::string &message, SDL_Window *window) {
 bool WindowSystem::startGpu(SDL_Window *window, bool vsync) {
   gpu::StartOptions options;
   options.window = window;
+  options.presents = !s_offscreen;
   options.vsync = vsync;
   options.validation = s_validation;
   gpu::setPipelineCachePath(ShaderCache::enabled() ? FileCache::cacheRoot() + "pipelines.bin" : std::string());

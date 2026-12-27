@@ -419,7 +419,8 @@ TEST_CASE(language_files_are_read_again) {
     CHECK_EQ(textOf(*game, "score"), std::string("Score: 3"));
     writeFile(file, R"({"name": "Français", "texts": {"Resume": )");
   });
-  steps.step(120, [game, file] {
+  steps.realTime(1200); // two looks at the files
+  steps.step(0, [game, file] {
     CHECK_EQ(textOf(*game, "resume"), std::string("Continuer"));
     CHECK_EQ(game->language().current(), std::string("fr"));
     std::filesystem::remove(file);

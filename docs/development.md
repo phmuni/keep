@@ -29,13 +29,14 @@ References and baselines describe this machine's GPU, speed and build type, so t
 
 ## Behavior tests
 
-`tests/` holds tests of the game API itself (entity handles, `engine.create`, prefabs, tags, timers, `wait`, tweens, the camera rig, physics, navigation, saved data, UI helpers, text and mouse input). Each one is a start of `bin/engine_tests`, which opens a window, runs the test on fixed 1/60 s frames (`--deterministic`) and exits non-zero when a check fails or the test hangs. Lua tests are scripts in `tests/lua`; C++ tests are `TEST_CASE`s in `tests/cpp` that drive `Engine` through the same facades.
+`tests/` holds tests of the game API itself (entity handles, `engine.create`, prefabs, tags, timers, `wait`, tweens, the camera rig, physics, navigation, saved data, UI helpers, text and mouse input). Each one is a start of `bin/engine_tests`, which opens a window (not on macOS, see below), runs the test on fixed 1/60 s frames (`--deterministic`) and exits non-zero when a check fails or the test hangs. Lua tests are scripts in `tests/lua`; C++ tests are `TEST_CASE`s in `tests/cpp` that drive `Engine` through the same facades.
 
 ```bash
 cmake -B build -DKEEP_BUILD_TESTS=ON && cmake --build build -j 8 --target engine_tests gpu_tests
 python3 tools/run_tests.py                 # all of them, in parallel (the CPU count, at most 8): exit code 1 if any fails, failures print their output
 python3 tools/run_tests.py tags camera     # only tests whose name contains one of these words
 python3 tools/run_tests.py -j 1 -v         # one at a time, with the output of passing tests too
+python3 tools/run_tests.py --window camera # with real windows on macOS too
 ./bin/engine_tests ../tests/lua/tags.lua   # one Lua test; ./bin/engine_tests --list names the C++ ones
 ```
 
@@ -47,7 +48,11 @@ cmake --build build-asan -j 8 --target engine_tests gpu_tests
 python3 tools/run_tests.py --binary build-asan/engine_tests --timeout 240
 ```
 
-They need a window with Vulkan 1.3, but not a GPU: on Linux without a screen, install `xvfb` and Mesa's software driver (`mesa-vulkan-drivers`) and run `xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/run_tests.py`, as CI does. On Windows, CI uses the same driver (lavapipe, from pal1000/mesa-dist-win), named in the registry (`HKLM\SOFTWARE\Khronos\Vulkan\Drivers`), since Vulkan ignores `VK_DRIVER_FILES` in a program run as administrator. The engine's systems all start together with the window and the GPU, so there is no logic-only mode. Tests keep the save data in memory or in a temporary folder, never in the real save folder.
+On macOS the engine's tests open no window: they draw the same frames into a texture, which is where the tests that check a picture read it from anyway. The system's window server keeps a Mach port of every program that ever connected to it, however it closed, and at some 300,000 of them it is killed, and the session with it; a suite is over 1,700 programs. It is also faster, as nothing waits for a screen, and no display, focus or mouse gets in the way. What is lost is putting the frames on the screen, which `gpu/window` still tests (the only one that opens a window), and the 2x pixels of a Retina screen; `--window` opens the windows, to use now and then with a filter.
+
+Frames can take a millisecond or less, so a test that waits for something on the real clock (music, a file read again) waits with `steps.until`, whose limit is in frames and in the time they take at 60 a second, or with `steps.realTime`, never for a number of frames. A test that counts pixels sets the size of the window: it is 320×180, with twice the pixels when it is a real one on a Retina screen.
+
+Elsewhere they need a window with Vulkan 1.3, but not a GPU: on Linux without a screen, install `xvfb` and Mesa's software driver (`mesa-vulkan-drivers`) and run `xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/run_tests.py`, as CI does. On Windows, CI uses the same driver (lavapipe, from pal1000/mesa-dist-win), named in the registry (`HKLM\SOFTWARE\Khronos\Vulkan\Drivers`), since Vulkan ignores `VK_DRIVER_FILES` in a program run as administrator. The engine's systems all start together with the window and the GPU, so there is no logic-only mode. Tests keep the save data in memory or in a temporary folder, never in the real save folder.
 
 They run with Vulkan's validation layer on, and any message from it fails the test, as does not having it installed ([where it comes from](#the-gpu-layer)); `--no-validation` runs without it. Any program of the engine takes `--validation` to log what the layer says.
 

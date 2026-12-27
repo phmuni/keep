@@ -18,6 +18,7 @@
 #include "rendering/resources/material.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/app/stateSystem.h"
+#include "systems/app/windowSystem.h"
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/render/trailSystem.h"
@@ -41,8 +42,11 @@ void look(Engine &engine, testing::Steps &steps, const std::string &file, Check 
 
 RenderSystem &renderer(Engine &engine) { return engine.getSystemManager().getSystem<RenderSystem>(); }
 
-// At the origin, looking down -Z at a black sky, so every light pixel is one of the white boxes of the test
+// At the origin, looking down -Z at a black sky, so every light pixel is one of the white boxes of the test. The
+// picture has the same pixels on any screen, as a blur is a share of its height and the tests count how many it takes.
 void darkView(Engine &engine) {
+  const float density = SDL_GetWindowPixelDensity(engine.getSystemManager().getSystem<WindowSystem>().getWindow());
+  engine.setWindowSize(static_cast<int>(640.0f / density), static_cast<int>(360.0f / density));
   engine.camera().lookAt(glm::vec3(0), glm::vec3(0, 0, -1));
   engine.camera().setFov(60.0f);
   engine.graphics().setSkyColor(glm::vec3(0));

@@ -254,7 +254,8 @@ TEST_CASE(cutscene_window_follows_its_file) {
     *edited = documentOf(*game).json({}).dump();
     write(kScene, 10);
   });
-  steps.step(60, [=] {
+  steps.realTime(1200); // two looks at the file
+  steps.step(0, [=] {
     CHECK_EQ(documentOf(*game).json({}).dump(), *edited); // not over the edits
     CHECK(documentOf(*game).dirty());
   });
