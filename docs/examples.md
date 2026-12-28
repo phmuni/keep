@@ -41,6 +41,16 @@ In Space Aliens a chase camera follows the ship: `W` `A` `S` `D` or the arrows (
 
 In the black hole example and the model viewer the camera orbits on its own: `←` `→` orbit, `↑` `↓` change the elevation and `W` `S` zoom.
 
+The **medieval village** is a scene to see how much the engine can draw: 70 buildings with real relief in their stones and
+thatch, a forest, 645,000 tufts of grass, 60 lanterns, by day and by night. It weighs over 1 GB, so it is not in the
+repository: a script downloads its scans (from [Poly Haven](https://polyhaven.com), CC0) and builds it. It needs
+[Blender](https://www.blender.org).
+
+```bash
+python3 tools/medieval_village/make.py
+cd bin && ./engine scene ../examples/assets/games/medieval_village/scenes/village.json   # or village_night.json
+```
+
 ## Controls
 
 | Key | Action |

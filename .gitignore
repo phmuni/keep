@@ -72,5 +72,8 @@ CLAUDE.md
 # The scale test level, made by tools/scale_level/generate.py
 /examples/assets/games/scale_test/
 
+# The medieval village, made by tools/medieval_village (its scans, models and scene weigh over 1 GB)
+/examples/assets/games/medieval_village/
+
 # The duel's baked lightmaps (100 MB each): without them the level plays, without its baked light
 /examples/assets/games/duel/lighting/*.lightmap
