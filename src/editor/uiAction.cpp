@@ -141,17 +141,3 @@ std::string uiActionScript(const std::string &asset, const std::string &dataMode
   return "function onMenuAction(menu, name)\n  if menu == \"" + menu + "\" and name == \"" + name +
          "\" then\n    -- what it does\n  end\nend\n";
 }
-
-std::string uiOptionTitle(std::string_view name) {
-  std::string title;
-  for (size_t i = 0; i < name.size(); ++i) {
-    const auto c = static_cast<unsigned char>(name[i]);
-    if (std::isupper(c) && i > 0) {
-      title += ' ';
-      title += static_cast<char>(std::tolower(c));
-    } else {
-      title += static_cast<char>(i == 0 ? std::toupper(c) : c);
-    }
-  }
-  return title;
-}

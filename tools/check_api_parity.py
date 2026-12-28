@@ -91,6 +91,7 @@ ENGINE_ALIASES = {
 C_PLUS_PLUS_ONLY = {
     ("GameUI", "isLoaded"): "ScriptOwnership asks before ui.load, to tell a document the game already had from a new one",
     ("GameLanguage", "onChanged"): "C++ callback; Lua scripts define onLanguageChanged(id)",
+    ("PlayerSettings", "onChanged"): "C++ callback; Lua scripts define onSettingChanged(name, value)",
     ("GameUI", "onMenuOpened"): "C++ callback; Lua scripts define onMenuOpened(menu) in the game script",
     ("GameUI", "onMenuClosed"): "C++ callback; Lua scripts define onMenuClosed(menu) in the game script",
     ("GameUI", "onMenuAction"): "C++ callback; Lua scripts define onMenuAction(menu, name) in the game script",

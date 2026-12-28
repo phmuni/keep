@@ -947,6 +947,16 @@ void ScriptSystem::languageChanged(const std::string &id) {
   if (impl.hasSideScript)
     impl.call(impl.sideScript, "onLanguageChanged", id);
 }
+void ScriptSystem::settingChanged(const std::string &name) {
+  Impl &impl = *m_impl;
+  if (!impl.hasGameScript && !impl.hasSideScript)
+    return;
+  const sol::object value = impl.bindings.valueToLua(impl.engine.settings().get(name));
+  if (impl.hasGameScript)
+    impl.call(impl.gameScript, "onSettingChanged", name, value);
+  if (impl.hasSideScript)
+    impl.call(impl.sideScript, "onSettingChanged", name, value);
+}
 void ScriptSystem::areaUnloaded(const std::string &scene) {
   Impl &impl = *m_impl;
   if (impl.hasGameScript)

@@ -98,6 +98,35 @@ void LuaBindings::bindSettings() {
 
   // settings: the player's options (see engine/playerSettings.h); a name that is not one is reported
   sol::table settings = lua.create_named_table("settings");
+  // settings.add("difficulty", { choices = { "Easy", "Normal", "Hard" }, default = "Normal" }): one of the game's own
+  settings.set_function("add", [this](const std::string &name, Optional<sol::table> table) {
+    PlayerOption option;
+    if (table) {
+      if (const sol::object value = table->get<sol::object>("default"); value.valid()) {
+        const std::optional<PlayerSettings::Value> converted = luaToValue(value);
+        if (!converted) {
+          report("settings.add", "settings.add(\"" + name + "\"): default is a number, a boolean or a string");
+          return false;
+        }
+        option.defaultValue = *converted;
+      }
+      option.min = fieldOr(*table, "min", option.min);
+      option.max = fieldOr(*table, "max", option.max);
+      option.step = fieldOr(*table, "step", option.step);
+      option.title = fieldOr(*table, "title", option.title);
+      option.group = fieldOr(*table, "group", option.group);
+      option.description = fieldOr(*table, "description", option.description);
+      if (const sol::optional<sol::table> choices = optionalField<sol::table>(*table, "choices")) {
+        option.choices = stringList(*choices, "choices");
+        if (option.choices.empty() || option.choices.size() != choices->size())
+          throw sol::error("choices must be a list of strings");
+      }
+    }
+    return engine.settings().add(name, option);
+  });
+  settings.set_function("title", [this](const std::string &name) { return engine.settings().title(name); });
+  settings.set_function("group", [this](const std::string &name) { return engine.settings().group(name); });
+  settings.set_function("description", [this](const std::string &name) { return engine.settings().description(name); });
   settings.set_function("names", [this]() { return sol::as_table(engine.settings().names()); });
   settings.set_function("has", [this](const std::string &name) { return engine.settings().has(name); });
   settings.set_function("get", [this](const std::string &name) -> sol::object {

@@ -16,7 +16,17 @@ Lua's `settings` table is this class (see scripting/lua), reached from C++ as en
 
 Saved choices are applied when the game starts, whether or not any menu is used (Engine::run, before the game's setup), and again when the game names itself (Engine::setGameName). The order of precedence: the engine's defaults, then the game's (project.json's "window" and "graphics", or what the code configured before run), then the player's saved choice. The values are kept under the same "engine.\*" keys they have always had, so old saves still work.
 
-Adding an option is one entry in the registry in playerSettings.cpp.
+A game has options of its own beside the engine's, declared before its menus are made (add):
+
+```
+PlayerOption difficulty;
+difficulty.title = "Difficulty";
+difficulty.choices = {"Easy", "Normal", "Hard"};
+difficulty.defaultValue = std::string("Normal");
+engine.settings().add("difficulty", difficulty);
+```
+
+Adding one to the engine is one entry in the registry in playerSettings.cpp.
 
 ### `Value`, `Kind`, `Range`
 
@@ -30,6 +40,14 @@ struct Range {
   double max = 1.0;
   double step = 0.0;
 };
+```
+
+### `add`
+
+An option of the game's own, from here on like the engine's: in menus (settings.&lt;name>), in Lua, in the UI Editor's lists and in the save data ("engine.settings.&lt;name>"). It has what the player chose, or its default. The name is made of letters, digits and _. Again for the same name (a script that is read again) it is described anew and keeps the player's choice. False for a name of the engine's, or a description that makes no sense (see the log).
+
+```cpp
+bool add(const std::string &name, const PlayerOption &option);
 ```
 
 ### `names`, `has`, `kind`
@@ -48,6 +66,16 @@ Min, max and step of a number (zeros for the others)
 
 ```cpp
 Range range(const std::string &name) const;
+```
+
+### `title`, `group`, `description`
+
+What people call it ("Reflections (SSR)"), the kind of option it is ("Sound", "Screen", "Graphics", "Language", "Game" or the game's own), and what it does in a sentence
+
+```cpp
+std::string title(const std::string &name) const;
+std::string group(const std::string &name) const;
+std::string description(const std::string &name) const;
 ```
 
 ### `get`
@@ -105,4 +133,12 @@ Back to the game's default (what the engine had before the saved choices were ap
 ```cpp
 void reset(const std::string &name);
 void resetAll();
+```
+
+### `onChanged`
+
+Called when an option has another value because of set, step, reset or a menu, with its name; one of the game's own also when the save data is another (Engine::setGameName). (Lua scripts define onSettingChanged(name, value) instead.)
+
+```cpp
+void onChanged(std::function<void(const std::string &name)> callback);
 ```

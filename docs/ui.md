@@ -110,7 +110,7 @@ the mouse, takes an element off the canvas to reach what is behind it; the file 
 in it):
 
 - **When clicked**, for a button: close the menu, go back, open another menu, show another screen, change an option of the
-  player's, reset the controls, run a script, quit. What goes with it is chosen from a list too. For **Run a script**, give it
+  player's (the engine's, and [the game's own](#player-settings)), reset the controls, run a script, quit. What goes with it is chosen from a list too. For **Run a script**, give it
   a name and press **Copy the Lua for it**: that is the function to paste in the game script. **Something else...** is the
   expression by hand ([what there is](#menus)).
 - **Option**, for a slider or a checkbox: the player's option it shows and changes. A slider takes its range.
@@ -523,7 +523,7 @@ settings.label("renderScale")       -- "75%"
 settings.choices("msaa")            -- { "Off", "MSAA 2x", "MSAA 4x", "MSAA 8x" }
 settings.enabled("fsrSharpness")    -- whether it matters now
 settings.kind("msaa")               -- "choice" ("number", "bool"); settings.range("renderScale") gives min, max, step
-settings.names()                    -- every name
+settings.names()                    -- every name; settings.title, group and description say what it is to people
 settings.reset("msaa")              -- back to the game's default, out of the save data; settings.reset() for all
 ```
 
@@ -536,6 +536,36 @@ std::string text = engine.settings().label("msaa");
 A number is clamped and rounded to its step. `set` and `step` apply the value, then keep what took effect in the save data
 (written when the pause menu closes and when the game quits). Adding an option is one entry in the registry in
 `src/engine/playerSettings.cpp`; the pause menu, Lua and the saves pick it up from there.
+
+**The game's own options.** Difficulty, the camera's speed or subtitles are declared once and are then like the engine's:
+in menus (`settings.difficulty`, `labels.difficulty`), in the UI Editor's lists, in the save data
+(`engine.settings.difficulty`).
+
+```lua
+-- at the top of the game script, before any menu is made
+settings.add("difficulty", { choices = { "Easy", "Normal", "Hard" }, default = "Normal" })
+settings.add("cameraSpeed", { default = 1, min = 0.2, max = 3, step = 0.1 })
+settings.add("subtitles", { default = true, group = "Sound", description = "Shows what is said" })
+
+function onSettingChanged(name, value)      -- also for the engine's
+  if name == "cameraSpeed" then cameraSpeed = value end
+end
+cameraSpeed = settings.get("cameraSpeed")   -- what the player chose before: starting is not a change
+```
+
+```cpp
+PlayerOption speed;
+speed.defaultValue = 1.0;
+speed.min = 0.2;
+speed.max = 3.0;
+speed.step = 0.1;
+engine.settings().add("cameraSpeed", speed);   // in setup, before the menus
+engine.settings().onChanged([](const std::string &name) { /* ... */ });
+```
+
+The default says the kind: a boolean, a number, or with `choices` one of those texts. `title`, `group` and `description`
+are for people (`settings.title("ssr")` is `"Reflections (SSR)"`); a title left out is made from the name. The option
+does nothing by itself: the game reads it. A name of the engine's is refused.
 
 **Start-up order.** The player's saved choices are applied when the game starts, whether or not any menu is used: first
 the engine's defaults, then the game's (`project.json`'s `window` and `graphics`), then what the player saved, then the game's `setup` and `onStart`. The saved choice wins. The window's

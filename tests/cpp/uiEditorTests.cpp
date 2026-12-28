@@ -613,7 +613,6 @@ TEST_CASE(ui_editor_reads_what_a_button_does) {
   CHECK_EQ(uiMenuModel("ui/pauseMenu.rml"), std::string("pause_menu"));
   CHECK(uiActionScript("ui/shop.rml", "shop", "buy").find("menu == \"shop\" and name == \"buy\"") != std::string::npos);
   CHECK(uiActionScript("ui/a.rml", "pause_menu", "buy").find("menu == \"pause\"") != std::string::npos);
-  CHECK_EQ(uiOptionTitle("masterVolume"), std::string("Master volume"));
 }
 
 // What the window writes for a checkbox and a button is what a menu of the game understands
@@ -685,12 +684,17 @@ TEST_CASE(ui_editor_chooses_from_lists) {
                         "<input id=\"slider\" type=\"range\" min=\"0\" max=\"5\" value=\"3\"/><button id=\"one\">"));
   openPage(engine, steps, asset);
   const auto document = [game]() -> UiDocument & { return editorOf(*game).uiWindow().document(); };
-  const auto choose = [&steps, document](const char *id, const char *in, const char *list, const char *item) {
+  const auto choose = [&steps, game, document](const char *id, const char *in, const char *list, const char *item) {
     steps.step(3, [document, id] { document().select(withId(document(), id)); });
     steps.step(3, [in, list] {
       testing::widgets::press("##uiSide", *in ? Path{std::string(in), std::string(list)} : Path{std::string(list)});
     });
-    steps.step(3, [item] { testing::widgets::press("##Combo_00", {std::string(item)}); });
+    steps.step(3, [game, item] {
+      for (const std::string &name : game->settings().names()) // an option is under its name
+        if (game->settings().title(name) == item)
+          return testing::widgets::press("##Combo_00", {name, std::string(item)});
+      testing::widgets::press("##Combo_00", {std::string(item)});
+    });
   };
   choose("slider", "option", "Option", "Render scale");
   steps.step(1, [document] { CHECK(document().setAttribute(withId(document(), "slider"), "min", "0.75")); });
@@ -716,6 +720,22 @@ TEST_CASE(ui_editor_chooses_from_lists) {
   choose("one", "click", "When clicked", "Show another screen");
   choose("one", "click", "Screen##shown", "other");
   steps.step(1, [clicks] { CHECK_EQ(clicks(), std::string("show('other')")); });
+  choose("one", "click", "When clicked", "Change an option");
+  steps.step(1, [game] {
+    PlayerOption option;
+    option.defaultValue = true;
+    CHECK(game->settings().add("subtitles", option));
+  });
+  choose("one", "click", "Option", "Subtitles"); // one of the game's
+  steps.step(1, [clicks] { CHECK_EQ(clicks(), std::string("toggle('subtitles')")); });
+  steps.step(3, [] {
+    testing::widgets::press("##uiSide", {std::string("click"), std::string("Show its value on the button")});
+  });
+  steps.step(1, [document] {
+    CHECK_EQ(document().rml().content(withId(document(), "one")), std::string("One {{ labels.subtitles }}"));
+  });
+  choose("one", "click", "When clicked", "Show another screen");
+  choose("one", "click", "Screen##shown", "other");
   choose("one", "click", "When clicked", "Something else..."); // to go on by hand from there
   steps.step(1, [clicks] { CHECK_EQ(clicks(), std::string("show('other')")); });
   choose("one", "click", "When clicked", "Nothing");

@@ -13,10 +13,22 @@
 #include <filesystem>
 #include <imgui/imgui_stdlib.h>
 #include <set>
+#include <utility>
 
 namespace fs = std::filesystem;
 
 namespace {
+// Whether a text has {{ labels.<option> }}, and not that of a longer name (ssr, ssrQuality)
+bool showsLabel(const std::string &text, const std::string &option) {
+  const std::string label = "labels." + option;
+  for (size_t at = text.find(label); at != std::string::npos; at = text.find(label, at + 1)) {
+    const size_t end = at + label.size();
+    if (end == text.size() || (!std::isalnum(static_cast<unsigned char>(text[end])) && text[end] != '_'))
+      return true;
+  }
+  return false;
+}
+
 constexpr const char *kClick = "data-event-click";
 constexpr ImVec4 kWarning(1.0f, 0.75f, 0.3f, 1.0f);
 const std::string kSettings = "settings.";
@@ -239,6 +251,15 @@ void UiWindow::drawClick(PlayerSettings &settings, int element) {
     }
     if (action.target.empty())
       warn("Choose the option it changes");
+    const uiSource::Document &rml = m_document.rml();
+    if (settings.has(action.target) && rml.isText(element) && m_document.canHold(element) &&
+        !showsLabel(rml.content(element), action.target)) {
+      if (ImGui::Button("Show its value on the button")) {
+        const std::string text = rml.content(element);
+        m_document.setContent(element, text + (text.empty() ? "" : " ") + "{{ labels." + action.target + " }}");
+      }
+      tip("Adds it to the text: \"MSAA 4x\", \"75%\", \"On\"");
+    }
     if (!settings.has(action.target) || settings.kind(action.target) == PlayerSettings::Kind::Bool)
       break;
     int direction = action.step < 0 ? 1 : 0;
@@ -280,20 +301,43 @@ void UiWindow::drawClick(PlayerSettings &settings, int element) {
   }
 }
 
+// By groups, the game's own first
 bool UiWindow::chooseOption(PlayerSettings &settings, std::string &option,
                             const std::function<bool(PlayerSettings::Kind)> &fits) {
   bool chosen = false;
-  const std::string shown = option.empty() ? "Choose..." : settings.has(option) ? uiOptionTitle(option) : option;
-  if (ImGui::BeginCombo("Option", shown.c_str(), ImGuiComboFlags_HeightLarge)) {
-    for (const std::string &name : settings.names())
-      if (fits(settings.kind(name)) && ImGui::Selectable(uiOptionTitle(name).c_str(), name == option)) {
-        chosen = name != option; // the same one again changes nothing set by hand
-        option = name;
+  const std::string shown = option.empty() ? "Choose..." : settings.has(option) ? settings.title(option) : option;
+  if (ImGui::BeginCombo("Option", shown.c_str(), ImGuiComboFlags_HeightLargest)) {
+    static const std::vector<std::string> kEngine = {"Sound", "Screen", "Graphics", "Language"};
+    std::vector<std::string> groups;
+    const std::vector<std::string> names = settings.names();
+    for (const std::string &name : names)
+      if (const std::string group = settings.group(name);
+          std::find(kEngine.begin(), kEngine.end(), group) == kEngine.end() &&
+          std::find(groups.begin(), groups.end(), group) == groups.end())
+        groups.push_back(group);
+    groups.insert(groups.end(), kEngine.begin(), kEngine.end());
+    for (const std::string &group : groups) {
+      bool any = false;
+      for (const std::string &name : names) {
+        if (settings.group(name) != group || !fits(settings.kind(name)))
+          continue;
+        if (!std::exchange(any, true))
+          ImGui::SeparatorText(group.c_str());
+        ImGui::PushID(name.c_str()); // two may have the same title
+        if (ImGui::Selectable(settings.title(name).c_str(), name == option)) {
+          chosen = name != option; // the same one again changes nothing set by hand
+          option = name;
+        }
+        tip(settings.description(name).c_str());
+        ImGui::PopID();
       }
+    }
     ImGui::EndCombo();
+  } else {
+    tip(settings.description(option).c_str());
   }
   if (!option.empty() && !settings.has(option))
-    warn("The player has no option \"" + option + "\"");
+    warn("The player has no option \"" + option + "\". The game adds its own with settings.add, in its script.");
   return chosen;
 }
 

@@ -73,6 +73,8 @@ public:
   void areaUnloaded(const std::string &scene);
   // The same two are told that the texts are in another language (GameLanguage): onLanguageChanged(id)
   void languageChanged(const std::string &id);
+  // And that an option of the player's has another value (PlayerSettings): onSettingChanged(name, value)
+  void settingChanged(const std::string &name);
 
   // Tells the entity's script (onStateChanged) that its animation state machine moved from one state to another, in
   // the layer of that name ("base" for the top-level states)

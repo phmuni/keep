@@ -40,5 +40,3 @@ std::string uiMenuName(const std::string &asset);
 std::string uiMenuModel(const std::string &asset);
 // The game script's function that hears a menu's action('name')
 std::string uiActionScript(const std::string &asset, const std::string &dataModel, const std::string &name);
-// "masterVolume": "Master volume"
-std::string uiOptionTitle(std::string_view name);

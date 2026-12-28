@@ -120,6 +120,11 @@ onAreaUnloaded = nil
 ---documents have changed already; this is for what the script put together with language.text.
 ---@type fun(id: string)
 onLanguageChanged = nil
+---Game script only: an option of the player's (see `settings`) has another value, because of settings.set, step, reset or
+---a menu; one of the game's own also when the save data is another. Not called for the values the game starts with:
+---read those with settings.get.
+---@type fun(name: string, value: number|boolean|string)
+onSettingChanged = nil
 ---A teleport is over (Entity:teleport): the areas there are loaded and the game runs again. The entity's own script gets
 ---it as onTeleported(self), the game script as onTeleported(entity).
 ---@type fun(entity: Entity)
@@ -2950,6 +2955,46 @@ function save.playTime() end
 ---the next run starts with it: it wins over project.json's defaults. The pause menu's document is built on these.
 ---@class settings
 settings = {}
+
+---@class PlayerOption
+---@field default? number|boolean|string Says what kind it is: a boolean is an on and off, a number goes from min to max. Of a list, one of its choices (the first when left out)
+---@field choices? string[] A list to choose from
+---@field min? number Of a number (default 0)
+---@field max? number Of a number (default 1; from 0 to 1 it is shown as a percentage)
+---@field step? number Of a number (default 0: any in between)
+---@field title? string What people call it. Default: made from the name ("cameraSpeed" is "Camera speed")
+---@field group? string Where lists put it. Default: "Game"
+---@field description? string What it does, for who makes the menus: the UI Editor shows it
+
+---An option of the game's own, from here on like the engine's: in menus (`settings.difficulty`, `labels.difficulty`), in
+---the UI Editor's lists and in the save data ("engine.settings.difficulty"). It has what the player chose before, or its
+---default. Call it at the top of the game script, before the menus are made; again for the same name describes it anew.
+---`onSettingChanged(name, value)` in the game script hears of changes. False, with the reason in the log, for a name of
+---the engine's or a description that makes no sense.
+---```lua
+---settings.add("difficulty", { choices = { "Easy", "Normal", "Hard" }, default = "Normal" })
+---settings.add("cameraSpeed", { default = 1, min = 0.2, max = 3, step = 0.1 })
+---settings.add("subtitles", { default = true })
+---```
+---@param name string Letters, digits and _
+---@param option? PlayerOption
+---@return boolean
+function settings.add(name, option) end
+
+---What people call an option: "Reflections (SSR)" for "ssr". Empty for a name that is not a setting.
+---@param name string
+---@return string
+function settings.title(name) end
+
+---The kind of option it is: "Sound", "Screen", "Graphics", "Language", "Game" or one of the game's own.
+---@param name string
+---@return string
+function settings.group(name) end
+
+---What it does, in a sentence.
+---@param name string
+---@return string
+function settings.description(name) end
 
 ---Every setting's name.
 ---@return string[]

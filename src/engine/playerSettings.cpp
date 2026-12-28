@@ -5,12 +5,15 @@
 #include "engine/engine.h"
 #include "foundation/logger.h"
 #include "rendering/renderer.h"
+#include "scripting/scriptSystem.h"
 #include "systems/audio/audioSystem.h"
 #include "systems/scene/saveData.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <functional>
 #include <map>
 #include <nlohmann/json.hpp>
@@ -43,7 +46,63 @@ struct Setting {
   std::function<void(SaveData &)> unsave;              // empty: saveKey removed
   std::function<std::optional<Value>(SaveData &)> restore; // empty: the value under saveKey
   std::function<Value()> initial;                          // empty: what the engine had before the saved choices
+  std::string title, group, description;                   // empty in an entry: from kAbout
+  bool ofGame = false;                                     // made by add()
 };
+
+// The engine's options for people: menus and the UI Editor show these, not the names
+struct About {
+  const char *name, *title, *group, *description;
+};
+constexpr About kAbout[] = {
+    {"language", "Language", "Language", "The language of the game's texts: one of those in assets/languages/"},
+    {"masterVolume", "Master volume", "Sound", "Of everything that is heard"},
+    {"musicVolume", "Music volume", "Sound", "Of the music alone"},
+    {"effectsVolume", "Effects volume", "Sound", "Of steps, blows, doors and the other sounds"},
+    {"voiceVolume", "Voice volume", "Sound", "Of what the characters say"},
+    {"resolution", "Window size", "Screen", "The size of the window; it does nothing in fullscreen"},
+    {"fullscreen", "Fullscreen", "Screen", "The whole display, with no window"},
+    {"vsync", "VSync", "Screen", "Waits for the display: no torn picture, and no more frames than it shows"},
+    {"renderScale", "Render scale", "Screen", "How many pixels the 3D scene is drawn with. Less is faster and softer"},
+    {"dynamicResolution", "Dynamic resolution", "Screen",
+     "Lowers the render scale by itself to keep the target frame rate"},
+    {"targetFps", "Target frame rate", "Screen", "What the dynamic resolution aims for"},
+    {"msaa", "Smooth edges (MSAA)", "Graphics",
+     "Softens the edges of the models. The most precise, and it costs the most"},
+    {"fxaa", "Smooth edges, cheap (FXAA)", "Graphics", "Softens the edges of the finished picture. It blurs a little"},
+    {"taa", "Smooth edges over time (TAA)", "Graphics", "Softens edges and flicker with the frames before"},
+    {"fsr", "Upscaling (FSR)", "Graphics", "Makes a render scale below 100% look sharper; not with TAA"},
+    {"fsrSharpness", "Upscaling softness (FSR)", "Graphics", "0 is the sharpest; more sharpens less"},
+    {"ssr", "Reflections (SSR)", "Graphics", "Wet floors and polished surfaces reflect what is on the screen"},
+    {"ssrQuality", "Reflections quality (SSR)", "Graphics", "How finely the reflections are looked for"},
+    {"ssrHalfResolution", "Reflections at half size (SSR)", "Graphics", "Faster and softer reflections"},
+    {"ssao", "Ambient occlusion (SSAO)", "Graphics", "Soft shadows in corners and where things touch"},
+    {"ssaoQuality", "Ambient occlusion quality", "Graphics", "How finely those shadows are made"},
+    {"ssaoMethod", "Ambient occlusion method", "Graphics", "SSAO is the simple one, GTAO the more faithful one"},
+    {"volumetricFog", "Fog with light", "Graphics", "Fog that lamps and the sun show in, where a scene has it"},
+    {"depthOfField", "Focus blur", "Graphics", "The blur of what a camera has out of focus"},
+    {"grassDensity", "Grass density", "Graphics", "How much of the grass there is"},
+    {"lodBias", "Distant detail", "Graphics", "How soon far models get simpler: more is faster, 0 never does it"},
+    {"occlusionCulling", "Skip what is hidden", "Graphics", "Does not draw what is behind walls. It looks the same"},
+};
+
+// "cameraSpeed" and "camera_speed": "Camera speed"
+std::string titleFrom(const std::string &name) {
+  const auto upper = [&name](size_t i) { return i < name.size() && std::isupper(static_cast<unsigned char>(name[i])); };
+  std::string title;
+  for (size_t i = 0; i < name.size(); ++i) {
+    // A word starts at a capital after a small letter, and at the last of several ("FOVScale")
+    const bool word = upper(i) && i > 0 && (!upper(i - 1) || (i + 1 < name.size() && !upper(i + 1)));
+    if ((word || name[i] == '_') && !title.empty() && title.back() != ' ')
+      title += ' ';
+    const auto letter = static_cast<unsigned char>(name[i]);
+    if (letter != '_')
+      title += static_cast<char>(title.empty() ? std::toupper(letter) : std::tolower(letter));
+  }
+  if (!title.empty() && title.back() == ' ')
+    title.pop_back();
+  return title;
+}
 
 double asNumber(const Value &value) {
   if (const double *number = std::get_if<double>(&value))
@@ -122,7 +181,8 @@ struct PlayerSettings::Impl {
   explicit Impl(Engine &e) : engine(e) { registerSettings(); }
 
   Engine &engine;
-  std::vector<Setting> settings;
+  std::deque<Setting> settings; // an entry stays where it is when another is added, by a script that hears a change
+  std::function<void(const std::string &)> changed;
   std::map<std::string, Value> defaults;
   std::set<std::string> appliedFromSave; // what the save data changed, to put back if the game's save changes
   bool defaultsCaptured = false;
@@ -139,7 +199,13 @@ struct PlayerSettings::Impl {
 
   // --- The registry: one entry per option. A new option is a new call here. ----------------------------------------
 
-  void add(Setting setting) {
+  Setting &add(Setting setting) {
+    for (const About &about : kAbout)
+      if (setting.title.empty() && setting.name == about.name) {
+        setting.title = about.title;
+        setting.group = about.group;
+        setting.description = about.description;
+      }
     if (!setting.save)
       setting.save = [key = setting.saveKey, kind = setting.kind](SaveData &data, const Value &value) {
         data.setJson(key, toJson(value, kind));
@@ -159,7 +225,56 @@ struct PlayerSettings::Impl {
           return Value(json.get<std::string>());
         return std::nullopt;
       };
+    for (Setting &known : settings)
+      if (known.name == setting.name) {
+        known = std::move(setting);
+        return known;
+      }
     settings.push_back(std::move(setting));
+    return settings.back();
+  }
+
+  // One of the game's: its value is kept here
+  void addOwn(const std::string &name, const PlayerOption &option, Kind kind, const Value &initial) {
+    Setting setting;
+    setting.name = name;
+    setting.kind = kind;
+    setting.ofGame = true;
+    setting.title = option.title.empty() ? titleFrom(name) : option.title;
+    setting.group = option.group.empty() ? "Game" : option.group;
+    setting.description = option.description;
+    setting.saveKey = "engine.settings." + name;
+    if (kind == Kind::Number) {
+      setting.range = {option.min, option.max, option.step};
+      const bool share = option.min == 0.0 && option.max == 1.0;
+      setting.format = [share](const Value &value) { return share ? percentText(asNumber(value)) : asString(value); };
+    } else if (kind == Kind::Bool) {
+      setting.format = onOff;
+    } else {
+      std::vector<Choice> choices;
+      for (const std::string &choice : option.choices)
+        choices.push_back({Value(choice), choice});
+      setting.choices = [choices] { return choices; };
+    }
+    const auto held = std::make_shared<Value>(initial);
+    setting.read = [held] { return *held; };
+    setting.apply = [held](const Value &value) { *held = value; };
+    setting.initial = [initial] { return initial; };
+    const Setting &added = add(std::move(setting));
+    // Saved when it was another kind of option (the game's next version): any text would do for an on and off
+    if (const std::optional<Value> saved = added.restore(save());
+        saved && (kind != Kind::Bool || std::holds_alternative<bool>(*saved)))
+      if (const std::optional<Value> value = coerce(added, *saved)) {
+        added.apply(*value);
+        appliedFromSave.insert(name);
+      }
+  }
+
+  // Told once everything about the change is done: whoever hears it may change others, or add one
+  void tell(const std::string &name) {
+    if (changed)
+      changed(name);
+    engine.scripts().settingChanged(name);
   }
 
   void addVolume(const char *name, const char *key, std::function<float()> read, std::function<void(float)> apply) {
@@ -591,21 +706,62 @@ struct PlayerSettings::Impl {
   void applySaved() {
     captureDefaults();
     SaveData &data = save();
+    std::vector<std::string> others; // of the game's, which only hears of them this way
     for (const Setting &setting : settings) {
+      const Value before = setting.ofGame ? setting.read() : Value(false);
       const std::optional<Value> saved = setting.restore(data);
-      const std::optional<Value> value = saved ? coerce(setting, *saved) : std::nullopt;
+      const bool otherKind =
+          setting.ofGame && setting.kind == Kind::Bool && saved && !std::holds_alternative<bool>(*saved);
+      const std::optional<Value> value = saved && !otherKind ? coerce(setting, *saved) : std::nullopt;
       if (value) {
         setting.apply(*value);
         appliedFromSave.insert(setting.name);
       } else if (appliedFromSave.erase(setting.name)) {
         applyDefault(setting); // the game's save changed (setGameName): this one is not in the new one
       }
+      if (setting.ofGame && !sameValue(before, setting.read()))
+        others.push_back(setting.name);
     }
+    for (const std::string &name : others)
+      tell(name);
   }
 };
 
 PlayerSettings::PlayerSettings(Engine &engine) : m_impl(std::make_unique<Impl>(engine)) {}
 PlayerSettings::~PlayerSettings() = default;
+
+bool PlayerSettings::add(const std::string &name, const PlayerOption &option) {
+  const auto refuse = [&name](const char *why) {
+    LOG_W("[PlayerSettings] The option \"%s\" was not added: %s", name.c_str(), why);
+    return false;
+  };
+  if (name.empty() || !std::isalpha(static_cast<unsigned char>(name[0])) ||
+      !std::all_of(name.begin(), name.end(), [](unsigned char c) { return c < 128 && (std::isalnum(c) || c == '_'); }))
+    return refuse("a name is made of letters, digits and _, and starts with a letter");
+  if (const Setting *known = m_impl->find(name); known && !known->ofGame)
+    return refuse("the engine has one of that name");
+  if (!option.choices.empty()) {
+    const std::string *chosen = std::get_if<std::string>(&option.defaultValue);
+    if (!chosen && !sameValue(option.defaultValue, PlayerOption().defaultValue))
+      return refuse("the default of a list is one of its choices");
+    if (chosen && std::find(option.choices.begin(), option.choices.end(), *chosen) == option.choices.end())
+      return refuse("its default is not one of its choices");
+    m_impl->addOwn(name, option, Kind::Choice, Value(chosen ? *chosen : option.choices.front()));
+    return true;
+  }
+  if (std::holds_alternative<bool>(option.defaultValue)) {
+    m_impl->addOwn(name, option, Kind::Bool, option.defaultValue);
+    return true;
+  }
+  const double *number = std::get_if<double>(&option.defaultValue);
+  if (!number)
+    return refuse("a text is for one that has choices");
+  if (!std::isfinite(*number) || !std::isfinite(option.min) || !std::isfinite(option.max) ||
+      !std::isfinite(option.step) || option.min >= option.max || option.step < 0.0)
+    return refuse("its min has to be below its max, and its step not below 0");
+  m_impl->addOwn(name, option, Kind::Number, Value(snap(*number, {option.min, option.max, option.step})));
+  return true;
+}
 
 std::vector<std::string> PlayerSettings::names() const {
   std::vector<std::string> names;
@@ -626,6 +782,23 @@ PlayerSettings::Range PlayerSettings::range(const std::string &name) const {
   return setting && setting->kind == Kind::Number ? setting->range : Range{0.0, 0.0, 0.0};
 }
 
+std::string PlayerSettings::title(const std::string &name) const {
+  const Setting *setting = m_impl->find(name);
+  return setting ? setting->title : std::string();
+}
+std::string PlayerSettings::group(const std::string &name) const {
+  const Setting *setting = m_impl->find(name);
+  return setting ? setting->group : std::string();
+}
+std::string PlayerSettings::description(const std::string &name) const {
+  const Setting *setting = m_impl->find(name);
+  return setting ? setting->description : std::string();
+}
+
+void PlayerSettings::onChanged(std::function<void(const std::string &)> callback) {
+  m_impl->changed = std::move(callback);
+}
+
 PlayerSettings::Value PlayerSettings::get(const std::string &name) {
   const Setting *setting = m_impl->find(name);
   return setting ? m_impl->current(*setting) : Value(false);
@@ -641,8 +814,11 @@ bool PlayerSettings::set(const std::string &name, const Value &value) {
     return false;
   }
   m_impl->captureDefaults();
+  const Value before = m_impl->current(*setting);
   setting->apply(*coerced);
   m_impl->persist(*setting); // what took effect (the GPU may have another MSAA count), not what was asked for
+  if (!sameValue(before, m_impl->current(*setting)))
+    m_impl->tell(name);
   return true;
 }
 
@@ -680,6 +856,8 @@ bool PlayerSettings::step(const std::string &name, int direction) {
         break;
     }
     m_impl->persist(*setting);
+    if (!sameValue(before, setting->read()))
+      m_impl->tell(name);
     return true;
   }
   }
@@ -717,14 +895,17 @@ void PlayerSettings::reset(const std::string &name) {
   const Setting *setting = m_impl->find(name);
   if (!setting)
     return;
+  const Value before = m_impl->current(*setting);
   m_impl->applyDefault(*setting);
   setting->unsave(m_impl->save());
   m_impl->appliedFromSave.erase(name);
+  if (!sameValue(before, m_impl->current(*setting)))
+    m_impl->tell(name);
 }
 
 void PlayerSettings::resetAll() {
-  for (const Setting &setting : m_impl->settings)
-    reset(setting.name);
+  for (const std::string &name : names())
+    reset(name);
 }
 
 void PlayerSettings::captureDefaults() { m_impl->captureDefaults(); }

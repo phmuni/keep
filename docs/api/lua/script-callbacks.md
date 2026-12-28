@@ -96,6 +96,10 @@ Game script only: a streamed area is gone (its entities destroyed).
 
 Game script only: the texts are in another language (see `language`), or its file was saved while the game is made. The documents have changed already; this is for what the script put together with language.text.
 
+### `onSettingChanged(name: string, value: number|boolean|string)`
+
+Game script only: an option of the player's (see `settings`) has another value, because of settings.set, step, reset or a menu; one of the game's own also when the save data is another. Not called for the values the game starts with: read those with settings.get.
+
 ### `onTeleported(entity: Entity)`
 
 A teleport is over (Entity:teleport): the areas there are loaded and the game runs again. The entity's own script gets it as onTeleported(self), the game script as onTeleported(entity).

@@ -15,15 +15,26 @@
 // then the game's (project.json's "window" and "graphics", or what the code configured before run), then the player's
 // saved choice. The values are kept under the same "engine.*" keys they have always had, so old saves still work.
 //
-// Adding an option is one entry in the registry in playerSettings.cpp.
+// A game has options of its own beside the engine's, declared before its menus are made (add):
+//
+//   PlayerOption difficulty;
+//   difficulty.title = "Difficulty";
+//   difficulty.choices = {"Easy", "Normal", "Hard"};
+//   difficulty.defaultValue = std::string("Normal");
+//   engine.settings().add("difficulty", difficulty);
+//
+// Adding one to the engine is one entry in the registry in playerSettings.cpp.
 
 #include "foundation/ecs/systemManager.h"
+#include <functional>
 #include <memory>
 #include <string>
 #include <variant>
 #include <vector>
 
 class Engine;
+
+struct PlayerOption;
 
 class PlayerSettings : public BaseSystem {
 public:
@@ -39,12 +50,23 @@ public:
   explicit PlayerSettings(Engine &engine);
   ~PlayerSettings() override;
 
+  // An option of the game's own, from here on like the engine's: in menus (settings.<name>), in Lua, in the UI Editor's
+  // lists and in the save data ("engine.settings.<name>"). It has what the player chose, or its default. The name is
+  // made of letters, digits and _. Again for the same name (a script that is read again) it is described anew and
+  // keeps the player's choice. False for a name of the engine's, or a description that makes no sense (see the log).
+  bool add(const std::string &name, const PlayerOption &option);
+
   // Every setting's name, in the order menus show them
   std::vector<std::string> names() const;
   bool has(const std::string &name) const;
   Kind kind(const std::string &name) const;
   // Min, max and step of a number (zeros for the others)
   Range range(const std::string &name) const;
+  // What people call it ("Reflections (SSR)"), the kind of option it is ("Sound", "Screen", "Graphics", "Language",
+  // "Game" or the game's own), and what it does in a sentence
+  std::string title(const std::string &name) const;
+  std::string group(const std::string &name) const;
+  std::string description(const std::string &name) const;
 
   // What the engine uses now: a number (rounded to its step), a boolean, or for a list the choice's value. A name that
   // is not a setting gives false.
@@ -70,6 +92,11 @@ public:
   void reset(const std::string &name);
   void resetAll();
 
+  // Called when an option has another value because of set, step, reset or a menu, with its name; one of the
+  // game's own also when the save data is another (Engine::setGameName). (Lua scripts define
+  // onSettingChanged(name, value) instead.)
+  void onChanged(std::function<void(const std::string &name)> callback);
+
 private:
   friend class Engine;
 
@@ -80,4 +107,17 @@ private:
 
   struct Impl;
   std::unique_ptr<Impl> m_impl;
+};
+
+// What an option of the game's own is (PlayerSettings::add). Its default says which kind: a boolean is an on and off, a
+// number goes from min to max, and with choices it is one of those.
+struct PlayerOption {
+  PlayerSettings::Value defaultValue = false; // of a list: one of the choices; the first when it is left out
+  double min = 0.0;
+  double max = 1.0;
+  double step = 0.0; // 0: any number in between
+  std::vector<std::string> choices;
+  std::string title;       // empty: made from the name ("cameraSpeed" is "Camera speed")
+  std::string group;       // empty: "Game"
+  std::string description; // for who makes the menus: the UI Editor shows it
 };

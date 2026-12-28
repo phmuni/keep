@@ -6,15 +6,20 @@
 #include "engine/loadingScreen.h"
 #include "engine/menu.h"
 #include "engine/pauseMenu.h"
+#include "engine/playerSettings.h"
 #include "foundation/config.h"
 #include "scripting/scriptSystem.h"
 #include "systems/app/inputSystem.h"
+#include "systems/scene/saveData.h"
 #include "testing.h"
 #include "uiHelpers.h"
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/Elements/ElementFormControl.h>
 #include <SDL3/SDL.h>
 #include <memory>
 #include <sol/sol.hpp>
+#include <string>
+#include <vector>
 
 using namespace testing::ui;
 
@@ -79,6 +84,45 @@ TEST_CASE(menu_options) {
     menu->close();
   });
   steps.step(2, [menu] { CHECK(!menu->isOpen()); });
+}
+
+// The game's own options (PlayerSettings::add) in a menu, like the engine's
+TEST_CASE(menu_with_the_games_own_options) {
+  Engine *game = &engine;
+  PlayerOption speed;
+  speed.defaultValue = 1.0;
+  speed.min = 0.2;
+  speed.max = 3.0;
+  speed.step = 0.1;
+  CHECK(engine.settings().add("cameraSpeed", speed));
+  engine.getSystemManager().getSystem<SaveData>().set("engine.settings.difficulty",
+                                                      std::string("Hard")); // chosen the last time
+  PlayerOption difficulty;
+  difficulty.choices = {"Easy", "Normal", "Hard"};
+  difficulty.defaultValue = std::string("Normal");
+  CHECK(engine.settings().add("difficulty", difficulty));
+  CHECK_EQ(engine.settings().label("difficulty"), std::string("Hard"));
+  auto heard = std::make_shared<std::vector<std::string>>();
+  engine.settings().onChanged([heard](const std::string &name) { heard->push_back(name); });
+  engine.ui().menu("../tests/fixtures/ui/own_options.rml", named("own_options"));
+  steps.step(3, [game, heard] {
+    CHECK_EQ(element(*game, "difficulty")->GetInnerRML(), std::string("Hard"));
+    CHECK(heard->empty()); // opening the menu changes nothing
+    click(*game, "difficulty");
+    auto *slider = dynamic_cast<Rml::ElementFormControl *>(element(*game, "speed"));
+    CHECK(slider != nullptr);
+    if (slider)
+      slider->SetValue("2.5");
+  });
+  steps.step(3, [game, heard] {
+    CHECK_EQ(element(*game, "difficulty")->GetInnerRML(), std::string("Easy"));
+    CHECK_NEAR(std::get<double>(game->settings().get("cameraSpeed")), 2.5, 1e-6);
+    CHECK_EQ(heard->size(), size_t(2));
+    game->setGameName("OtherEngineTestGame"); // no choice saved there: the default, and the game is told
+    CHECK_EQ(game->settings().label("difficulty"), std::string("Normal"));
+    CHECK_EQ(heard->size(), size_t(3));
+    game->settings().onChanged(nullptr);
+  });
 }
 
 // A document that is not there: a warning, and the menu does not open
