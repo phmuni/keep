@@ -167,7 +167,8 @@ a "Level of detail" switch; Settings > Rendering has the LOD bias slider, and Se
 A detailed model that is small on the screen (under 96 pixels across, times the LOD bias) is drawn as a picture of itself
 on one quad: two triangles, however detailed it is. The engine takes the pictures on its own the first time they are worth
 having: 64 views of the model from its upper half sphere, in one texture (about 11 MB for each kind of model, shared by
-every copy of it, at most 16 kinds at a time). The shader blends the three views nearest to the camera's. The pictures hold
+every copy of it, at most 16 kinds at a time: those that save the most triangles, so a forest comes before the buckets
+of a village). The shader blends the three views nearest to the camera's. The pictures hold
 the surface (color, normal, depth), not the lit result, so the sun, point lights, shadows and fog work as on the model.
 
 | `Model::impostor` | In scenes | |

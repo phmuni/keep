@@ -13,6 +13,7 @@
 #include <glm/glm.hpp>
 #include <optional>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 class Renderer;
@@ -28,7 +29,7 @@ public:
   static constexpr int kPadding = static_cast<int>(kCell * shaders::kImpostorPadding);
   static constexpr int kMaxLevel = 3;        // the last mip level: kPadding is one texel there
   static constexpr int kSupersample = 2;     // pictures are drawn at this many times kCell, then averaged
-  static constexpr int kMaxAtlases = 16;     // about 11 MB each; the longest unused make room for others
+  static constexpr int kMaxAtlases = 16;     // about 11 MB each: for the kinds that save the most triangles
   static constexpr int kMinTriangles = 4000; // what a kind's far models must add up to on screen for an Auto atlas
 
   // The pictures of one mesh with one set of materials
@@ -50,8 +51,10 @@ public:
     uint64_t meshRevision = 0;
     bool eligible = false; // what its materials are can be drawn this way
     uint64_t askedFrame = 0, checkedFrame = 0, usedFrame = 0;
-    int wantedTriangles = 0;
+    int triangles = 0;   // that its models would add up to, of those asked for in askedFrame
+    bool always = false; // one of them is to have it whatever it saves
     bool wanted = false;
+    uint64_t retryFrame = 0; // no pictures before it: there was no room on the GPU
   };
 
   // Once a frame, before any request
@@ -105,7 +108,7 @@ private:
   // By a hash of the mesh and its materials, which are then compared whole: two kinds that shared an atlas would show
   // each other's pictures
   std::unordered_multimap<uint64_t, Atlas> m_atlases;
-  std::vector<Atlas *> m_wanted; // this frame, in the order they were asked for
+  std::vector<Atlas *> m_wanted; // this frame
 
   Atlas &atlasOf(const Model &model);
   template <typename Condition> void forgetIf(Condition condition);
@@ -117,6 +120,8 @@ private:
   static void drawViews(const Capture &capture, int rowsEnd, const Shader &shader, Renderer &renderer,
                         ResourceSystem &resources);
   void dropCapture();
-  void makeRoom();
+  // What the pictures of a kind save this frame, to tell which are kept
+  std::pair<bool, int> worth(const Atlas &atlas) const;
+  void makeRoomFor(const Atlas &wanted);
   static void release(Atlas &atlas);
 };

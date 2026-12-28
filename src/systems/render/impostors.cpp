@@ -172,18 +172,20 @@ const Impostors::Atlas *Impostors::request(const Model &model, ResourceSystem &r
   Atlas &atlas = atlasOf(model);
   if (atlas.askedFrame != m_frame) {
     atlas.askedFrame = m_frame;
-    atlas.wantedTriangles = 0;
+    atlas.triangles = 0;
+    atlas.always = false;
     atlas.wanted = false;
   }
-  atlas.wantedTriangles = std::min(atlas.wantedTriangles + triangles, kMinTriangles);
-  const bool worthIt = always || atlas.wantedTriangles >= kMinTriangles;
+  atlas.triangles += triangles;
+  atlas.always = atlas.always || always;
+  const bool worthIt = always || atlas.triangles >= kMinTriangles;
   if (!worthIt && !atlas.ready())
     return nullptr; // whatever its materials are
   if (atlas.checkedFrame != m_frame) {
     atlas.checkedFrame = m_frame;
     check(atlas, resources);
   }
-  if (!atlas.eligible)
+  if (!atlas.eligible || m_frame < atlas.retryFrame)
     return nullptr;
   atlas.usedFrame = m_frame;
   if (atlas.ready())
@@ -216,10 +218,11 @@ bool Impostors::captureWanted(const Shader &shader, Renderer &renderer, Resource
   // Textures still on their way would be in the pictures as they are now: blurry
   if (!hasWanted())
     return false;
-  makeRoom();
+  Atlas &atlas = **std::max_element(m_wanted.begin(), m_wanted.end(),
+                                    [this](const Atlas *a, const Atlas *b) { return worth(*a) < worth(*b); });
+  makeRoomFor(atlas);
   if (atlasCount() >= kMaxAtlases)
     return false;
-  Atlas &atlas = *m_wanted.front();
   if (m_spread) {
     m_capture = startCapture(atlas, resources);
     captureStep(*m_capture, shader, renderer, resources, false); // (its first is never its last)
@@ -229,16 +232,26 @@ bool Impostors::captureWanted(const Shader &shader, Renderer &renderer, Resource
   return true;
 }
 
-// Below the limit by letting go of the atlas unused for the longest, if it is not in use now
-void Impostors::makeRoom() {
+// Those that are to have them whatever they save come first
+std::pair<bool, int> Impostors::worth(const Atlas &atlas) const {
+  return atlas.askedFrame == m_frame ? std::pair(atlas.always, atlas.triangles) : std::pair(false, 0);
+}
+
+// Below the limit by letting go of what saves the least. Of those in use only for one that saves twice as much, so that
+// two alike do not take each other's place over and over
+void Impostors::makeRoomFor(const Atlas &wanted) {
   while (atlasCount() >= kMaxAtlases) {
-    Atlas *oldest = nullptr;
+    Atlas *least = nullptr;
     for (auto &[key, atlas] : m_atlases)
-      if (atlas.ready() && (!oldest || atlas.usedFrame < oldest->usedFrame))
-        oldest = &atlas;
-    if (!oldest || oldest->usedFrame + 1 >= m_frame)
+      if (atlas.ready() &&
+          (!least || std::pair(worth(atlas), atlas.usedFrame) < std::pair(worth(*least), least->usedFrame)))
+        least = &atlas;
+    if (!least)
       return;
-    release(*oldest);
+    const auto [always, triangles] = worth(*least);
+    if (worth(wanted) <= std::pair(always, 2 * triangles))
+      return;
+    release(*least);
   }
 }
 
@@ -323,7 +336,8 @@ bool Impostors::captureStep(Capture &capture, const Shader &shader, Renderer &re
     return false;
   gpu::destroy(capture.properties.buffer);
   LOG_W("[Impostors] The GPU has no room for the pictures of a model");
-  atlas.eligible = false;
+  constexpr uint64_t kRetryAfter = 600; // frames: others can have their turn meanwhile
+  atlas.retryFrame = atlas.askedFrame + kRetryAfter;
   return true;
 }
 

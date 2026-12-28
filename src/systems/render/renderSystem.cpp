@@ -153,6 +153,15 @@ void RenderSystem::updateImpostors(ResourceSystem &resourceSystem, const glm::ma
   if (active && m_impostors.hasWanted()) {
     PROFILE_GPU("impostor pictures");
     m_impostors.captureWanted(m_sceneShaders.get(SceneShader::ImpostorPictures), m_renderer, resourceSystem);
+    // The kind that gave its place to them, if any, is drawn as itself from this frame on
+    const auto gone = std::remove_if(m_impostorModels.begin(), m_impostorModels.end(), [](const ImpostorModel &each) {
+      if (each.atlas->ready())
+        return false;
+      each.source->model->drawnAsImpostor = false;
+      each.source->model->impostorFade = 0.0f;
+      return true;
+    });
+    m_impostorModels.erase(gone, m_impostorModels.end());
   }
 }
 

@@ -476,3 +476,95 @@ TEST_CASE(impostor_casts_the_shadow_of_the_model) {
     CHECK_EQ(renderOf(engine).getShadowTriangles(), *shadows);
   });
 }
+
+// There is room for the pictures of 16 kinds. They go to those that save the most triangles, whichever came first, and
+// two kinds alike do not take each other's place from one frame to the next.
+TEST_CASE(impostor_pictures_go_to_what_saves_the_most) {
+  auto kinds = std::make_shared<std::vector<std::vector<GameEntity>>>();
+  // `count` far balls of a material of their own
+  const auto addKind = [&engine, kinds](int count) {
+    ResourceSystem &resources = engine.getSystemManager().getSystem<ResourceSystem>();
+    const uint32_t material = resources.createMaterial();
+    resources.getMaterial(material) = resources.getMaterial(0);
+    std::vector<GameEntity> balls;
+    for (int i = 0; i < count; ++i) {
+      GameEntity ball = engine.create("Ball", Desc(kSphere).at(0, 0, -5));
+      Model &model = modelOf(engine, ball);
+      model.materialHandles.assign(model.materialHandles.size(), material);
+      // The first kind below the others, to be seen alone
+      engine.get<Transform>(ball.id()).position =
+          glm::vec3(i % 10 - 5, kinds->empty() ? -4 : 0, -distanceForPixels(engine, ball, 50.0f));
+      balls.push_back(ball);
+    }
+    kinds->push_back(balls);
+  };
+  // Of each kind, whether its balls are drawn as pictures
+  const auto drawn = [&engine, kinds]() {
+    std::vector<bool> all;
+    for (const std::vector<GameEntity> &balls : *kinds)
+      all.push_back(std::all_of(balls.begin(), balls.end(),
+                                [&engine](const GameEntity &ball) { return modelOf(engine, ball).drawnAsImpostor; }));
+    return all;
+  };
+  const auto countDrawn = [drawn]() {
+    const std::vector<bool> all = drawn();
+    return static_cast<int>(std::count(all.begin(), all.end(), true));
+  };
+  steps.step(0, [&engine, addKind]() {
+    plainScene(engine);
+    for (int i = 0; i < Impostors::kMaxAtlases; ++i)
+      addKind(i == 0 ? 4 : 6);
+  });
+  auto before = std::make_shared<std::vector<bool>>();
+  // The one that gives its place is a model again at once: not a frame without it
+  const std::string dir = testing::tempDir("impostor_places");
+  steps.step(120, [&engine, addKind, countDrawn, dir]() {
+    CHECK_EQ(countDrawn(), Impostors::kMaxAtlases);
+    addKind(40); // the last to come, and worth the most
+    engine.captureScreenshot(dir + "/first.bmp");
+  });
+  for (int i = 0; i < 10; ++i)
+    steps.step(1, [&engine, dir, i]() { engine.captureScreenshot(dir + "/" + std::to_string(i) + ".bmp"); });
+  steps.step(2, [dir]() {
+    int usual = 0;
+    for (int i = 9; i >= -1; --i) { // the last ones first: long after the change
+      const Image image = readImage(dir + "/" + (i < 0 ? "first" : std::to_string(i)) + ".bmp");
+      int below = 0;
+      for (size_t at = image.pixels.size() * 3 / 5; at < image.pixels.size(); ++at)
+        below += image.inside(at);
+      if (i == 9)
+        usual = below;
+      CHECK(below > 1000);
+      CHECK(std::abs(below - usual) < usual / 10);
+    }
+  });
+  steps.step(30, [&engine, drawn, countDrawn, addKind, before]() {
+    *before = drawn();
+    CHECK(before->back());
+    CHECK(!before->front()); // which saved the least
+    CHECK_EQ(countDrawn(), Impostors::kMaxAtlases);
+    CHECK_EQ(renderOf(engine).impostorAtlases(), Impostors::kMaxAtlases);
+    addKind(7); // not worth twice any of them
+    before->push_back(false);
+  });
+  for (int i = 0; i < 20; ++i)
+    steps.step(1, [before, drawn]() { CHECK(drawn() == *before); });
+  // One that is to have them whatever it saves comes before all of those, and more of them by what each saves
+  steps.step(1, [&engine, addKind, kinds]() {
+    addKind(1);
+    modelOf(engine, kinds->back()[0]).impostor = ImpostorMode::Yes;
+  });
+  steps.step(30, [&engine, addKind, kinds, drawn, countDrawn]() {
+    CHECK(drawn().back());
+    CHECK_EQ(countDrawn(), Impostors::kMaxAtlases);
+    for (int i = 0; i < Impostors::kMaxAtlases; ++i) {
+      addKind(i == Impostors::kMaxAtlases - 1 ? 9 : 2);
+      for (const GameEntity &ball : kinds->back())
+        modelOf(engine, ball).impostor = ImpostorMode::Yes;
+    }
+  });
+  steps.step(120, [drawn, countDrawn]() {
+    CHECK(drawn().back());
+    CHECK_EQ(countDrawn(), Impostors::kMaxAtlases);
+  });
+}
