@@ -1,6 +1,6 @@
 #version 460
 // Volumetric fog (see volumetricFog.h): the ray from the camera to what is seen is walked through the air, adding at
-// each step the light that is turned toward the camera there. The picture is half the size of the scene.
+// each step the light that is turned toward the camera there. The picture is smaller than the scene (push.scale).
 
 #include "textures.glsl"
 #include "numbers.glsl"
@@ -19,6 +19,7 @@ layout(push_constant, scalar) uniform Push {
   vec3 color;
   float forward; // how much of the light goes on the way it was going
   vec3 ambient;  // the light from everywhere
+  int scale;     // pixels of the scene to one of this
   int turn;      // changes the pattern of the steps while the image is gathered over several frames (TAA)
 } push;
 #define frame push.pass.data
@@ -75,7 +76,7 @@ float sunShaded(vec3 ray, float perDepth) {
 // most of what a lamp costs is reading it, and its distance to a ray is all there is to know of most steps.
 vec3 lampsLight(vec3 ray, float end) {
   vec3 sum = vec3(0.0);
-  const ivec2 tile = min(ivec2(gl_FragCoord.xy * 2.0 * frame.clusterTiles), ivec2(CLUSTER_GRID_X, CLUSTER_GRID_Y) - 1);
+  const ivec2 tile = min(ivec2(gl_FragCoord.xy * float(push.scale) * frame.clusterTiles), ivec2(CLUSTER_GRID_X, CLUSTER_GRID_Y) - 1);
   const uvec2 around = push.tiles.at[tile.y * CLUSTER_GRID_X + tile.x];
   for (uint k = around.x; k < around.x + around.y; ++k) {
     const uint lamp = push.tileLamps.at[k];
@@ -123,7 +124,7 @@ vec3 lampsLight(vec3 ray, float end) {
 
 void main() {
   const ivec2 size = textureSize(sampler2DOf(push.depth), 0);
-  const ivec2 pixel = min(ivec2(gl_FragCoord.xy) * 2, size - 1);
+  const ivec2 pixel = min(ivec2(gl_FragCoord.xy) * push.scale + (push.scale - 1) / 2, size - 1);
   const float stored = texelFetch(sampler2DOf(push.depth), pixel, 0).r;
   const vec4 info = vec4(1.0 / frame.projection[0][0], 1.0 / frame.projection[1][1], frame.projection[2][2],
                          frame.projection[3][2]);

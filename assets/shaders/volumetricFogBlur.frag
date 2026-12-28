@@ -1,5 +1,5 @@
 #version 460
-// The volumetric fog's picture (volumetricFog.frag) blurred at its own half size, to average out the 4x4 pattern its
+// The volumetric fog's picture (volumetricFog.frag) blurred at its own size, smaller than the scene's, to average out the 4x4 pattern its
 // steps start with, then brought to the scene's size. Both keep to what is as far away, so that the fog of what is
 // behind does not spill over edges.
 
@@ -13,6 +13,7 @@ layout(push_constant, scalar) uniform Push {
   Texture fogDepth;   // how far each pixel of it is
   Texture sceneDepth; // to bring it to the scene's size; none: to blur it
   vec2 depthInfo;     // viewDepth's
+  int scale;          // pixels of the scene to one of it
 } push;
 
 void main() {
@@ -25,7 +26,7 @@ void main() {
   vec2 part = vec2(0.0);
   if (toScene) {
     z = viewDepth(push.depthInfo, texelFetch(sampler2DOf(push.sceneDepth), pixel, 0).r);
-    vec2 at = gl_FragCoord.xy * 0.5 - 0.5; // the four around
+    vec2 at = gl_FragCoord.xy / float(push.scale) - 0.5; // the four around
     first = ivec2(floor(at));
     part = at - vec2(first);
     across = 2;

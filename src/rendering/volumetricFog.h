@@ -1,8 +1,8 @@
 #pragma once
-// Volumetric fog: the air itself is lit. For each pixel (of a picture half the size) the ray from the camera to what is
-// seen there is walked, adding at each step the light that the sun, the point and spot lights and the ambient scatter
-// toward the camera, shadows included: shafts of light through windows, cones around lamps. A depth-aware blur then
-// brings it to the size of the scene, over which it is blended.
+// Volumetric fog: the air itself is lit. For each pixel (of a picture a third of the size, or half: scaleOf) the ray
+// from the camera to what is seen there is walked, adding at each step the light that the sun, the point and spot
+// lights and the ambient scatter toward the camera, shadows included: shafts of light through windows, cones around
+// lamps. A depth-aware blur then brings it to the size of the scene, over which it is blended.
 //
 // The scene's Skybox says what the air is like (VolumetricFog, in components/skybox.h); how finely it is walked, or
 // not at all, is the player's (VolumetricFogQuality).
@@ -35,14 +35,17 @@ public:
   };
   // `fog` as VolumetricFog::clamped gives it
   void draw(const View &view, const VolumetricFog &fog, VolumetricFogQuality quality);
+  // How many pixels of the scene, across and down, there are to one of the fog's. It is soft, so a third is as good to
+  // the eye as half and costs much less; only High pays for sharper edges of its shafts
+  static int scaleOf(VolumetricFogQuality quality) { return quality == VolumetricFogQuality::High ? 2 : 3; }
   static shaders::AirData airOf(const VolumetricFog &fog);
   // Compiles its shaders ahead of the first draw
   void ensureShaders();
   void shutdown() { *this = VolumetricFogRenderer(); }
 
 private:
-  // At half the size: the fog (what it adds, and how much of the scene it leaves), blurred from 0 into 1, and how far
-  // each pixel is
+  // At the size over scaleOf: the fog (what it adds, and how much of the scene it leaves), blurred from 0 into 1, and
+  // how far each pixel is
   gpu::OwnedTexture m_fog[2], m_depth;
   Shader m_march, m_blur;
 };

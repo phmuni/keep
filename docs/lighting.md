@@ -327,10 +327,11 @@ engine.setVolumetricFog { density = 0.03 }   -- only the fields given change, an
 
 How finely it is drawn, or not at all, is the player's: `engine.setVolumetricFogQuality` (`"off"`, `"low"`, `"medium"`,
 the default, or `"high"`), `"graphics": { "volumetricFog": "low" }` in `project.json`, the pause menu's Options, kept in the
-save data as `engine.volumetricFog`. For each pixel of a picture half the size the ray to what is seen there is walked
-in 16, 28 or 48 steps, each adding the light that reaches it; the picture is then blurred, keeping to edges, and blended
-over the scene ([`volumetricFog.cpp`](../src/rendering/volumetricFog.cpp)). At 2560x1440 on an M5 it costs about 1.5 ms a
-frame with the sun alone, 3 ms in a dungeon of torches and 8 ms among 200 lamps, so it is for scenes that are about it.
+save data as `engine.volumetricFog`. For each pixel of a picture a third of the size (half on `"high"`) the ray to
+what is seen there is walked in 16, 28 or 48 steps, each adding the light that reaches it; the picture is then blurred,
+keeping to edges, and blended over the scene ([`volumetricFog.cpp`](../src/rendering/volumetricFog.cpp)). In a village
+with the sun and 60 lanterns it costs about 2 ms a frame at 2560x1440 on an M5. Each lamp whose light reaches the air in
+view adds to that, so a scene with hundreds of them pays much more.
 
 Limits: baked lights do not show in it (their light is not there at run time); see-through surfaces are fogged as what is
 behind them is; areas cannot have their own; and reflections do not have it.

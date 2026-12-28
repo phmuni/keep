@@ -9,6 +9,7 @@
 #include "picture.h"
 #include "systems/render/renderSystem.h"
 #include "testing.h"
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -140,6 +141,73 @@ TEST_CASE(volumetric_fog_hides_what_is_far_and_thins_out_above) {
     CHECK(thick.brightness(right, 0.5f) < thick.brightness(left, 0.5f) * 0.6f);
     CHECK_NEAR(low.brightness(left, 0.5f), none.brightness(left, 0.5f), 2.0f);
     CHECK(nonsense.pixels == none.pixels);
+  });
+}
+
+// The default draws it at a third of the size and High at half, along edges too: a post near the camera, in shade and
+// sun, with the lit air far behind it
+TEST_CASE(volumetric_fog_drawn_small_keeps_its_edges) {
+  CHECK(VolumetricFogRenderer::scaleOf(VolumetricFogQuality::High) == 2);
+  CHECK(VolumetricFogRenderer::scaleOf(VolumetricFogQuality::Medium) == 3);
+  CHECK(VolumetricFogRenderer::scaleOf(VolumetricFogQuality::Low) == 3);
+  const std::string dir = testing::tempDir("fog_edges");
+  steps.step(0, [&engine]() {
+    darkScene(engine);
+    engine.setWindowSize(641, 361); // a third of it is rounded
+    engine.graphics().setMsaa(0);
+    addLight(engine, Light::directional(glm::vec3(0, -1, 0)));
+    engine.create("Roof", Desc("box").at(-50, 8, -20).size(100, 0.5f, 200));
+    engine.create("Post", Desc("box").at(0.8f, 0, -2).size(0.2f, 4, 0.2f).color(0, 0, 0));
+    engine.graphics().setVolumetricFog(evenFog(0.08f));
+  });
+  steps.step(5, [&engine, dir]() { engine.captureScreenshot(dir + "/medium.bmp"); });
+  steps.step(2, [&engine]() { engine.graphics().setVolumetricFogQuality(VolumetricFogQuality::High); });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/high.bmp"); });
+  steps.step(2, [dir]() {
+    const Picture medium = readPicture(dir + "/medium.bmp"), high = readPicture(dir + "/high.bmp");
+    // Across the edge of the roof's shadow, in the middle, and the post, darker than the air behind it: as sharp, and
+    // in the same place
+    CHECK(medium.brightness(0.85f, 0.5f) > 30.0f);
+    int apart = 0;
+    float darkest = 255.0f;
+    for (float x = 0.2f; x < 0.95f; x += 0.0016f) {
+      const float seen = medium.brightness(x, 0.5f, 0.0f);
+      darkest = std::min(darkest, seen);
+      apart += std::abs(seen - high.brightness(x, 0.5f, 0.0f)) > 16.0f;
+    }
+    CHECK(darkest < medium.brightness(0.85f, 0.5f) * 0.6f);
+    CHECK(medium.pixels != high.pixels);
+    CHECK(apart <= 6);
+  });
+}
+
+// Which lamps reach a place is looked up by where it is on the screen: a small one by each corner, all of its glow
+// there
+TEST_CASE(volumetric_fog_drawn_small_finds_its_lamps) {
+  const std::string dir = testing::tempDir("fog_lamps");
+  steps.step(0, [&engine]() {
+    darkScene(engine);
+    engine.graphics().setMsaa(0);
+    Light lamp = Light::point(glm::vec3(1.0f), 40.0f);
+    lamp.range = 2.0f;
+    for (const glm::vec2 &corner : {glm::vec2(-6, 3), glm::vec2(6, 3), glm::vec2(-6, -3), glm::vec2(6, -3)})
+      addLight(engine, lamp, glm::vec3(corner, -8.0f));
+    engine.graphics().setVolumetricFog(evenFog(0.3f));
+  });
+  steps.step(5, [&engine, dir]() { engine.captureScreenshot(dir + "/medium.bmp"); });
+  steps.step(2, [&engine]() { engine.graphics().setVolumetricFogQuality(VolumetricFogQuality::High); });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/high.bmp"); });
+  steps.step(2, [dir]() {
+    const Picture medium = readPicture(dir + "/medium.bmp"), high = readPicture(dir + "/high.bmp");
+    int lit = 0, apart = 0;
+    for (float y = 0.0f; y < 1.0f; y += 0.01f)
+      for (float x = 0.0f; x < 1.0f; x += 0.01f) {
+        const float fine = high.brightness(x, y, 0.0f);
+        lit += fine > 24.0f;
+        apart += std::abs(medium.brightness(x, y, 0.0f) - fine) > 12.0f;
+      }
+    CHECK(lit > 100);
+    CHECK(apart * 50 < lit);
   });
 }
 

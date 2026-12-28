@@ -49,7 +49,8 @@ void VolumetricFogRenderer::draw(const View &view, const VolumetricFog &fog, Vol
   if (quality == VolumetricFogQuality::Off || !view.depth)
     return;
   ensureShaders();
-  const glm::ivec2 size = glm::max(sizeOf(view.depth) / 2, 1);
+  const int scale = scaleOf(quality);
+  const glm::ivec2 size = glm::max(sizeOf(view.depth) / scale, 1);
   if (!m_depth || sizeOf(m_depth) != size) {
     m_depth = makeTarget("fog depth", gpu::Format::R32F, size);
     for (gpu::OwnedTexture &picture : m_fog)
@@ -64,6 +65,7 @@ void VolumetricFogRenderer::draw(const View &view, const VolumetricFog &fog, Vol
   march.steps = quality == VolumetricFogQuality::Low    ? 16
                 : quality == VolumetricFogQuality::High ? shaders::kMaxFogSteps
                                                         : 28;
+  march.scale = scale;
   march.color = fog.color;
   march.forward = fog.anisotropy;
   march.ambient = view.ambient * fog.ambient;
@@ -74,8 +76,10 @@ void VolumetricFogRenderer::draw(const View &view, const VolumetricFog &fog, Vol
   drawFullscreen(m_march, march);
   gpu::endPass();
 
-  // The steps' pattern averaged out, at half size; then onto the scene: what it adds, over what it leaves of it
+  // The steps' pattern averaged out, at the picture's size; then onto the scene: what it adds, over what it leaves of
+  // it
   shaders::VolumetricFogBlurPush blur;
+  blur.scale = scale;
   blur.fog = m_fog[0];
   blur.fogDepth = m_depth;
   blur.depthInfo = glm::vec2(view.projection[2][2], view.projection[3][2]);

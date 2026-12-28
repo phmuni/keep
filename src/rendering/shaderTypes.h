@@ -439,6 +439,7 @@ struct VolumetricFogPush {
   glm::vec3 color{1.0f};
   float forward = 0.0f;
   glm::vec3 ambient{0.0f};
+  int scale = 2;
   int turn = 0;
 };
 struct VolumetricFogBlurPush {
@@ -446,6 +447,7 @@ struct VolumetricFogBlurPush {
   gpu::Texture fogDepth;
   gpu::Texture sceneDepth;
   glm::vec2 depthInfo{0.0f};
+  int scale = 2;
 };
 struct BloomDownsamplePush {
   gpu::Texture source;
