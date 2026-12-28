@@ -1046,7 +1046,7 @@ TEST_CASE(light_lamp_shadows_wait_their_turn_for_a_new_level) {
   });
   for (int i = 0; i < kLamps * 6 + 3; ++i)
     steps.step(1, [&render, updates]() { updates->push_back(render.getPointShadowUpdates()); });
-  steps.step(0, [&render, updates]() {
+  steps.step(0, [updates]() {
     int all = 0;
     for (int each : *updates) {
       CHECK(each <= 1);

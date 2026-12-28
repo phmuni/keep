@@ -50,14 +50,14 @@ void RenderSystem::Frame::boundPose(ShadowCaster &caster) const {
   const SceneModel &placed = *caster.placed;
   const MeshAnimation *animation = placed.mesh->getAnimation();
   const size_t count = animation ? animation->restJointMatrices.size() : 0;
-  const std::vector<glm::mat3x4> &joints = system.m_joints.matrices;
-  if (count == 0 || static_cast<size_t>(caster.firstJoint) + count > joints.size())
+  const std::vector<glm::mat3x4> &matrices = system.m_joints.matrices;
+  if (count == 0 || static_cast<size_t>(caster.firstJoint) + count > matrices.size())
     return;
   const glm::vec4 center((placed.mesh->getBoundsMin() + placed.mesh->getBoundsMax()) * 0.5f, 1.0f);
   const glm::vec4 half((placed.mesh->getBoundsMax() - placed.mesh->getBoundsMin()) * 0.5f, 0.0f);
   glm::vec3 low(std::numeric_limits<float>::max()), high(-std::numeric_limits<float>::max());
   for (size_t i = 0; i < count; ++i) {
-    const glm::mat3x4 &joint = joints[static_cast<size_t>(caster.firstJoint) + i]; // its columns are the rows
+    const glm::mat3x4 &joint = matrices[static_cast<size_t>(caster.firstJoint) + i]; // its columns are the rows
     const glm::vec3 at(glm::dot(joint[0], center), glm::dot(joint[1], center), glm::dot(joint[2], center));
     const glm::vec3 reach(glm::dot(glm::abs(joint[0]), half), glm::dot(glm::abs(joint[1]), half),
                           glm::dot(glm::abs(joint[2]), half));

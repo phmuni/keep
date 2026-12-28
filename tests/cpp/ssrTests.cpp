@@ -1154,7 +1154,7 @@ TEST_CASE(ssr_a_round_thing_is_not_drawn_out) {
     setSceneSsr(engine, true);
   });
   steps.step(8, [&engine, dir]() { engine.captureScreenshot(dir + "/ball.bmp"); });
-  steps.step(1, [&engine, dir]() {
+  steps.step(1, [dir]() {
     const Picture picture = readPicture(dir + "/ball.bmp");
     int ball = 0, reflected = 0;
     const float floorAt = 0.49f; // under the ball, over its reflection

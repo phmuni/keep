@@ -823,7 +823,7 @@ void Mesh::generateLods(MeshData &data) {
     for (uint32_t part : order) {
       const IndexRange from = previous[part];
       input.assign(data.indices.begin() + from.start, data.indices.begin() + from.start + from.count);
-      size_t kept = input.size();
+      size_t left = input.size();
       const float budget = kLodErrors[limit] * diagonal - partError[part];
       // Nothing of what has a picture cut out of it can be simplified but how many of them there are
       const int material = data.submeshes[part].materialIndex;
@@ -838,7 +838,7 @@ void Mesh::generateLods(MeshData &data) {
         steps[part] = step;
         if (step > leaves.step) {
           input = fewerCards(data, leaves, step);
-          kept = input.size();
+          left = input.size();
           errors[part] = strays(step);
         }
       } else if (from.count / 3 >= kLodMinPartTriangles && budget > 0.0f && !cutOut) {
@@ -855,20 +855,20 @@ void Mesh::generateLods(MeshData &data) {
                                                 attributeCount * sizeof(float), weights.data(), attributeCount, nullptr,
                                                 target, budget, options | extra, &error);
         };
-        kept = simplify(0);
+        left = simplify(0);
         // Flat-shaded or heavily split meshes (every triangle with its own vertices and normals) are all attribute
         // seams, which the simplifier will not collapse across: let it, the attribute error still counts
-        if (kept > input.size() * 9 / 10)
-          kept = simplify(meshopt_SimplifyPermissive);
-        if (kept < input.size()) {
+        if (left > input.size() * 9 / 10)
+          left = simplify(meshopt_SimplifyPermissive);
+        if (left < input.size()) {
           errors[part] = partError[part] + error; // errors add up through the levels: an upper bound
           input.swap(output);
         } else {
-          kept = input.size(); // nothing could be removed: the part stays as it was
+          left = input.size(); // nothing could be removed: the part stays as it was
         }
       }
-      lod.parts[part] = {static_cast<uint32_t>(indices.size()), static_cast<uint32_t>(kept)}; // moved below
-      indices.insert(indices.end(), input.begin(), input.begin() + kept);
+      lod.parts[part] = {static_cast<uint32_t>(indices.size()), static_cast<uint32_t>(left)}; // moved below
+      indices.insert(indices.end(), input.begin(), input.begin() + left);
     }
 
     lod.triangles = static_cast<uint32_t>(indices.size() / 3);
