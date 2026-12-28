@@ -135,6 +135,18 @@ until the next bake. Textures count by their average color, and cut-out (alpha) 
 code: `engine.bakeLighting()`, `engine.clearLighting()`, `engine.isLightingStale(entity)`; not while the editor is
 testing.
 
+## Shadow quality
+
+How detailed the shadows of the sun and of the lamps are is the player's: `engine.setShadowQuality("low")`, `"medium"`
+(the default) or `"high"`, `engine.graphics().setShadowQuality(ShadowQuality::Low)` in C++, `shadowQuality` in the
+Options, `"graphics": { "shadowQuality": "low" }` in `project.json`.
+
+| | Sun, each of 3 maps | Lamp, each of 6 faces | Video memory, with lamps |
+| --- | --- | --- | --- |
+| Low | 1024 x 1024 | 256 x 256 | 24 MB |
+| Medium | 2048 x 2048 | 512 x 512 | 96 MB |
+| High | 4096 x 4096 | 1024 x 1024 | 384 MB |
+
 ## Ambient occlusion
 
 Screen-space ambient occlusion is **on by default**: it darkens the *ambient and indirect* light (the Skybox's

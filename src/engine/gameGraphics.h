@@ -154,6 +154,22 @@ public:
   void setSsrSettings(const SsrSettings &settings);
   SsrSettings ssrSettings();
 
+  // How detailed the shadows of the sun and of the lamps are: the player's setting, Medium by default. Low is for weak
+  // graphics cards: softer, coarser edges. High takes four times the video memory of Medium.
+  void setShadowQuality(ShadowQuality quality);
+  ShadowQuality shadowQuality();
+
+  // How bright the finished 3D picture is shown, for the player's display and room: 0.5 to 1.5, clamped, 1 by default.
+  // Black and white stay what they are; above 1, what is dark is easier to see. The game's UI is not changed. A scene's
+  // own light and mood are setExposure and setColorGrading. It costs nothing at 1.
+  void setBrightness(float brightness);
+  float brightness();
+
+  // The most frames drawn in a second, 0 (the default) for as many as the machine and VSync give: less heat, noise and
+  // battery. From 20 to 1000; any other number is 0. Benchmarks and deterministic runs ignore it.
+  void setFrameLimit(int framesPerSecond);
+  int frameLimit();
+
   // Whether what a camera has out of focus is blurred (GameCamera::setFocus, the views of a cutscene, a Camera's
   // `focus`): the player's setting, on by default. It costs nothing while all is in focus.
   void setDepthOfField(bool enabled);

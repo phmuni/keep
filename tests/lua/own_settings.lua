@@ -38,7 +38,9 @@ test.run(function()
   test.eq(settings.get("subtitles"), false)
   test.eq(heard[#heard], "subtitles=false")
   settings.step("fxaa")
-  test.ok(heard[#heard]:find("^fxaa="), "the engine's options are told as well")
+  -- The engine's options are told as well, first the one that was set, then what changed with it
+  test.ok(heard[#heard - 1]:find("^fxaa="), "the one that was set")
+  test.eq(heard[#heard], "quality=custom")
 
   -- What people read
   test.eq(settings.title("cameraSpeed"), "Camera speed")

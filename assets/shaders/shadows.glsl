@@ -73,7 +73,7 @@ float cascadeShadow(int cascade, vec3 at, vec3 normal) {
   return 1.0 - cascadeLit(cascade, place);
 #endif
   // 3x3 taps, each a filtered 2x2 comparison. Written out: in a loop each would wait for the one before it
-  const float off = 1.5 / float(SHADOW_CASCADE_SIZE);
+  const float off = 1.5 * frame.sunShadowTexel;
 #define TAP(x, y)                                                                                                      \
   texture(sampler2DArrayShadowOf(frame.sunShadows),                                                                    \
           vec4(place.xy + vec2(x, y) * off, float(cascade), place.z - kBias))

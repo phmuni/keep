@@ -205,6 +205,20 @@ Returns `boolean` taken Whether a gamepad that can rumble took it (false with no
 
 Stops the rumble.
 
+### `input.setRumbleEnabled(enabled)`
+
+Whether gamepads rumble at all: the player's setting, on by default. Off stops the one running, and input.rumble then returns false.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `enabled` | `boolean` |  |
+
+### `input.rumbleEnabled()`
+
+Whether gamepads rumble at all.
+
+Returns `boolean`.
+
 ### `input.simulateKey(name, down)`
 
 Simulates a key going down (or up with `down = false`), for tests, demos and automation. It is pushed as an SDL event and read by the next frame like a real key press, so actions (`input.pressed`), `input.key`, the game UI and the editor's panels all react as they do to the keyboard. A key stays down until you simulate its release.

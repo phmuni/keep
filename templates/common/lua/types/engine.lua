@@ -1659,6 +1659,33 @@ function engine.setDepthOfField(enabled) end
 ---@return boolean
 function engine.depthOfField() end
 
+---How detailed the shadows of the sun and of the lamps are: the player's setting, "medium" by default. "low" is for weak
+---graphics cards; "high" takes four times the video memory of "medium".
+---@param quality "low"|"medium"|"high"
+function engine.setShadowQuality(quality) end
+
+---How detailed the shadows are.
+---@return "low"|"medium"|"high"
+function engine.shadowQuality() end
+
+---How bright the finished 3D picture is shown, for the player's display and room: 0.5 to 1.5, 1 by default. Black and
+---white stay what they are; above 1, what is dark is easier to see. The UI is not changed. A scene's own light is
+---engine.setExposure.
+---@param brightness number
+function engine.setBrightness(brightness) end
+
+---How bright the finished picture is shown.
+---@return number
+function engine.brightness() end
+
+---The most frames drawn in a second, 20 to 1000; 0 (the default) for as many as the machine and VSync give.
+---@param framesPerSecond integer
+function engine.setFrameLimit(framesPerSecond) end
+
+---The most frames drawn in a second, 0 for no limit.
+---@return integer
+function engine.frameLimit() end
+
 ---How much of the grass is drawn, 0 to 1: the player's setting, 1 by default, all that was painted. With less the
 ---blades that stay are a little wider; 0 draws none, and costs nothing.
 ---@param density number
@@ -2418,6 +2445,15 @@ function input.rumble(low, high, seconds) end
 ---Stops the rumble.
 function input.stopRumble() end
 
+---Whether gamepads rumble at all: the player's setting, on by default. Off stops the one running, and input.rumble then
+---returns false.
+---@param enabled boolean
+function input.setRumbleEnabled(enabled) end
+
+---Whether gamepads rumble at all.
+---@return boolean
+function input.rumbleEnabled() end
+
 ---Simulates a key going down (or up with `down = false`), for tests, demos and automation. It is pushed as an SDL
 ---event and read by the next frame like a real key press, so actions (`input.pressed`), `input.key`, the game UI and
 ---the editor's panels all react as they do to the keyboard. A key stays down until you simulate its release.
@@ -3165,6 +3201,15 @@ function ui.removeModel(name) end
 ---@param value UiModel
 ---@return any
 function ui.snapshot(value) end
+
+---How large the game's UI is: the player's setting, 0.7 to 1.5, 1 by default. It scales what a document measures in dp, over
+---the display's own scale; what is in px or % stays.
+---@param scale number
+function ui.setScale(scale) end
+
+---How large the game's UI is.
+---@return number
+function ui.scale() end
 
 ---Loads a font file; documents use it by the family name inside the file (Inter, Keep Round and LatoLatin are there already).
 ---@param path string Relative to assets/

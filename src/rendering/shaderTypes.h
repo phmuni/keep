@@ -126,6 +126,7 @@ struct FrameData {
   gpu::Texture pointShadows;
   int sunHasShadow = 0;
   float pointShadowTexel = 0.0f;
+  float sunShadowTexel = 0.0f;
 
   glm::vec3 ambient{0.0f};
   float skyBlend = 0.0f;
@@ -519,6 +520,7 @@ struct Grading {
   glm::vec3 highlights{1.0f};
   float vignette = 0.0f;
   glm::vec3 vignetteColor{0.0f};
+  float gamma = 1.0f;
 };
 struct TonemapPush {
   gpu::Texture scene;

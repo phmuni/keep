@@ -307,7 +307,7 @@ bool UiWindow::chooseOption(PlayerSettings &settings, std::string &option,
   bool chosen = false;
   const std::string shown = option.empty() ? "Choose..." : settings.has(option) ? settings.title(option) : option;
   if (ImGui::BeginCombo("Option", shown.c_str(), ImGuiComboFlags_HeightLargest)) {
-    static const std::vector<std::string> kEngine = {"Sound", "Screen", "Graphics", "Language"};
+    static const std::vector<std::string> kEngine = {"Sound", "Screen", "Graphics", "Controls", "Language", "Advanced"};
     std::vector<std::string> groups;
     const std::vector<std::string> names = settings.names();
     for (const std::string &name : names)

@@ -858,6 +858,14 @@ void RenderSystem::restSeeThroughDepth() {
     m_seeThroughDepth.shutdown();
 }
 
+void RenderSystem::setShadowQuality(ShadowQuality quality) {
+  if (quality == m_renderer.shadowQuality())
+    return;
+  m_renderer.setShadowQuality(quality);
+  resetCaches(); // the new maps show nothing yet
+  m_farCascade.valid = false;
+}
+
 void RenderSystem::setVolumetricFogQuality(VolumetricFogQuality quality) {
   if (quality == VolumetricFogQuality::Off)
     m_fog.shutdown();

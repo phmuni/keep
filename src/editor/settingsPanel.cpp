@@ -261,6 +261,11 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip(
           "How finely fog that the lights show in is drawn, in scenes that have it (Skybox > Volumetric fog)");
+    int shadowQuality = static_cast<int>(engine.graphics().shadowQuality());
+    if (ImGui::Combo("Shadows", &shadowQuality, "Low\0Medium\0High\0"))
+      engine.graphics().setShadowQuality(static_cast<ShadowQuality>(shadowQuality));
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("How detailed the shadows of the sun and of the lamps are. This is the player's setting.");
     bool depthOfField = engine.graphics().depthOfField();
     if (ImGui::Checkbox("Depth of field", &depthOfField))
       engine.graphics().setDepthOfField(depthOfField);

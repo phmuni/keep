@@ -181,9 +181,9 @@ constexpr float CAMERA_NEAR = 0.1f;
 constexpr float CAMERA_FAR = 100.0f;
 
 // Sun (directional) shadows: cascaded shadow maps. The view from the camera out to Camera::shadowDistance is cut into
-// SHADOW_CASCADES slices, each with its own map that follows the camera; nearer slices cover less and look sharper.
+// SHADOW_CASCADES slices, each with its own map that follows the camera; nearer slices cover less and look sharper. How
+// large the maps are is the player's: ShadowQuality in rendering/graphicsSettings.h.
 constexpr int SHADOW_CASCADES = 3;
-constexpr int SHADOW_CASCADE_SIZE = 2048;
 constexpr float SHADOW_DISTANCE = 80.0f; // what Camera::shadowDistance is unless set
 // 0 splits the distance evenly, 1 logarithmically (much more detail up close)
 constexpr float SHADOW_CASCADE_SPLIT = 0.75f;
@@ -192,10 +192,9 @@ constexpr float SHADOW_CASCADE_BLEND = 0.2f;
 // How far toward the sun, beyond a cascade, objects still cast into it (tall things outside the view);
 // with a longer Camera::shadowDistance, that much more
 constexpr float SHADOW_CASTER_REACH = 60.0f;
-// Point and spot lights with Light::castShadows each render a depth cube map of this size per face into one cube
-// map array (MAX_POINT_SHADOWS cubes = 6 layers each; 4 bytes per texel, so 512 and 8 cubes are 48 MB). Each frame the
-// most important visible shadowed lights get the slots (LightSystem::updatePointShadows); the others light without.
-constexpr int POINT_SHADOW_SIZE = 512;
+// Point and spot lights with Light::castShadows each render a depth cube map into one cube map array
+// (MAX_POINT_SHADOWS cubes = 6 layers each; 4 bytes per texel, so at 512 a side 8 cubes are 48 MB). Each frame the most
+// important visible shadowed lights get the slots (LightSystem::updatePointShadows); the others light without.
 constexpr int MAX_POINT_SHADOWS = 8;
 
 // Lights: up to MAX_DIRECTIONAL_LIGHTS directional lights are always applied; point and spot lights go through

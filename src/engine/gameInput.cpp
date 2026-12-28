@@ -91,6 +91,8 @@ float GameInput::gamepadAxis(SDL_GamepadAxis axis) const { return system().getGa
 void GameInput::setGamepadDeadZone(float deadZone) { system().setGamepadDeadZone(deadZone); }
 bool GameInput::rumble(float low, float high, float seconds) { return system().rumble(low, high, seconds); }
 void GameInput::stopRumble() { system().stopRumble(); }
+void GameInput::setRumbleEnabled(bool enabled) { system().setRumbleEnabled(enabled); }
+bool GameInput::rumbleEnabled() const { return system().rumbleEnabled(); }
 
 void GameInput::startTextInput(const std::string &initial, size_t maxLength) {
   system().startTextInput(initial, maxLength);

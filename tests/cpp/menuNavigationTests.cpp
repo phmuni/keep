@@ -352,6 +352,7 @@ TEST_CASE(menu_gamepad_reaches_all_of_the_template_options) {
         Rml::Element *from = walk->found[walk->next];
         const bool slider = from->GetTagName() == "input"; // keeps left and right for itself
         from->Focus(true);
+        from->ScrollIntoView(Rml::ScrollAlignment::Nearest); // where the pad would have brought it
         const char *ways[] = {"dpup", "dpdown", "dpleft", "dpright"};
         tap(*game, ways[walk->direction]);
         if (++walk->direction == (slider ? 2 : 4)) {

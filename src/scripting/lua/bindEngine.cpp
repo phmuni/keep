@@ -379,6 +379,18 @@ void LuaBindings::bindEngine() {
   api.set_function("ssr", [this]() { return engine.graphics().ssr(); });
   api.set_function("setDepthOfField", &GameGraphics::setDepthOfField, &engine.graphics());
   api.set_function("depthOfField", &GameGraphics::depthOfField, &engine.graphics());
+  api.set_function("setShadowQuality", [this](const std::string &name) {
+    const auto quality = shadowQualityFromName(name);
+    if (!quality)
+      throw std::runtime_error("engine.setShadowQuality: \"low\", \"medium\" or \"high\", not \"" + name + "\"");
+    engine.graphics().setShadowQuality(*quality);
+  });
+  api.set_function("shadowQuality",
+                   [this]() { return std::string(shadowQualityName(engine.graphics().shadowQuality())); });
+  api.set_function("setBrightness", &GameGraphics::setBrightness, &engine.graphics());
+  api.set_function("brightness", &GameGraphics::brightness, &engine.graphics());
+  api.set_function("setFrameLimit", &GameGraphics::setFrameLimit, &engine.graphics());
+  api.set_function("frameLimit", &GameGraphics::frameLimit, &engine.graphics());
   api.set_function("setGrassDensity", &GameGraphics::setGrassDensity, &engine.graphics());
   api.set_function("grassDensity", &GameGraphics::grassDensity, &engine.graphics());
   api.set_function("ssrActive", [this]() { return engine.graphics().ssrActive(); });

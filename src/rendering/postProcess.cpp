@@ -39,13 +39,15 @@ gpu::OwnedTexture makeMetered() {
 }
 
 // Untouched, the shaders that know no grading are used: the picture is the same to the last bit
-bool grades(ColorGrading settings) {
+bool grades(const PostProcess::Settings &shown) {
+  ColorGrading settings = shown.grading;
   if (settings.vignette <= 0.0f)
     settings.vignetteColor = ColorGrading().vignetteColor; // of nothing
-  return !(settings == ColorGrading());
+  return shown.brightness != 1.0f || !(settings == ColorGrading());
 }
 
-shaders::Grading gradingOf(const ColorGrading &settings) {
+shaders::Grading gradingOf(const PostProcess::Settings &shown) {
+  const ColorGrading &settings = shown.grading;
   shaders::Grading grading;
   grading.saturation = settings.saturation;
   grading.contrast = settings.contrast;
@@ -58,6 +60,7 @@ shaders::Grading gradingOf(const ColorGrading &settings) {
   grading.highlights = settings.highlights;
   grading.vignette = settings.vignette;
   grading.vignetteColor = settings.vignetteColor;
+  grading.gamma = 1.0f / shown.brightness;
   return grading;
 }
 
@@ -239,9 +242,9 @@ void PostProcess::drawTonemap(const Settings &settings, gpu::Texture bloom) cons
   push.gammaCorrect = settings.gammaCorrect;
   push.metered = m_metered;
   push.fixedExposure = m_fixedExposure;
-  const bool graded = straightToScreen(settings) && grades(settings.grading);
+  const bool graded = straightToScreen(settings) && grades(settings);
   if (graded)
-    push.grading = gradingOf(settings.grading);
+    push.grading = gradingOf(settings);
   drawFullscreen(graded ? m_gradedTonemap : m_tonemap, push);
 }
 
@@ -393,9 +396,9 @@ void PostProcess::finish(const Settings &settings, const gpu::Target &screen, bo
   if (straight)
     drawTonemap(settings, bloom);
   else
-    drawFullscreen(grades(settings.grading) ? m_gradedComposite : m_composite,
+    drawFullscreen(grades(settings) ? m_gradedComposite : m_composite,
                    shaders::CompositePush{image, bloom, settings.bloomStrength, settings.gammaCorrect ? 1 : 0,
-                                          gradingOf(settings.grading)});
+                                          gradingOf(settings)});
   if (!staysOpen)
     gpu::endPass();
 }

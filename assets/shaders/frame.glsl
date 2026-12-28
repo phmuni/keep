@@ -139,6 +139,7 @@ struct FrameData {
   Texture pointShadows; // read for the lights that have a slot in it
   int sunHasShadow;
   float pointShadowTexel; // of a cube's face at distance 1
+  float sunShadowTexel;   // of a cascade's map, 0 to 1 across
 
   // The light from around
   vec3 ambient;

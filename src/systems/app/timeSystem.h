@@ -11,7 +11,9 @@ private:
   float m_timeScale = 1.0f;
   bool m_paused = false;
   uint64_t m_lastFrameNs = 0;
-  float m_fixedStep = 0.0f; // when set, every frame lasts exactly this long, whatever the clock says
+  int m_frameLimit = 0;
+  uint64_t m_nextFrameNs = 0; // when the frame limit lets the next one start
+  float m_fixedStep = 0.0f;   // when set, every frame lasts exactly this long, whatever the clock says
 
 public:
   TimeSystem() = default;
@@ -31,6 +33,13 @@ public:
   void setTimeScale(float scale) { m_timeScale = scale > 0.0f ? scale : 0.0f; } // NaN too: it would poison every step
   bool isPaused() const { return m_paused; }
   void setPaused(bool paused) { m_paused = paused; }
+
+  // The most frames in a second, 20 to 1000; 0, or any other number, for no limit
+  void setFrameLimit(int framesPerSecond);
+  int frameLimit() const { return m_frameLimit; }
+  // How long a frame that would start now has to wait, in nanoseconds, to keep to the limit. Asked once a frame. The
+  // pace is even: a frame a little late does not make the ones after it late, and a stall is not caught up on.
+  uint64_t frameWait(uint64_t nowNs);
 
   // Repeatable runs: each frame advances time by `seconds` (0 goes back to real time)
   void setFixedStep(float seconds) { m_fixedStep = seconds; }

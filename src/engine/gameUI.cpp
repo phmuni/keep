@@ -345,6 +345,9 @@ bool GameUI::loadFont(const std::string &path, bool fallback) {
   return m_impl->system<GameUISystem>().loadFont(path, fallback);
 }
 
+void GameUI::setScale(float scale) { m_impl->system<GameUISystem>().setScale(scale); }
+float GameUI::scale() const { return m_impl->system<GameUISystem>().scale(); }
+
 Menu &GameUI::pauseMenu() { return m_impl->system<MenuSystem>().pause(); }
 Menu &GameUI::pauseMenu(bool enabled) {
   m_impl->system<MenuSystem>().pauseMenu().setEnabled(enabled);

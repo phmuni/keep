@@ -179,7 +179,8 @@ shaders::FrameData RenderSystem::Frame::viewData() {
   data.sunHasShadow = sunShadow.active;
   data.sunShadows = renderer.sunShadows();
   data.pointShadows = renderer.pointShadows();
-  data.pointShadowTexel = 2.0f / static_cast<float>(EngineConfig::POINT_SHADOW_SIZE);
+  data.pointShadowTexel = 2.0f / static_cast<float>(lampShadowSize(renderer.shadowQuality()));
+  data.sunShadowTexel = 1.0f / static_cast<float>(sunShadowSize(renderer.shadowQuality()));
 
   data.ambient = ambient;
   data.skyBlend = skyBlend;
@@ -411,6 +412,7 @@ void RenderSystem::Frame::finish(const shaders::FrameData &data) {
   if (!shown) { // those are to be read as they are
     settings.exposure = exposure;
     settings.grading = grading;
+    settings.brightness = system.m_brightness;
   }
   settings.seconds = system.m_frameSeconds;
 

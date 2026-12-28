@@ -396,6 +396,8 @@ void InputSystem::releaseKeys() {
 }
 
 bool InputSystem::rumble(float low, float high, float seconds) {
+  if (!m_rumbleEnabled)
+    return false;
   auto strength = [](float value) { return static_cast<Uint16>(std::clamp(value, 0.0f, 1.0f) * 65535.0f); };
   const Uint32 milliseconds = seconds > 0.0f ? static_cast<Uint32>(std::min(seconds, 1000.0f) * 1000.0f) : 0;
   bool any = false;

@@ -57,7 +57,8 @@ TEST_CASE(project_file_is_read) {
     "name": "Mine", "game": "game.json", "scene": "scenes/a.json", "script": "scripts/game.lua", "input": "input.json",
     "layers": {"names": ["water"]}, "window": {"width": 800, "height": 600, "renderScale": 0.5},
     "graphics": {"msaa": 4, "fxaa": true, "targetFps": 30, "ssao": false, "ssaoMethod": "gtao", "ssaoQuality": "best",
-                 "volumetricFog": "low", "ssrQuality": "high", "ssrHalfResolution": false, "depthOfField": false, "grassDensity": 0.5},
+                 "volumetricFog": "low", "ssrQuality": "high", "ssrHalfResolution": false, "depthOfField": false, "grassDensity": 0.5,
+                 "shadowQuality": "low", "frameLimit": 120},
     "developerTools": false})");
   ProjectFile project;
   std::string error;
@@ -87,6 +88,8 @@ TEST_CASE(project_file_is_read) {
   CHECK(!engine.graphics().ssrSettings().halfResolution);
   CHECK(!engine.graphics().depthOfField());
   CHECK_EQ(engine.graphics().grassDensity(), 0.5f);
+  CHECK(engine.graphics().shadowQuality() == ShadowQuality::Low);
+  CHECK_EQ(engine.graphics().frameLimit(), 120);
 }
 
 TEST_CASE(project_file_that_is_wrong_says_why) {

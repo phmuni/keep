@@ -495,9 +495,15 @@ under the key it has always had, so saves from before keep working.
 | `language` | choice | the ids of the game's [languages](#languages), shown by their names | `engine.language` |
 | `masterVolume`, `musicVolume`, `effectsVolume`, `voiceVolume` | number | 0 to 1, step 0.01 | `engine.volume.master`, `.music`, `.effects`, `.voice` |
 | `resolution` | choice | the window sizes that fit the display (`"1920 x 1080"`) and the window's own | `engine.window.width`, `engine.window.height` |
+| `fullscreen`, `vsync` | bool | | `engine.fullscreen`, `engine.vsync` |
+| `brightness` | number | 0.5 to 1.5, step 0.05: of the 3D picture, not of the UI | `engine.brightness` |
+| `uiScale` | number | 0.7 to 1.5, step 0.1: of all that is in `dp` | `engine.uiScale` |
+| `frameLimit` | choice | `0` (`Off`), `30`, `60`, `90`, `120`, `144`, `240`, and the game's own | `engine.frameLimit` |
 | `renderScale` | number | 0.5 to 2, step 0.05 | `engine.renderScale` |
 | `dynamicResolution` | bool | | `engine.dynamicResolution` |
 | `targetFps` | choice | `30`, `60`, `90`, `120`, `144`: dynamic resolution's frame rate | `engine.targetFps` |
+| `quality` | choice | `"low"`, `"medium"`, `"high"`, and `"custom"` while it is none of them | none: what it sets is saved |
+| `shadowQuality` | choice | `"low"`, `"medium"`, `"high"` | `engine.shadowQuality` |
 | `msaa` | choice | `0`, `2`, `4`, `8` (`Off`, `MSAA 2x`...; a GPU without that count gives the next one it has) | `engine.msaa` |
 | `fxaa`, `fsr` | bool | | `engine.fxaa`, `engine.fsr` |
 | `fsrSharpness` | number | 0 to 2, step 0.05 | `engine.fsrSharpness` |
@@ -513,7 +519,7 @@ under the key it has always had, so saves from before keep working.
 | `taa` | bool | | `engine.taa` |
 | `lodBias` | number | 0 to 4, step 0.25 (0 is off) | `engine.lodBias` |
 | `occlusionCulling` | bool | | `engine.occlusionCulling` |
-| `fullscreen`, `vsync` | bool | | `engine.fullscreen`, `engine.vsync` |
+| `rumble` | bool | | `engine.rumble` |
 
 ```lua
 settings.get("msaa")                -- 4
@@ -534,8 +540,24 @@ std::string text = engine.settings().label("msaa");
 ```
 
 A number is clamped and rounded to its step. `set` and `step` apply the value, then keep what took effect in the save data
-(written when the pause menu closes and when the game quits). Adding an option is one entry in the registry in
-`src/engine/playerSettings.cpp`; the pause menu, Lua and the saves pick it up from there.
+(written when the pause menu closes and when the game quits). The engine's options are listed in
+`src/engine/engineSettings.cpp`, each with its title, group and explanation: adding one is one entry there.
+
+**Quality.** `quality` sets several others at once, which are what is applied and saved; it reads as the one whose values
+they all have, and as `"custom"` when somebody changed one. Medium is what the engine starts with. On an Apple M5 at
+1280 x 720, Low takes 0.6 ms a frame in the open world example, Medium 1.4 and High 2.2.
+
+| | Low | Medium | High |
+| --- | --- | --- | --- |
+| `renderScale` | 75% | 100% | 100% |
+| `msaa`, `fxaa` | Off, On | 2x, Off | 4x, Off |
+| `shadowQuality` | low | medium | high |
+| `ssao`, `ssaoQuality` | Off | medium | high |
+| `ssr`, `ssrQuality` | Off | medium | high |
+| `volumetricFog` | low | medium | high |
+| `depthOfField` | Off | On | On |
+| `grassDensity` | 50% | 100% | 100% |
+| `lodBias` | 2 | 1 | 0.5 |
 
 **The game's own options.** Difficulty, the camera's speed or subtitles are declared once and are then like the engine's:
 in menus (`settings.difficulty`, `labels.difficulty`), in the UI Editor's lists, in the save data

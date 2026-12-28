@@ -539,6 +539,10 @@ void Engine::updateSceneSave() {
 }
 
 void Engine::update(bool &isRunning, bool pollInput) {
+  // Before the input is read, for the frame to show the latest. Not in a frame from inside the window's own loop.
+  if (!m_deterministic && !m_benchmark && !m_inLiveFrame)
+    if (const uint64_t wait = m_systemManager.getSystem<TimeSystem>().frameWait(SDL_GetTicksNS()))
+      SDL_DelayPrecise(wait);
   m_frameStartNs = SDL_GetTicksNS();
   // Recording follows what shows it: the panel, the overlay, a benchmark or the game's own request
   Profiler &profiler = Profiler::global();

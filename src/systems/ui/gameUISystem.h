@@ -27,6 +27,12 @@ public:
   bool isAvailable() const;
   Rml::Context *getContext() const;
 
+  // The size of all that is measured in dp, over the display's own scale: kMinScale to kMaxScale, clamped
+  static constexpr float kMinScale = 0.7f;
+  static constexpr float kMaxScale = 1.5f;
+  void setScale(float scale);
+  float scale() const;
+
   // Fonts are found by the family name inside the file; a fallback font fills in glyphs the others lack
   bool loadFont(const std::string &path, bool fallback = false);
   // Relative paths resolve from the executable's folder; links inside the document resolve from the document

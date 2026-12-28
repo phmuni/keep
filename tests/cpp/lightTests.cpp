@@ -779,3 +779,45 @@ TEST_CASE(light_old_scene_files_keep_their_sun_shadow) {
              entityNamed(engine, "NoKey"));
   });
 }
+
+// Another quality of the shadows has maps of another size, drawn at once, the sun's and the lamps'
+TEST_CASE(light_shadow_quality) {
+  const std::string dir = testing::tempDir("shadow_quality");
+  auto &render = engine.getSystemManager().getSystem<RenderSystem>();
+  steps.step(0, [&engine]() {
+    engine.setWindowSize(640, 360);
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 8.0f, 8.0f), glm::vec3(0.0f));
+    engine.entities()
+        .create("Sun")
+        .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
+        .withLight(Light::directional(glm::vec3(-0.6f, -1.0f, 0.0f)))
+        .build();
+    Light lamp;
+    lamp.castShadows = true;
+    engine.entities()
+        .create("Lamp")
+        .withTransform(glm::vec3(0.0f, 4.0f, 3.0f), glm::vec3(0.0f))
+        .withLight(lamp)
+        .build();
+    engine.create("Ground", Desc("models/box/box.obj").at(0, -0.5f, 0).size(40, 1, 40));
+    engine.create("Pillar", Desc("models/box/box.obj").at(0, 1, 0).size(1, 2, 1));
+  });
+  steps.step(24, [] {});
+  for (const ShadowQuality quality : {ShadowQuality::Low, ShadowQuality::High, ShadowQuality::Medium}) {
+    steps.step(1, [&engine, &render, quality, dir]() {
+      CHECK_EQ(render.getSunShadowUpdates(), 0); // nothing moves
+      engine.graphics().setShadowQuality(quality);
+      engine.captureScreenshot(dir + "/seen.bmp");
+    });
+    steps.step(1, [&engine, &render, quality, dir]() {
+      CHECK_EQ(render.getSunShadowUpdates(), EngineConfig::SHADOW_CASCADES);
+      CHECK_EQ(render.getPointShadowUpdates(), 1);
+      CHECK_EQ(gpu::descOf(render.getRenderer().sunShadows()).width, sunShadowSize(quality));
+      CHECK_EQ(gpu::descOf(render.getRenderer().pointShadows()).width, lampShadowSize(quality));
+      const Shot shot = readShot(engine, dir + "/seen.bmp");
+      CHECK(brightness(shot.at(glm::vec3(-1.2f, 0.0f, 0.0f))) <
+            brightness(shot.at(glm::vec3(1.2f, 0.0f, 0.0f))) * 0.9f);
+    });
+    steps.step(24, [] {});
+  }
+}

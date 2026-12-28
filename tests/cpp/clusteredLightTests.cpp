@@ -317,7 +317,7 @@ TEST_CASE(clustered_light_shadows_off_and_cube_array_size) {
         gpu::descOf(engine.getSystemManager().getSystem<RenderSystem>().getRenderer().pointShadows());
     CHECK(desc.kind == gpu::TextureKind::CubeArray);
     CHECK_EQ(desc.layers, EngineConfig::MAX_POINT_SHADOWS);
-    CHECK_EQ(desc.width, EngineConfig::POINT_SHADOW_SIZE);
+    CHECK_EQ(desc.width, lampShadowSize(ShadowQuality::Medium));
   });
 }
 

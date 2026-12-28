@@ -317,7 +317,7 @@ void RenderSystem::Frame::drawSunShadow(float aspect) {
 
   gatherShadowCasters();
   constexpr int cascades = EngineConfig::SHADOW_CASCADES;
-  constexpr float mapSize = static_cast<float>(EngineConfig::SHADOW_CASCADE_SIZE);
+  const float mapSize = static_cast<float>(sunShadowSize(renderer.shadowQuality()));
   const float nearPlane = EngineConfig::CAMERA_NEAR;
   const float farPlane =
       std::min(std::isfinite(camera.shadowDistance) ? std::clamp(camera.shadowDistance, 1.0f, 2000.0f)

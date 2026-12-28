@@ -30,11 +30,14 @@ button, input { tab-index: auto; }
 	border-radius: 16dp;
 	box-shadow: #00000066 0 12dp 40dp 0;
 }
-.card.wide { width: 780dp; padding-top: 22dp; }
+/* No shadow: RmlUi draws one into a picture no larger than the window, and with it this card would not fit */
+.card.wide { width: 780dp; max-width: 88vw; padding-top: 22dp; box-shadow: none; }
 
-/* The Options screen in two columns, so it fits a 1280 x 720 window */
-.columns { display: flex; flex-direction: row; justify-content: space-between; }
-.column { width: 338dp; }
+/* The Options screen in two columns, which scroll where the window is too small for them */
+.options { max-height: 66vh; padding: 4dp 10dp 4dp 4dp; overflow: hidden auto; }
+.columns { display: flex; flex-flow: row wrap; justify-content: space-between; }
+.column { width: 334dp; }
+@media (max-height: 640px) { .options { max-height: 52vh; } }
 .heading {
 	margin-bottom: 14dp;
 	padding-bottom: 6dp;
@@ -46,6 +49,8 @@ button, input { tab-index: auto; }
 	color: #a7aab0;
 	border-bottom: 1dp #4a4d53;
 }
+
+.heading.next { margin-top: 24dp; }
 
 .title {
 	margin-bottom: 18dp;
@@ -91,7 +96,8 @@ button.toggle.on:hover { background-color: #ffffff; }
 	margin-bottom: 14dp;
 }
 .name {
-	width: 100dp;
+	flex: 0 0 auto;
+	width: 118dp;
 	text-align: left;
 	font-size: 13dp;
 	font-weight: bold;
@@ -100,6 +106,7 @@ button.toggle.on:hover { background-color: #ffffff; }
 	color: #a7aab0;
 }
 .value {
+	flex: 0 0 auto;
 	width: 56dp;
 	text-align: right;
 	font-weight: bold;

@@ -179,6 +179,12 @@ public:
   // both, or no seconds, stops it. Returns whether any gamepad took it (false with none, or none that can rumble).
   bool rumble(float low, float high, float seconds);
   void stopRumble() { rumble(0.0f, 0.0f, 0.0f); }
+  void setRumbleEnabled(bool enabled) {
+    if (!enabled)
+      stopRumble();
+    m_rumbleEnabled = enabled;
+  }
+  bool rumbleEnabled() const { return m_rumbleEnabled; }
 
   // Text entry (a name for the high-score table): while it is on, typed characters go to the text below instead of
   // the game, and the keys that typing uses stop being game input: keys, actions and the movement keys read as idle,
@@ -265,6 +271,7 @@ private:
     bool held[SDL_GAMEPAD_BUTTON_COUNT]{false};    // as they are
     float axes[SDL_GAMEPAD_AXIS_COUNT]{0.0f};
   };
+  bool m_rumbleEnabled = true;
   std::map<SDL_JoystickID, GamepadState> m_gamepads;
   bool m_gamepadPressed[SDL_GAMEPAD_BUTTON_COUNT]{false};    // this frame, on any gamepad
   bool m_rawGamepadPressed[SDL_GAMEPAD_BUTTON_COUNT]{false}; // the same, a menu's too

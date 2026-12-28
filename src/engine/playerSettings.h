@@ -23,7 +23,7 @@
 //   difficulty.defaultValue = std::string("Normal");
 //   engine.settings().add("difficulty", difficulty);
 //
-// Adding one to the engine is one entry in the registry in playerSettings.cpp.
+// The engine's are listed in engineSettings.cpp: adding one there is one entry.
 
 #include "foundation/ecs/systemManager.h"
 #include <functional>
@@ -62,8 +62,8 @@ public:
   Kind kind(const std::string &name) const;
   // Min, max and step of a number (zeros for the others)
   Range range(const std::string &name) const;
-  // What people call it ("Reflections (SSR)"), the kind of option it is ("Sound", "Screen", "Graphics", "Language",
-  // "Game" or the game's own), and what it does in a sentence
+  // What people call it ("Reflections (SSR)"), the kind of option it is ("Language", "Sound", "Screen", "Graphics",
+  // "Controls", "Advanced", "Game" or the game's own), and what it does in a sentence
   std::string title(const std::string &name) const;
   std::string group(const std::string &name) const;
   std::string description(const std::string &name) const;
@@ -92,7 +92,8 @@ public:
   void reset(const std::string &name);
   void resetAll();
 
-  // Called when an option has another value because of set, step, reset or a menu, with its name; one of the
+  // Called with the name of an option that has another value because of set, step, reset or a menu, once for each when
+  // several do ("quality" sets others); one of the
   // game's own also when the save data is another (Engine::setGameName). (Lua scripts define
   // onSettingChanged(name, value) instead.)
   void onChanged(std::function<void(const std::string &name)> callback);

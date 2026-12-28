@@ -406,6 +406,32 @@ TEST_CASE(settings_game_name) {
   CHECK_EQ(engine.graphics().msaa(), 4);
 }
 
+// What the player chose for the whole picture, its pace and the pad is back at the next start, and the overall quality
+// goes back to what the game starts with, which need not be one of its choices
+STARTUP(settings_player_quality) {
+  engine.graphics().setShadowQuality(ShadowQuality::Low); // the game's own
+  save.set("engine.brightness", 1.2);
+  save.set("engine.uiScale", 1.3);
+  save.set("engine.frameLimit", 120);
+  save.set("engine.rumble", false);
+}
+
+TEST_CASE(settings_player_quality) {
+  PlayerSettings &settings = engine.settings();
+  CHECK_NEAR(engine.graphics().brightness(), 1.2f, 1e-5f);
+  CHECK_NEAR(engine.ui().scale(), 1.3f, 1e-5f);
+  CHECK_EQ(engine.graphics().frameLimit(), 120);
+  CHECK(!engine.input().rumbleEnabled());
+
+  CHECK_EQ(std::get<std::string>(settings.get("quality")), std::string("custom"));
+  CHECK(settings.set("quality", std::string("high")));
+  CHECK(engine.graphics().shadowQuality() == ShadowQuality::High);
+  settings.reset("quality");
+  CHECK(engine.graphics().shadowQuality() == ShadowQuality::Low);
+  CHECK_EQ(std::get<std::string>(settings.get("quality")), std::string("custom"));
+  CHECK(!engine.save().values().has("engine.shadowQuality"));
+}
+
 // The debug keys (F2 opens the editor) work while the pause menu has the keyboard
 TEST_CASE(pause_menu_open_leaves_the_debug_keys_working_input) {
   auto &state = engine.getSystemManager().getSystem<StateSystem>();

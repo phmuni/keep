@@ -38,6 +38,7 @@ Also from game code:
 
 ```cpp
 input.rumble(0.8f, 0.2f, 0.3f);        // low (big motor), high (small motor), seconds; false without a gamepad
+input.setRumbleEnabled(false);         // the player's "Vibration" option (settings: "rumble"): off, nothing rumbles
 input.setMouseCaptured(true);          // hidden and held for mouse-look...
 glm::vec2 look = input.mouseDelta();   // ...pixels moved this frame, x right, y down
 input.setCursorVisible(false);         // or just hide the free cursor (a crosshair of your own)

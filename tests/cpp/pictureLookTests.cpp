@@ -800,3 +800,20 @@ TEST_CASE(picture_look_is_kept_in_the_scene_and_clamped) {
     CHECK_NEAR(engine.graphics().colorGrading().vignetteColor.b, 0.5f, 1e-6f);
   });
 }
+
+// The player's brightness: over what the scene looks like, black and white where they were
+TEST_CASE(brightness_lifts_what_is_dark) {
+  const std::string dir = testing::tempDir("brightness");
+  const auto level = [](float sky, float brightness) { return 255.0f * std::pow(sky, 1.0f / brightness); };
+  for (const bool sharpened : {false, true}) // the picture straight onto the screen, and by way of a target
+    for (const float brightness : {1.5f, 0.5f, 1.0f})
+      for (const float sky : {0.0f, 0.2f, 0.5f}) {
+        steps.step(1, [&engine, sharpened, brightness, sky] {
+          engine.graphics().setFxaa(sharpened);
+          engine.graphics().setSkyColor(glm::vec3(sky));
+          engine.graphics().setBrightness(brightness);
+        });
+        look(engine, steps, dir + "/seen.bmp",
+             [=](const Picture &p) { CHECK_NEAR(middle(p).g, level(sky, brightness), 2.5f); });
+      }
+}

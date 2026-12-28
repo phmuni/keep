@@ -44,6 +44,8 @@ std::optional<bool> ssao;
 std::optional<SsaoQuality> ssaoQuality;
 std::optional<AoMethod> ssaoMethod;
 std::optional<VolumetricFogQuality> volumetricFog;
+std::optional<ShadowQuality> shadowQuality;
+std::optional<int> frameLimit;
 std::optional<bool> depthOfField;
 std::optional<float> grassDensity;
 std::optional<SsrQuality> ssrQuality;

@@ -77,6 +77,20 @@ Copies a model's values (or a table in it) as plain Lua tables and values, with 
 
 Returns `any`.
 
+### `ui.setScale(scale)`
+
+How large the game's UI is: the player's setting, 0.7 to 1.5, 1 by default. It scales what a document measures in dp, over the display's own scale; what is in px or % stays.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `scale` | `number` |  |
+
+### `ui.scale()`
+
+How large the game's UI is.
+
+Returns `number`.
+
 ### `ui.loadFont(path, fallback)`
 
 Loads a font file; documents use it by the family name inside the file (Inter, Keep Round and LatoLatin are there already).

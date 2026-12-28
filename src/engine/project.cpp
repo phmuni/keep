@@ -37,6 +37,8 @@ void readGraphics(const nlohmann::json &graphics, ProjectFile &project) {
     project.ssao = graphics["ssao"].get<bool>();
   if (graphics.contains("depthOfField"))
     project.depthOfField = graphics["depthOfField"].get<bool>();
+  if (graphics.contains("frameLimit"))
+    project.frameLimit = graphics["frameLimit"].get<int>();
   if (graphics.contains("grassDensity"))
     project.grassDensity = graphics["grassDensity"].get<float>();
   if (graphics.contains("ssrHalfResolution"))
@@ -45,6 +47,7 @@ void readGraphics(const nlohmann::json &graphics, ProjectFile &project) {
   readChoice(graphics, "ssaoMethod", R"("ssao" or "gtao")", aoMethodFromName, project.ssaoMethod);
   readChoice(graphics, "volumetricFog", R"("off", "low", "medium" or "high")", volumetricFogQualityFromName,
              project.volumetricFog);
+  readChoice(graphics, "shadowQuality", R"("low", "medium" or "high")", shadowQualityFromName, project.shadowQuality);
   readChoice(graphics, "ssrQuality", R"("low", "medium" or "high")", ssrQualityFromName, project.ssrQuality);
 }
 } // namespace
@@ -104,6 +107,10 @@ void ProjectFile::applyDefaults(Engine &engine) const {
   }
   if (volumetricFog)
     engine.graphics().setVolumetricFogQuality(*volumetricFog);
+  if (shadowQuality)
+    engine.graphics().setShadowQuality(*shadowQuality);
+  if (frameLimit)
+    engine.graphics().setFrameLimit(*frameLimit);
   if (depthOfField)
     engine.graphics().setDepthOfField(*depthOfField);
   if (grassDensity)

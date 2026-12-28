@@ -16,9 +16,10 @@
 	<div class="card wide">
 		<div class="title">Options</div>
 
-		<div class="columns">
+		<!-- Scrolls where the window is too small for all of it -->
+		<div class="options"><div class="columns">
 			<div class="column">
-				<div class="heading">Sound and window</div>
+				<div class="heading">Sound</div>
 				<div class="row">
 					<div class="name">Master</div>
 					<input type="range" min="0" max="1" step="0.01" data-value="settings.masterVolume"/>
@@ -39,13 +40,7 @@
 					<input type="range" min="0" max="1" step="0.01" data-value="settings.voiceVolume"/>
 					<div class="value">{{ labels.voiceVolume }}</div>
 				</div>
-				<!-- Only where the game has more than one: a file each in assets/languages/ -->
-				<div class="row" data-if="enabled.language">
-					<div class="name">Language</div>
-					<button class="step" data-event-click="step('language', -1)">&lt;</button>
-					<div class="choice">{{ labels.language }}</div>
-					<button class="step" data-event-click="step('language', 1)">&gt;</button>
-				</div>
+				<div class="heading next">Screen</div>
 				<!-- The window's size: stepped through the sizes that fit the display; kept as it is in fullscreen -->
 				<div class="row" data-class-disabled="!enabled.resolution">
 					<div class="name">Window</div>
@@ -56,14 +51,52 @@
 				<button class="toggle" data-class-on="settings.fullscreen" data-event-click="toggle('fullscreen')">
 					Fullscreen <span class="state">{{ labels.fullscreen }}</span>
 				</button>
+				<!-- Of the 3D picture, for the display and the room; the menus stay as they are -->
+				<div class="row">
+					<div class="name">Brightness</div>
+					<input type="range" min="0.5" max="1.5" step="0.05" data-value="settings.brightness"/>
+					<div class="value">{{ labels.brightness }}</div>
+				</div>
+				<!-- Buttons and not a slider, which would move under the mouse -->
+				<div class="row">
+					<div class="name">Interface</div>
+					<button class="step" data-event-click="step('uiScale', -1)">&lt;</button>
+					<div class="choice">{{ labels.uiScale }}</div>
+					<button class="step" data-event-click="step('uiScale', 1)">&gt;</button>
+				</div>
 				<button class="toggle" data-class-on="settings.vsync" data-event-click="toggle('vsync')">
 					VSync <span class="state">{{ labels.vsync }}</span>
+				</button>
+				<div class="row">
+					<div class="name">FPS limit</div>
+					<button class="step" data-event-click="step('frameLimit', -1)">&lt;</button>
+					<div class="choice">{{ labels.frameLimit }}</div>
+					<button class="step" data-event-click="step('frameLimit', 1)">&gt;</button>
+				</div>
+				<div class="heading next">Game</div>
+				<!-- Only where the game has more than one: a file each in assets/languages/ -->
+				<div class="row" data-if="enabled.language">
+					<div class="name">Language</div>
+					<button class="step" data-event-click="step('language', -1)">&lt;</button>
+					<div class="choice">{{ labels.language }}</div>
+					<button class="step" data-event-click="step('language', 1)">&gt;</button>
+				</div>
+				<!-- Of gamepads -->
+				<button class="toggle" data-class-on="settings.rumble" data-event-click="toggle('rumble')">
+					Vibration <span class="state">{{ labels.rumble }}</span>
 				</button>
 				<button class="toggle" data-if="controls.size > 0" data-event-click="open('ui/controls.rml')">Controls</button>
 			</div>
 
 			<div class="column">
 				<div class="heading">Graphics</div>
+				<!-- Low, Medium or High for most of the ones below at once; Custom once one of them is changed -->
+				<div class="row">
+					<div class="name">Quality</div>
+					<button class="step" data-event-click="step('quality', -1)">&lt;</button>
+					<div class="choice">{{ labels.quality }}</div>
+					<button class="step" data-event-click="step('quality', 1)">&gt;</button>
+				</div>
 				<!-- What the 3D scene is drawn at, as a share of the screen's pixels; the menu itself always is at full size -->
 				<div class="row">
 					<div class="name">Render</div>
@@ -80,9 +113,15 @@
 					<div class="choice">{{ labels.targetFps }}</div>
 					<button class="step" data-event-click="step('targetFps', 1)">&gt;</button>
 				</div>
+				<div class="row">
+					<div class="name">Shadows</div>
+					<button class="step" data-event-click="step('shadowQuality', -1)">&lt;</button>
+					<div class="choice">{{ labels.shadowQuality }}</div>
+					<button class="step" data-event-click="step('shadowQuality', 1)">&gt;</button>
+				</div>
 				<!-- Antialiasing: MSAA off, 2x, 4x, 8x (a GPU without that count gives the next one it has), then the FXAA filter -->
 				<div class="row">
-					<div class="name">AA</div>
+					<div class="name">Edges</div>
 					<button class="step" data-event-click="step('msaa', -1)">&lt;</button>
 					<div class="choice">{{ labels.msaa }}</div>
 					<button class="step" data-event-click="step('msaa', 1)">&gt;</button>
@@ -93,14 +132,24 @@
 				<button class="toggle" data-class-on="settings.taa" data-event-click="toggle('taa')">
 					TAA <span class="state">{{ labels.taa }}</span>
 				</button>
-				<!-- FSR 1 upscaling and its sharpening, in effect when the scene renders below 100% and TAA is off -->
+				<!-- FSR 1 upscaling and its sharpening (0 is the sharpest), in effect when the scene renders below 100% and TAA is off -->
 				<button class="toggle" data-class-on="settings.fsr" data-class-disabled="!enabled.fsr" data-event-click="toggle('fsr')">
 					FSR <span class="state">{{ labels.fsr }}</span>
 				</button>
 				<div class="row" data-class-disabled="!enabled.fsrSharpness">
-					<div class="name">Sharp</div>
+					<div class="name">Softness</div>
 					<input type="range" min="0" max="2" step="0.05" data-value="settings.fsrSharpness"/>
 					<div class="value">{{ labels.fsrSharpness }}</div>
+				</div>
+				<!-- Of what is on the screen, where a scene has them -->
+				<button class="toggle" data-class-on="settings.ssr" data-event-click="toggle('ssr')">
+					Reflections <span class="state">{{ labels.ssr }}</span>
+				</button>
+				<div class="row" data-class-disabled="!enabled.ssrQuality">
+					<div class="name">Quality</div>
+					<button class="step" data-event-click="step('ssrQuality', -1)">&lt;</button>
+					<div class="choice">{{ labels.ssrQuality }}</div>
+					<button class="step" data-event-click="step('ssrQuality', 1)">&gt;</button>
 				</div>
 				<!-- Ambient occlusion: contact shadows in the ambient light -->
 				<button class="toggle" data-class-on="settings.ssao" data-event-click="toggle('ssao')">
@@ -111,12 +160,6 @@
 					<button class="step" data-event-click="step('ssaoQuality', -1)">&lt;</button>
 					<div class="choice">{{ labels.ssaoQuality }}</div>
 					<button class="step" data-event-click="step('ssaoQuality', 1)">&gt;</button>
-				</div>
-				<div class="row" data-class-disabled="!enabled.ssaoMethod">
-					<div class="name">Method</div>
-					<button class="step" data-event-click="step('ssaoMethod', -1)">&lt;</button>
-					<div class="choice">{{ labels.ssaoMethod }}</div>
-					<button class="step" data-event-click="step('ssaoMethod', 1)">&gt;</button>
 				</div>
 				<!-- Fog that the lights show in, where a scene has it -->
 				<div class="row">
@@ -136,7 +179,7 @@
 					<div class="value">{{ labels.grassDensity }}</div>
 				</div>
 			</div>
-		</div>
+		</div></div>
 
 		<button class="back" data-event-click="back()">Back</button>
 	</div>

@@ -32,7 +32,8 @@ public:
     float sharpening = 0.0f;   // of the tone mapped image, 0 to 1; not when FSR upscales, which sharpens by itself
     BlendedExposure exposure;
     ColorGrading grading;
-    float seconds = 0.0f; // since the last frame, for the automatic exposure
+    float brightness = 1.0f; // the player's, over the grading: above 1 lifts what is dark, black and white stay
+    float seconds = 0.0f;    // since the last frame, for the automatic exposure
   };
 
   // Compiles what every frame draws with

@@ -64,6 +64,15 @@ Loads a font file (path relative to assets/); documents use it by the family nam
 bool loadFont(const std::string &path, bool fallback = false);
 ```
 
+### `setScale`, `scale`
+
+How large the game's UI is: the player's setting, 0.7 to 1.5, clamped, 1 by default. It scales what a document measures in dp (every length and font of the engine's menus), over the display's own scale; what is in px or % stays.
+
+```cpp
+void setScale(float scale);
+float scale() const;
+```
+
 ### `text`
 
 Sets an element's content: a string, or a number written plainly (12, 1.5)

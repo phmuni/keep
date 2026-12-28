@@ -60,6 +60,21 @@ physics keeps its resolution. Combine it with TAA (TAAU rebuilds the picture at 
 across the steps) or, with TAA off, FSR for a sharper upscale. It does not limit the frame rate. Changes come in
 5 % steps. `--deterministic` runs always draw at the render scale.
 
+## Brightness and the frame limit
+
+Both are the player's, in the Options of a new project and as `settings.get("brightness")` and `"frameLimit"`:
+
+```lua
+engine.setBrightness(1.2)     -- 0.5 to 1.5: above 1, what is dark is easier to see; black and white stay
+engine.setFrameLimit(60)      -- 20 to 1000 frames a second; 0 (the default) for no limit
+```
+
+In C++ they are `engine.graphics().setBrightness(1.2f)` and `setFrameLimit(60)`. The brightness is of the finished 3D
+picture, after a scene's [exposure and grading](lighting.md#exposure-and-color-grading), and costs nothing at 1; the
+UI stays as it is. The frame limit is for less heat, noise and battery where VSync is off or the display is a fast one. A
+project's own is `"graphics": { "frameLimit": 60 }`. The dynamic resolution never aims above it.
+Benchmarks and deterministic runs ignore it.
+
 ## Antialiasing and upscaling
 
 The 3D scene is antialiased with **MSAA** (2x by default), and three options are off by default: **FXAA**,

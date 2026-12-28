@@ -5,6 +5,7 @@
 #include "components/hidden.h"
 #include "components/name.h"
 #include "engine/engine.h"
+#include "systems/app/timeSystem.h"
 #include "systems/render/renderSystem.h"
 #include "systems/render/sceneSky.h"
 #include <algorithm>
@@ -175,6 +176,14 @@ void GameGraphics::setLodBias(float bias) { renderSystem().setLodBias(bias); }
 float GameGraphics::lodBias() { return renderSystem().lodBias(); }
 void GameGraphics::setSsr(bool enabled) { renderSystem().setSsrEnabled(enabled); }
 bool GameGraphics::ssr() { return renderSystem().ssrEnabled(); }
+void GameGraphics::setShadowQuality(ShadowQuality quality) { renderSystem().setShadowQuality(quality); }
+ShadowQuality GameGraphics::shadowQuality() { return renderSystem().shadowQuality(); }
+void GameGraphics::setBrightness(float brightness) { renderSystem().setBrightness(brightness); }
+float GameGraphics::brightness() { return renderSystem().brightness(); }
+void GameGraphics::setFrameLimit(int framesPerSecond) {
+  m_engine.getSystemManager().getSystem<TimeSystem>().setFrameLimit(framesPerSecond);
+}
+int GameGraphics::frameLimit() { return m_engine.getSystemManager().getSystem<TimeSystem>().frameLimit(); }
 void GameGraphics::setDepthOfField(bool enabled) { renderSystem().setDepthOfFieldEnabled(enabled); }
 bool GameGraphics::depthOfField() { return renderSystem().depthOfFieldEnabled(); }
 void GameGraphics::setGrassDensity(float density) { renderSystem().setGrassDensity(density); }
@@ -219,8 +228,8 @@ void GameGraphics::beginFrame() {
   if (!m_timingFrame)
     return;
   if (const auto frame = m_frameTimer.poll())
-    renderer().setDrawScale(
-        m_dynamicResolution.sample(frame->milliseconds, frame->tag, renderScale(), m_dynamicSettings));
+    renderer().setDrawScale(m_dynamicResolution.sample(frame->milliseconds, frame->tag, renderScale(),
+                                                       m_dynamicSettings.within(frameLimit())));
   m_frameTimer.begin(renderer().getDrawScale());
 }
 

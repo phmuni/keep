@@ -69,6 +69,9 @@ public:
   void beginPointShadow(int slot, int face);
   // An array of EngineConfig::SHADOW_CASCADES layers
   gpu::Texture sunShadows() const { return m_sunShadows; }
+  // How large the maps are. Another quality makes them again, empty: RenderSystem::setShadowQuality has them drawn.
+  void setShadowQuality(ShadowQuality quality);
+  ShadowQuality shadowQuality() const { return m_shadowQuality; }
   // The slots' cube array; none before a light has cast a shadow
   gpu::Texture pointShadows() const { return m_pointShadows; }
 
@@ -122,8 +125,10 @@ public:
   void applyAntialiasing(PostProcess::Settings &settings) const;
 
 private:
+  void makeSunShadows();
   RenderStats m_stats, m_lastStats;
   gpu::OwnedTexture m_sunShadows;
+  ShadowQuality m_shadowQuality = ShadowQuality::Medium;
   gpu::OwnedTexture m_pointShadows; // a cube per slot: layer slot * 6 + face
   glm::ivec2 m_screenSize{1280, 720};
   ViewRect m_view;

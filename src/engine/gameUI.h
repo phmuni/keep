@@ -53,6 +53,12 @@ public:
   // it also serves glyphs the other fonts lack (symbols, other scripts). False if the file could not be read.
   bool loadFont(const std::string &path, bool fallback = false);
 
+  // How large the game's UI is: the player's setting, 0.7 to 1.5, clamped, 1 by default. It scales what a document
+  // measures in dp (every length and font of the engine's menus), over the display's own scale; what is in px or %
+  // stays.
+  void setScale(float scale);
+  float scale() const;
+
   // Sets an element's content: a string, or a number written plainly (12, 1.5)
   void text(const std::string &id, const std::string &value);
   void text(const std::string &id, int value);

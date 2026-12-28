@@ -34,6 +34,7 @@ struct Grading {
   vec3 highlights;
   float vignette;
   vec3 vignetteColor;
+  float gamma; // of the player's brightness, over all of it
 };
 
 #ifdef GRADED
@@ -50,7 +51,8 @@ vec3 graded(Grading grading, vec3 light, vec2 uv) {
   color = clamp(color, 0.0, 1.0);
   // Nothing around the middle, half of it in the middle of the edges, all of it in the corners; oval, as the screen is
   const vec2 off = uv * 2.0 - 1.0;
-  return mix(color, grading.vignetteColor, grading.vignette * smoothstep(0.1, 1.9, dot(off, off)));
+  color = mix(color, grading.vignetteColor, grading.vignette * smoothstep(0.1, 1.9, dot(off, off)));
+  return grading.gamma == 1.0 ? color : pow(color, vec3(grading.gamma));
 }
 #endif
 

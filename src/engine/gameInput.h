@@ -110,6 +110,10 @@ public:
   // both, or no seconds, stops it. Returns whether any gamepad took it (false with none, or none that can rumble).
   bool rumble(float low, float high, float seconds);
   void stopRumble();
+  // Whether gamepads rumble at all: the player's setting, on by default. Off stops the one running, and rumble() then
+  // returns false.
+  void setRumbleEnabled(bool enabled);
+  bool rumbleEnabled() const;
 
   // Text entry (a name for the high-score table): while it is on, typed characters go to the text below instead of
   // the game, and the keys that typing uses stop being game input: keys, actions and the movement keys read as idle,

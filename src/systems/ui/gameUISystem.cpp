@@ -58,6 +58,8 @@ struct Watched {
 } // namespace
 
 struct GameUISystem::Impl {
+  float displayScale = 1.0f;
+  float scale = 1.0f; // the player's
   SDL_Window *window = nullptr;
   UiFiles files;
   std::unique_ptr<UiLog> system;
@@ -172,7 +174,8 @@ GameUISystem::GameUISystem(SDL_Window *window) : m_impl(std::make_unique<Impl>()
   // dp units follow the display's scale: the pixel density on a Retina screen, the content scale where window
   // units are pixels (Windows at 150 %). 1 for the same pictures anywhere (deterministic runs).
   const float displayScale = SDL_GetWindowDisplayScale(window);
-  impl.context->SetDensityIndependentPixelRatio(displayScale > 0.0f ? displayScale : SDL_GetWindowPixelDensity(window));
+  impl.displayScale = displayScale > 0.0f ? displayScale : SDL_GetWindowPixelDensity(window);
+  impl.context->SetDensityIndependentPixelRatio(impl.displayScale);
   Rml::Debugger::Initialise(impl.context);
   // The debugger leaves a document of no size, always shown, at the context's corner: with the pointer exactly there
   // it would be what is hovered, and every click would count as the UI's
@@ -292,6 +295,14 @@ void GameUISystem::update(bool showDebugger, float seconds) {
   }
   impl.context->Update();
 }
+
+void GameUISystem::setScale(float scale) {
+  auto &impl = *m_impl;
+  impl.scale = scale > 0.0f ? std::clamp(scale, kMinScale, kMaxScale) : 1.0f; // NaN too
+  if (impl.context)
+    impl.context->SetDensityIndependentPixelRatio(impl.displayScale * impl.scale);
+}
+float GameUISystem::scale() const { return m_impl->scale; }
 
 void GameUISystem::setView(const ViewRect &view) {
   auto &impl = *m_impl;

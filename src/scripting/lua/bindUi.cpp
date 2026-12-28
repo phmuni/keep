@@ -179,6 +179,8 @@ void LuaBindings::bindUi() {
   // see ScriptOwnership
   ui.set_function("load", [this](const std::string &path) { return ownership().loadDocument(path); });
   ui.set_function("unload", [this](const std::string &path) { return ownership().unloadDocument(path); });
+  ui.set_function("setScale", [this](float scale) { engine.ui().setScale(scale); });
+  ui.set_function("scale", [this]() { return engine.ui().scale(); });
   // ui.loadFont("fonts/Pixel.ttf"): documents use it by the family name inside the file; with fallback = true it
   // also supplies glyphs the other fonts lack
   ui.set_function("loadFont", [this](const std::string &path, Optional<bool> fallback) {

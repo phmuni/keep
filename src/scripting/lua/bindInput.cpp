@@ -93,6 +93,8 @@ void LuaBindings::bindInput() {
   input.set_function("rumble", [this](float low, float high, Optional<float> seconds) {
     return engine.input().rumble(low, high, seconds.value_or(0.2f));
   });
+  input.set_function("setRumbleEnabled", [this](bool enabled) { engine.input().setRumbleEnabled(enabled); });
+  input.set_function("rumbleEnabled", [this]() { return engine.input().rumbleEnabled(); });
   input.set_function("stopRumble", [this]() { engine.input().stopRumble(); });
   // Simulated input, for tests, demos and automation (see GameInput::simulateKey): pushed as SDL events, read by the
   // next frame like real ones. Keys by SDL's names, buttons as for input.click, the position in window pixels.

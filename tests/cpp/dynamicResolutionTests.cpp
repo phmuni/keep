@@ -121,6 +121,13 @@ TEST_CASE(dynamic_resolution_follows_the_target) {
   CHECK(at120Fps.scale() < 0.85f);
 }
 
+TEST_CASE(dynamic_resolution_aims_no_higher_than_the_frame_limit) {
+  DynamicResolutionSettings settings;
+  CHECK_EQ(settings.within(0).targetFps, 60.0f); // no limit
+  CHECK_EQ(settings.within(30).targetFps, 30.0f);
+  CHECK_EQ(settings.within(144).targetFps, 60.0f);
+}
+
 TEST_CASE(dynamic_resolution_engine_settings) {
   CHECK(!engine.graphics().dynamicResolution().enabled); // off by default
   DynamicResolutionSettings settings;

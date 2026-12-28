@@ -751,6 +751,48 @@ Whether what is out of focus is blurred.
 
 Returns `boolean`.
 
+### `engine.setShadowQuality(quality)`
+
+How detailed the shadows of the sun and of the lamps are: the player's setting, "medium" by default. "low" is for weak graphics cards; "high" takes four times the video memory of "medium".
+
+| Argument | Type | |
+| --- | --- | --- |
+| `quality` | `"low"\|"medium"\|"high"` |  |
+
+### `engine.shadowQuality()`
+
+How detailed the shadows are.
+
+Returns `"low"|"medium"|"high"`.
+
+### `engine.setBrightness(brightness)`
+
+How bright the finished 3D picture is shown, for the player's display and room: 0.5 to 1.5, 1 by default. Black and white stay what they are; above 1, what is dark is easier to see. The UI is not changed. A scene's own light is engine.setExposure.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `brightness` | `number` |  |
+
+### `engine.brightness()`
+
+How bright the finished picture is shown.
+
+Returns `number`.
+
+### `engine.setFrameLimit(framesPerSecond)`
+
+The most frames drawn in a second, 20 to 1000; 0 (the default) for as many as the machine and VSync give.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `framesPerSecond` | `integer` |  |
+
+### `engine.frameLimit()`
+
+The most frames drawn in a second, 0 for no limit.
+
+Returns `integer`.
+
 ### `engine.setGrassDensity(density)`
 
 How much of the grass is drawn, 0 to 1: the player's setting, 1 by default, all that was painted. With less the blades that stay are a little wider; 0 draws none, and costs nothing.

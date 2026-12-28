@@ -185,6 +185,15 @@ bool rumble(float low, float high, float seconds);
 void stopRumble();
 ```
 
+### `setRumbleEnabled`, `rumbleEnabled`
+
+Whether gamepads rumble at all: the player's setting, on by default. Off stops the one running, and rumble() then returns false.
+
+```cpp
+void setRumbleEnabled(bool enabled);
+bool rumbleEnabled() const;
+```
+
 ### `startTextInput`, `stopTextInput`, `isTextInputActive`
 
 Text entry (a name for the high-score table): while it is on, typed characters go to the text below instead of the game, and the keys that typing uses stop being game input: keys, actions and the movement keys read as idle, so W does not walk while a name is typed. Still readable are Backspace, Delete, Enter, Escape, Tab, the arrows, Home, End and the F keys. A menu or a game UI field that has the keyboard gets the typing instead. start clears the text (or starts it from `initial`); `maxLength` counts characters, 0 for no limit.

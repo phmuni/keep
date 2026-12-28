@@ -266,3 +266,32 @@ TEST_CASE(time_frames_stay_exact_after_days) {
   time.update(now - frame); // a clock that went back gives no time, not a huge one
   CHECK_NEAR(time.getDeltaTime(), 0.0f, 1e-9f);
 }
+
+// The frame limit's pace (TimeSystem::frameWait), with a clock of the test's
+TEST_CASE(time_frame_limit) {
+  TimeSystem time;
+  uint64_t now = 5'000'000'000ull;
+  CHECK_EQ(time.frameWait(now), uint64_t(0)); // none
+  time.setFrameLimit(100);                    // 10 ms each
+  const uint64_t start = now;
+  for (int i = 0; i < 200; ++i) {
+    now += time.frameWait(now);
+    CHECK_EQ(now, start + static_cast<uint64_t>(i) * 10'000'000ull);
+    now += i % 3 == 0 ? 9'000'000ull : 2'000'000ull; // the work of a frame
+  }
+  // One that is late by less than a frame does not make the next ones late
+  now = start + 200 * 10'000'000ull + 4'000'000ull;
+  CHECK_EQ(time.frameWait(now), uint64_t(0));
+  CHECK_EQ(time.frameWait(now + 1'000'000ull), uint64_t(5'000'000));
+  // After a stall there is no rush to catch up
+  now += 3'000'000'000ull;
+  CHECK_EQ(time.frameWait(now), uint64_t(0));
+  CHECK_EQ(time.frameWait(now), uint64_t(10'000'000));
+  // Another limit starts at once, and none waits for nothing
+  time.setFrameLimit(50);
+  CHECK_EQ(time.frameWait(now), uint64_t(0));
+  time.setFrameLimit(0);
+  CHECK_EQ(time.frameWait(now), uint64_t(0));
+  time.setFrameLimit(-5);
+  CHECK_EQ(time.frameLimit(), 0);
+}

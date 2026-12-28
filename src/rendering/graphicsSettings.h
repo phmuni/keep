@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
+#include <string_view>
 
 // Dynamic resolution (GameGraphics::setDynamicResolution, dynamicResolution.h): while on, the render scale drops below
 // the one chosen, down to minScale, when the GPU cannot keep up with targetFps. Off by default.
@@ -19,7 +21,25 @@ struct DynamicResolutionSettings {
     result.minScale = std::isfinite(minScale) ? std::clamp(minScale, 0.5f, 1.0f) : 0.6f;
     return result;
   }
+  // With the player's frame limit (0: none): sharpness given up for frames the limit never shows would be for nothing
+  DynamicResolutionSettings within(int frameLimit) const {
+    DynamicResolutionSettings result = *this;
+    if (frameLimit > 0)
+      result.targetFps = std::min(targetFps, static_cast<float>(frameLimit));
+    return result;
+  }
 };
+
+// How detailed shadows are (GameGraphics::setShadowQuality): the texels on a side of the maps they are drawn into. High
+// takes 384 MB of video memory with eight lamps casting, Medium a quarter of that, Low a sixteenth.
+enum class ShadowQuality { Low, Medium, High };
+const char *shadowQualityName(ShadowQuality quality); // "low", "medium", "high"
+std::optional<ShadowQuality> shadowQualityFromName(std::string_view name);
+// Of each of the sun's cascades, and of a face of a lamp's cube
+constexpr int sunShadowSize(ShadowQuality quality) {
+  return quality == ShadowQuality::Low ? 1024 : quality == ShadowQuality::High ? 4096 : 2048;
+}
+constexpr int lampShadowSize(ShadowQuality quality) { return sunShadowSize(quality) / 4; }
 
 // The defaults: MSAA 2x on, FXAA, TAA and FSR off. Also what deterministic runs (tools/regression.py) use.
 struct AntialiasingSettings {
@@ -41,5 +61,8 @@ struct AntialiasingSettings {
   DynamicResolutionSettings dynamicResolution;
 };
 
+// GameGraphics::setBrightness
+constexpr float kMinBrightness = 0.5f;
+constexpr float kMaxBrightness = 1.5f;
 constexpr float kMinFsrSharpness = 0.0f;
 constexpr float kMaxFsrSharpness = 2.0f;

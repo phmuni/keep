@@ -126,6 +126,13 @@ public:
     std::fill(std::begin(m_pointShadowSignatures), std::end(m_pointShadowSignatures), 0);
     std::fill(std::begin(m_sunShadowMaps), std::end(m_sunShadowMaps), SunShadowMap());
   }
+  // The player's: how detailed the shadows are, and how bright the finished picture is shown (see GameGraphics)
+  void setShadowQuality(ShadowQuality quality);
+  ShadowQuality shadowQuality() const { return m_renderer.shadowQuality(); }
+  void setBrightness(float brightness) {
+    m_brightness = brightness > 0.0f ? std::clamp(brightness, kMinBrightness, kMaxBrightness) : 1.0f; // NaN too
+  }
+  float brightness() const { return m_brightness; }
   // Ambient occlusion (see ssao.h). On by default. The scene's Skybox, when it has one, decides radius and intensity
   // (the level's look); the settings given here are what a scene without a Skybox gets, and setSsaoSettings also
   // writes radius and intensity into the scene's Skybox when it has one.
@@ -386,6 +393,7 @@ private:
   TerrainRenderer m_terrains;
   GrassRenderer m_grass;
   float m_grassDensity = 1.0f;
+  float m_brightness = 1.0f;
   float terrainDetail() const { return m_lodBias > 0.0f ? 1.0f / std::clamp(m_lodBias, 0.25f, 4.0f) : 1e6f; }
   // Not drawn now, because of a far model (see FarModel). A capture (of a cubemap) sees from wherever it is, so it has
   // what those stand for.

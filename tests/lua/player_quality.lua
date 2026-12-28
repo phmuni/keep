@@ -1,0 +1,90 @@
+-- The player's options for the picture as a whole, its pace and the pad: brightness, interface size, frame limit,
+-- vibration, shadows, and the quality that sets several others.
+
+test.run(function()
+  wait()
+  -- Each reaches the engine and the save data
+  test.eq(settings.label("brightness"), "100%")
+  settings.set("brightness", 1.2)
+  test.near(engine.brightness(), 1.2, 1e-5)
+  test.eq(save.get("engine.brightness"), 1.2)
+  engine.setBrightness(9)
+  test.eq(engine.brightness(), 1.5, "clamped")
+  engine.setBrightness(0 / 0)
+  test.eq(engine.brightness(), 1)
+
+  settings.set("uiScale", 1.3)
+  test.near(ui.scale(), 1.3, 1e-5)
+  test.eq(settings.label("uiScale"), "130%")
+  test.eq(save.get("engine.uiScale"), 1.3)
+  ui.setScale(0 / 0)
+  test.eq(ui.scale(), 1)
+
+  test.eq(settings.label("frameLimit"), "Off")
+  settings.set("frameLimit", 144)
+  test.eq(engine.frameLimit(), 144)
+  test.eq(settings.label("frameLimit"), "144 FPS")
+  engine.setFrameLimit(75)
+  test.eq(settings.label("frameLimit"), "75 FPS", "the game's own is a choice too")
+  settings.set("frameLimit", "Off")
+  test.eq(engine.frameLimit(), 0)
+  engine.setFrameLimit(5)
+  test.eq(engine.frameLimit(), 0, "too few to play with")
+
+  test.eq(settings.get("rumble"), true)
+  settings.set("rumble", false)
+  test.eq(input.rumbleEnabled(), false)
+  test.eq(input.rumble(1, 1, 0.1), false)
+  test.eq(save.get("engine.rumble"), false)
+  settings.reset("rumble")
+  test.eq(input.rumbleEnabled(), true)
+
+  settings.set("shadowQuality", "high")
+  test.eq(engine.shadowQuality(), "high")
+  test.eq(save.get("engine.shadowQuality"), "high")
+  test.eq(pcall(engine.setShadowQuality, "ultra"), false)
+  settings.reset()
+
+  -- The quality is what the others make of it
+  test.eq(settings.get("quality"), "medium", "what the engine starts with")
+  test.eq(settings.choices("quality"), { "Low", "Medium", "High" })
+  local heard = {}
+  function onSettingChanged(name, value) heard[name] = value; heard[#heard + 1] = name end
+  test.eq(settings.set("quality", "low"), true)
+  test.eq(settings.get("msaa"), 0)
+  test.eq(engine.shadowQuality(), "low")
+  test.near(engine.grassDensity(), 0.5, 1e-6)
+  test.eq(heard[1], "quality")
+  test.eq(heard.msaa, 0)
+  test.eq(heard.shadowQuality, "low")
+  test.ok(not save.has("engine.quality"), "the others are saved, not it")
+  test.eq(save.get("engine.shadowQuality"), "low")
+  test.eq(save.get("engine.ssao"), false)
+  test.ok(not save.has("engine.ssaoQuality"), "Low has no say in it: the game's own stays")
+
+  -- One by one: Custom, from which a step goes on to the ones there are
+  settings.set("ssao", true)
+  test.eq(settings.get("quality"), "custom")
+  test.eq(settings.label("quality"), "Custom")
+  test.eq(heard.quality, "custom")
+  test.eq(#settings.choices("quality"), 4)
+  settings.step("quality", 1)
+  test.eq(settings.get("quality"), "low")
+  settings.step("quality", -1)
+  test.eq(settings.get("quality"), "high", "around")
+  test.eq(#settings.choices("quality"), 3)
+  settings.set("ssao", false)
+  settings.set("ssao", true)
+  test.eq(settings.get("quality"), "high", "put back by hand")
+  -- What it does not set stays
+  settings.set("taa", true)
+  settings.set("quality", "medium")
+  test.eq(settings.get("taa"), true)
+
+  settings.set("quality", "high")
+  settings.reset("quality")
+  test.eq(settings.get("quality"), "medium")
+  test.ok(not save.has("engine.msaa"), "its parts are out of the save too")
+  settings.reset()
+  onSettingChanged = nil
+end)

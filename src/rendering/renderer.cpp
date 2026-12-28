@@ -37,9 +37,22 @@ void Renderer::init() {
   m_ready = true;
   m_screenSize = gpu::screenSize();
   m_postProcess.init();
-  m_sunShadows = makeShadowMaps("sun shadows", gpu::TextureKind::Array, EngineConfig::SHADOW_CASCADE_SIZE,
-                                EngineConfig::SHADOW_CASCADES);
+  makeSunShadows();
   updateTargets();
+}
+
+void Renderer::makeSunShadows() {
+  m_sunShadows = makeShadowMaps("sun shadows", gpu::TextureKind::Array, sunShadowSize(m_shadowQuality),
+                                EngineConfig::SHADOW_CASCADES);
+}
+
+void Renderer::setShadowQuality(ShadowQuality quality) {
+  if (quality == m_shadowQuality)
+    return;
+  m_shadowQuality = quality;
+  m_pointShadows.reset(); // made when a lamp casts
+  if (m_ready)
+    makeSunShadows();
 }
 
 void Renderer::shutdown() {
@@ -101,7 +114,7 @@ void Renderer::beginSunShadow(int cascade) {
 
 void Renderer::beginPointShadow(int slot, int face) {
   if (!m_pointShadows)
-    m_pointShadows = makeShadowMaps("point shadows", gpu::TextureKind::CubeArray, EngineConfig::POINT_SHADOW_SIZE,
+    m_pointShadows = makeShadowMaps("point shadows", gpu::TextureKind::CubeArray, lampShadowSize(m_shadowQuality),
                                     EngineConfig::MAX_POINT_SHADOWS);
   gpu::Target target{m_pointShadows, slot * 6 + face};
   target.clear.x = 1.0f;
