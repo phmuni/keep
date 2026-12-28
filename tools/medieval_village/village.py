@@ -517,7 +517,7 @@ class Village:
         sky |= {
             "fog": {"enabled": True, "mode": "exponential", "density": 0.0016 if not night else 0.006, "matchSky": False, "color": [0.72, 0.72, 0.72] if not night else [0.02, 0.028, 0.045]},
             "volumetricFog": {"enabled": True, "density": 0.003 if not night else 0.012, "height": 6, "falloff": 0.05, "anisotropy": 0.65, "distance": 160},
-            "ssr": {"enabled": True, "maxRoughness": 0.35}, "ssaoRadius": 0.7, "ssaoIntensity": 1.15,
+            "ssr": {"enabled": True, "maxRoughness": 0.35, "thickness": 0.1}, "ssaoRadius": 0.7, "ssaoIntensity": 1.15,
             "exposure": {"automatic": True, "compensation": 0.25 if not night else -0.4, "minimum": -1.0, "maximum": 0.8 if not night else 1.6},
             "grading": {"contrast": 1.06, "saturation": 1.04, "temperature": 0.05 if not night else 0.0, "vignette": 0.12}}
         layer = lambda name, color, tile, rough: {"texture": f"{GAME}/textures/{name}_diff.jpg", "normalMap": f"{GAME}/textures/{name}_normal.jpg", "color": color, "tile": tile, "roughness": rough}

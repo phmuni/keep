@@ -27,6 +27,7 @@
 #include "systems/render/materialData.h"
 #include "systems/render/sceneModels.h"
 #include "systems/render/sceneShaders.h"
+#include "systems/render/shadowTiles.h"
 #include <algorithm>
 #include <chrono>
 #include <future>
@@ -123,8 +124,10 @@ public:
   float shaderTime() const { return m_shaderTime; }
   // Forgets what the shadow maps show, after the entities were replaced wholesale
   void resetCaches() {
-    std::fill(std::begin(m_pointShadowSignatures), std::end(m_pointShadowSignatures), 0);
-    std::fill(std::begin(m_sunShadowMaps), std::end(m_sunShadowMaps), SunShadowMap());
+    std::fill(std::begin(m_lampShadowMaps), std::end(m_lampShadowMaps), LampShadowMap());
+    for (SunShadowMap &map : m_sunShadowMaps)
+      map.forget();
+    m_casterMotions.clear();
   }
   // The player's: how detailed the shadows are, and how bright the finished picture is shown (see GameGraphics)
   void setShadowQuality(ShadowQuality quality);
@@ -164,8 +167,9 @@ public:
   const SceneShaders &sceneShaders() const { return m_sceneShaders; }
   // Number of opaque color copies performed for transparent SSR or refraction (readable in tests)
   uint64_t opaqueCopyCount() const { return m_opaqueCopyCount; }
-  // The sun's farthest shadows are drawn every other frame. Off in deterministic runs.
-  void setFarShadowsEveryOther(bool enabled) { m_farCascadeEveryOther = enabled; }
+  // Shadows whose models only changed level of detail wait their turn, and the sun's are drawn a little ahead of where
+  // the camera goes. Off in deterministic runs.
+  void setLazyShadows(bool enabled) { m_lazyShadows = enabled; }
   // Cut-out materials (leaves) are drawn depth first, then lit where they are seen: they overlap a lot, and what is
   // hidden costs as much as what shows. Looks the same; off only to compare.
   void setCutOutDepthFirst(bool enabled) { m_cutOutDepthFirst = enabled; }
@@ -287,10 +291,10 @@ public:
   // frame's own transforms: nothing is carried over from earlier frames, and a camera that jumps sees the right thing.
   // Shadow passes and probe captures never use it (a hidden model can cast a visible shadow). On by default.
   // Which models occlude: Model::occluder (Auto: opaque, not skinned, not custom-shaded, with no body or a static one,
-  // at most kMaxAutoOccluderTriangles triangles, and big on screen); which can be hidden: Model::occludable.
+  // big on screen, and simple, or closed: a detailed mesh hides what is behind the boxes that fit within it, see
+  // Mesh::getInnerBlocks); which can be hidden: Model::occludable.
   void setOcclusionCulling(bool enabled) { m_occlusionEnabled = enabled; }
   bool occlusionCulling() const { return m_occlusionEnabled; }
-  static constexpr int kMaxAutoOccluderTriangles = 2000; // a mesh with more is not an occluder unless it says so
   static constexpr int kMaxOccluderTriangles = 20000;    // drawn into the buffer per frame, nearest first
   static constexpr float kMinOccluderScreenSize = 0.15f; // the radius, as a share of the screen's half height
   struct OcclusionStats {
@@ -452,16 +456,7 @@ private:
     ProbeData result;
     bool ok = false;
   };
-  // The farthest cascade as last drawn, for the frame after to use again
-  struct FarCascade {
-    bool valid = false;
-    glm::mat4 matrix{1.0f};
-    glm::vec3 center{0.0f}, lightDir{0.0f};
-    glm::vec3 corners[8] = {}; // of what the camera saw of it
-    float radius = 0.0f, split = 0.0f;
-  };
-  FarCascade m_farCascade;
-  bool m_farCascadeEveryOther = true;
+  bool m_lazyShadows = true;
   // The sun's direction turned toward the area's, by how much of the area's sun applies
   glm::vec3 areaSunDirection(const glm::vec3 &sceneDirection) const;
 
@@ -484,19 +479,55 @@ private:
   // Where the entity's joints start in the last frame's, if any of them has moved since; else -1
   int poseBefore(Entity entity) const;
 
-  // What each point shadow slot's cube map shows (see pointShadowSignature); 0 when it shows nothing yet.
-  // A light renders its cube map again only when this changes, so still lights in a still scene cost nothing.
-  uint64_t m_pointShadowSignatures[EngineConfig::MAX_POINT_SHADOWS] = {};
+  // What each face of a point shadow slot's cube shows (see Frame::lampSignatures). It is drawn again only when this
+  // changes, so still lights in a still scene cost nothing, and one who walks by costs the faces they are in.
+  struct LampShadowFace {
+    uint64_t signature = 0; // of which shapes, where; 0 when it shows nothing yet
+    uint64_t levels = 0;    // of their levels of detail
+    int waited = 0;         // the frames since only these changed
+    uint32_t version = 0;   // of what is kept: how many times it was drawn
+    // The other set's, seen while something moves near a lamp: the version it has from the kept one, and the signature
+    // of what moves over it (0: nothing)
+    uint32_t shown = 0;
+    uint64_t moving = 0;
+  };
+  struct LampShadowMap {
+    LampShadowFace faces[6];
+  };
+  LampShadowMap m_lampShadowMaps[EngineConfig::MAX_POINT_SHADOWS];
   int m_pointShadowCount = 0;
   int m_pointShadowUpdates = 0;
-  // What each of the sun's cascades shows: from where, and of which casters (0: not known). The same way, one whose
-  // view and casters are the same is not drawn again.
+
+  // What each of the sun's cascades shows (renderFrameSun.cpp). The renderer has two maps for each: one is kept, with
+  // what stands still; when something moves, the other is what is seen, with that and those that move.
   struct SunShadowMap {
-    uint64_t view = 0;
-    uint64_t signature = 0;
-    int unwatched = 0; // the frames left to draw it in without looking at the casters
+    ShadowGrid grid;
+    TileRect needed; // by the last frame
+    ShadowTiles tiles;
+    // Of the other: the version of each tile it has from the kept one (0: none), and whether something moving is there
+    uint32_t shown[ShadowTiles::kStored * ShadowTiles::kStored] = {};
+    bool touched[ShadowTiles::kStored * ShadowTiles::kStored] = {};
+    uint64_t moving = 0; // the signature of those that move into it
+    void forgetShown() {
+      std::fill(std::begin(shown), std::end(shown), 0u);
+      moving = 0;
+    }
+    void forget() {
+      tiles.forget();
+      forgetShown();
+    }
   };
   SunShadowMap m_sunShadowMaps[EngineConfig::SHADOW_CASCADES];
+  // By entity: where it was, and for how many more frames it counts as moving
+  struct CasterMotion {
+    uint64_t place = 0;
+    int frames = 0;
+    uint64_t seen = 0; // the last frame it was among the casters
+  };
+  std::vector<CasterMotion> m_casterMotions;
+  uint64_t m_motionFrame = 1;
+  int m_patientCascade = 0; // whose turn it is to have what can wait drawn
+  Shader m_shadowTilesShader;
   int m_sunShadowUpdates = 0;
   // Per-area sky IBL cache: decoded off the main thread, one GPU build per frame, LRU evicted past kMaxAreaSkyEntries.
   // A Decoding entry without a future waits for a free decode (at most kMaxAreaSkyDecodes run at once, each image

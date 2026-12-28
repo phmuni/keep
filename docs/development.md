@@ -120,7 +120,7 @@ Median frame time of a Release build on an Apple M5:
 | `ssr.json` | 1.16 ms | 4.39 ms |
 | `many_lights.json` | 1.26 ms | 4.32 ms |
 
-The time goes mostly to the GPU, and there to the pixels: it follows the render scale. What keeps the rest small: alike models drawn as instances of one draw, each model's place worked out only when it moves, frustum and occlusion culling, lights kept in clusters, and shadow maps drawn again only when something in them moved (the sun's also when the view does), each with only what casts into what the camera sees.
+The time goes mostly to the GPU, and there to the pixels: it follows the render scale. What keeps the rest small: alike models drawn as instances of one draw, each model's place worked out only when it moves, frustum and occlusion culling, lights kept in clusters, and shadow maps kept from frame to frame, with only what comes into view or moves drawn again ([Shadow quality](lighting.md#shadow-quality)).
 
 `tools/compare_builds.py` measures two builds in alternating rounds, which is how to tell whether a change made the engine faster ([above](#regression-tests)).
 

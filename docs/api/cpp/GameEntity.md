@@ -303,6 +303,15 @@ void setHeightScale(float scale, int submesh = -1);
 void setHeightScale(float scale, const std::string &part);
 ```
 
+### `setCastShadows`, `castsShadows`
+
+Whether its model is in the shadows of the sun and the lamps (it is, by default). Saved in scenes.
+
+```cpp
+void setCastShadows(bool cast);
+bool castsShadows() const;
+```
+
 ### `fitCollision`
 
 Sets its Collision box (adding one if needed) to its model's bounds, as rotated and scaled now; `fit` scales the box around its center below 1 for forgiving hitboxes, above 1 for generous ones. Call it again after changing the rotation or scale a lot; the box itself does not rotate.

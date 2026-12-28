@@ -14,9 +14,15 @@ struct ScreenRay {
   float near;
   float reach;
   float thickness; // how far behind a surface the ray may be and still have met it
-  int steps;
+  int steps; // to go the height of the screen, and at most
   float jitter; // where in its step it looks, 0 to 1
 };
+
+// Where in the camera's space what is seen at a place of the screen is, `away` from the camera
+vec3 seenAt(mat4 projection, vec2 place, float away) {
+  const vec2 ndc = place * 2.0 - 1.0 + vec2(projection[2][0], projection[2][1]);
+  return vec3(ndc / vec2(projection[0][0], projection[1][1]), -1.0) * away;
+}
 
 ScreenHit marchScreen(ScreenRay ray, vec3 origin, vec3 normal) {
   ScreenHit hit = ScreenHit(false, vec2(0.0), vec3(0.0), 0.0, 0.0);
@@ -44,10 +50,21 @@ ScreenHit marchScreen(ScreenRay ray, vec3 origin, vec3 normal) {
 
 #define DEPTH_AT(uv) textureLod(sampler2DOf(ray.depth), uv, 0.0).r
   const vec2 info = vec2(ray.projection[2][2], ray.projection[3][2]);
-  const float part = last / float(max(ray.steps, 1));
+  // Steps of the same length on the screen, short enough not to jump over a thin post: a short ray takes few
+  const vec2 size = vec2(textureSize(sampler2DOf(ray.depth), 0));
+  const float across = length(along.xy * last * vec2(size.x / size.y, 1.0)); // in heights of the screen
+  const int steps = clamp(int(ceil(across * float(ray.steps))), 8, max(ray.steps, 8));
+  const float part = last / float(steps);
   float before = 0.0, now = part * (0.25 + 0.75 * ray.jitter);
   bool wasBehind = false;
-  for (int i = 0; i < ray.steps && now <= last; ++i) {
+  // As it went behind what it is behind: how far from the camera it was, and what is seen there, beside that near thing.
+  // Only the same seen past its other edge goes on behind it, as a wall does: another thing there may not. `hiding`: how
+  // far the near thing is where it was last looked at, as its own surface may lead away from the camera too.
+  float entered = 0.0, beside = -1.0, hiding = 0.0;
+#define GOES_ON(stored)                                                                                                \
+  (viewDepth(info, stored) > max(entered, hiding + ray.thickness) &&                                                   \
+   abs(viewDepth(info, stored) - beside) < max(ray.thickness, beside * 0.1))
+  for (int i = 0; i < steps && now <= last; ++i) {
     const vec3 p = p0 + along * now;
     const float stored = DEPTH_AT(p.xy);
     const bool behind = stored < 1.0 && p.z > stored;
@@ -71,11 +88,62 @@ ScreenHit marchScreen(ScreenRay ray, vec3 origin, vec3 normal) {
         hit.travel = length(hit.at - start);
         return hit;
       }
+      entered = viewDepth(info, p0.z + along.z * low);
+      const float open = DEPTH_AT(p0.xy + along.xy * low);
+      hiding = viewDepth(info, there);
+      beside = open < 1.0 ? viewDepth(info, open) : -1.0; // the sky: nothing goes on
+    } else if (behind && GOES_ON(stored)) {
+      // Out from behind something near, and already behind what is farther: it met that where the near thing hides it.
+      // A place seen of it close by stands for it, or the near thing would leave its outline in the reflection. Not
+      // the closest: the picture has the near thing's color along its edge.
+      const float beyond = now + part;
+      const float high = beyond <= last && GOES_ON(DEPTH_AT(p0.xy + along.xy * beyond)) ? beyond : now;
+      vec2 seen = p0.xy + along.xy * high;
+      const vec2 aside = normalize(vec2(-along.y * size.y, along.x * size.x) + vec2(1e-6, 0.0)) * 3.0 / size;
+      if (!GOES_ON(DEPTH_AT(seen + aside)))
+        seen -= aside;
+      else if (!GOES_ON(DEPTH_AT(seen - aside)))
+        seen += aside;
+      hit.found = true;
+      hit.place = seen;
+      hit.at = seenAt(ray.projection, seen, viewDepth(info, DEPTH_AT(seen)));
+      hit.travel = length(hit.at - start);
+      return hit;
     }
+    if (behind && wasBehind)
+      hiding = viewDepth(info, stored);
     wasBehind = behind;
     before = now;
     now += part;
   }
+  if (!wasBehind || beside < 0.0)
+    return hit;
+
+  // It ends hidden. By what is near: what it met there may show past the edge, a little farther the same way
+  const vec3 ending = p0 + along * last;
+  const vec2 onward = along.xy / max(length(along.xy * vec2(size.x / size.y, 1.0)), 1e-6) / float(ray.steps);
+  const float ended = viewDepth(info, ending.z);
+  for (int i = 1; i <= ray.steps / 4; ++i) {
+    const vec2 place = ending.xy + onward * float(i);
+    if (any(lessThan(place, vec2(0.0))) || any(greaterThan(place, vec2(1.0))))
+      break;
+    const float there = DEPTH_AT(place);
+    const float away = viewDepth(info, there);
+    if (there >= 1.0)
+      break; // the sky
+    if (!GOES_ON(there)) {
+      hiding = away;
+      continue;
+    }
+    if (away >= ended)
+      break; // it did not get that far
+    hit.found = true;
+    hit.place = place;
+    hit.at = seenAt(ray.projection, place, away);
+    hit.travel = length(hit.at - start);
+    return hit;
+  }
+#undef GOES_ON
 #undef DEPTH_AT
   return hit;
 }

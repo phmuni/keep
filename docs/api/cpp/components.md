@@ -710,6 +710,8 @@ bool lod{true};
 // (Occludable; off for things that must always be drawn, whose draw has an effect beyond their own pixels)
 OccluderMode occluder{OccluderMode::Auto};
 bool occludable{true};
+// In the shadow maps of the sun and the lamps. Baked lighting does not go by it: see staticMode.
+bool castShadows{true};
 // Whether baked lighting (Engine::bakeLighting) sees this model, so light bounces off it and it blocks light: only
 // what never moves should. It can still be moved; the bake just does not follow.
 StaticMode staticMode{StaticMode::Auto};
@@ -1142,7 +1144,7 @@ float weight = 1.0f;
 What belongs to the scene: its Skybox keeps them (Skybox::ssr)
 
 ```cpp
-enum class SsrQuality { Low, Medium, High }; // 16, 32, 64 ray steps (plus 5 refinement steps)
+enum class SsrQuality { Low, Medium, High };
 ```
 
 ```cpp

@@ -118,7 +118,7 @@ A mesh of 1000 triangles or more gets up to seven simplified versions when it lo
 [meshoptimizer](https://github.com/zeux/meshoptimizer), kept in the mesh cache so they are made once). Each level aims at
 half the triangles of the one before, without straying further than its limit (from 0.03% of the mesh's size for the
 first to 4% for the last), and is kept only if it saves a quarter or more. So a finely modeled house is drawn lighter
-from a few steps away, with changes of millimeters. A part whose picture is cut out (leaves) is never simplified. Parts are simplified one by one, so
+from a few steps away, with changes of millimeters. Parts are simplified one by one, so
 materials, part colors and per-part shaders stay right, and each part's open border is held in place, so no crack opens
 between parts that touch. A skinned model's levels use the same vertices, joints and weights, and the simplifier is told
 where each vertex's joints are, so it does not collapse a limb into its neighbor. The levels' indices follow the original
@@ -126,10 +126,16 @@ ones in the same index buffer; the original (level 0) is what picking, physics, 
 
 Every frame each model is given the coarsest level whose error (how far the simplified surface can lie from the original,
 in model units, times the model's scale), seen from the camera, is under one pixel of the render target (so the render
-scale counts). The same level is used in every pass of the frame (the depth prepass, the lit pass, the sun's cascades and
-the point lights' faces), so shadows match what is drawn; a probe's capture always draws full detail. A model goes to a
+scale counts). The camera's passes all use that level; a shadow map uses it or a coarser one, as detailed as its own pixels
+can show; a probe's capture always draws full detail. A model goes to a
 coarser level only when it is under 0.8 pixels, and to a finer one as soon as it is over one, so one at a boundary does not
 change level every frame. Models at the same level are still drawn in one instanced call.
+
+**Leaves** cannot be simplified: taking triangles from a cut-out picture opens holes in it. So where a part whose material is
+cut out (`alphaMode` mask) is made of many separate cards, its levels draw fewer of them, and larger, down to about an
+eighth: the crown stays as full with a fraction of the triangles. This needs nothing from the model but that its leaves are
+separate pieces. A cut-out part in one piece (a net), and cards that all stand upright or face the same way (a fence), stay as they are.
+`lod = false` keeps every leaf of a model.
 
 ```cpp
 engine.graphics().setLodBias(2.0f);   // engine.graphics().lodBias(): scales the pixel; above 1 takes coarser levels sooner, 0 turns them off (0 to 8)
@@ -205,8 +211,12 @@ current frame's transforms, so a camera cut never flashes missing geometry, and 
 still draw every caster so hidden objects cast visible shadows.
 
 By default (`Model::occluder == OccluderMode::Auto`), opaque, unskinned, standard-shaded models with no physics body or a
-static one, at most 2000 triangles, and covering enough of the view act as occluders (up to 20,000 triangles per frame,
-nearest first). `OccluderMode::Always` includes moving or higher-poly opaque models (such as a moving platform), `Never`
+static one that cover enough of the view act as occluders (up to 20,000 triangles per frame, nearest first). One of up to
+2000 triangles does with its own shape. A more detailed one does with up to three boxes that fit within it, found when it
+loads: a house, a rock or a tower hides what is behind it with nothing to prepare. The boxes are only used when the shape
+is closed, seen from the sides and from above (a missing floor is fine): one that can be seen into, or through, hides
+nothing. What is inside the model is always drawn, as it may show through a window, and so is all when the camera is inside
+it. `OccluderMode::Always` includes moving models (such as a moving platform) and open detailed ones, with all their triangles, `Never`
 excludes a model, and `Model::occludable = false` keeps a model drawn even when covered.
 
 ```cpp

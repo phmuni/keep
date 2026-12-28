@@ -437,6 +437,7 @@ void LuaBindings::bindEntity() {
       "setScreenReflections", [](GameEntity &e, bool enabled, Optional<sol::object> part) {
         onPart(part, -1, [&](const auto &p) { return e.setScreenReflections(enabled, p); });
       },
+      "setCastShadows", &GameEntity::setCastShadows, "castsShadows", &GameEntity::castsShadows,
       "setHeightScale", [](GameEntity &e, float scale, Optional<sol::object> part) {
         onPart(part, -1, [&](const auto &p) { return e.setHeightScale(scale, p); });
       },

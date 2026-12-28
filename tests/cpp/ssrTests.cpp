@@ -131,9 +131,9 @@ TEST_CASE(ssr_defaults_and_clamping) {
   CHECK_NEAR(defaults.maxRoughness, 0.5f, 1e-6f);
   CHECK_NEAR(defaults.intensity, 1.0f, 1e-6f);
   CHECK(defaults.halfResolution);
-  CHECK_EQ(ssrStepCount(SsrQuality::Low), 16);
-  CHECK_EQ(ssrStepCount(SsrQuality::Medium), 32);
-  CHECK_EQ(ssrStepCount(SsrQuality::High), 64);
+  CHECK_EQ(ssrStepCount(SsrQuality::Low), 64);
+  CHECK_EQ(ssrStepCount(SsrQuality::Medium), 128);
+  CHECK_EQ(ssrStepCount(SsrQuality::High), 256);
 
   const float nan = std::numeric_limits<float>::quiet_NaN();
   SsrSettings bad;
@@ -1074,5 +1074,98 @@ TEST_CASE(ssr_refraction_without_ssao_or_ssr_survives_resize) {
   steps.step(1, [dir]() {
     const Picture pic = readPicture(dir + "/resized.bmp");
     CHECK(allFinite(pic));
+  });
+}
+
+// Dynamic resolution changes the size the scene is drawn at every now and then: the reflections go on from the last
+// frame's picture, of the size it had, rather than going out for a frame
+TEST_CASE(ssr_goes_on_through_a_change_of_resolution) {
+  const std::string dir = testing::tempDir("ssr_scale_step");
+  steps.step(0, [&engine]() {
+    buildMirrorBoxScene(engine, 0.05f, 1.0f);
+    setSceneSsr(engine, true);
+  });
+  const float scales[] = {0.95f, 0.9f, 1.0f};
+  for (int i = 0; i < 3; ++i)
+    steps.step(i == 0 ? 6 : 1, [&engine, dir, scale = scales[i], i]() {
+      engine.getSystemManager().getSystem<RenderSystem>().getRenderer().setDrawScale(scale);
+      engine.captureScreenshot(dir + "/" + std::to_string(i) + ".bmp"); // the first frame of that size
+    });
+  steps.step(1, [dir]() {
+    for (int i = 0; i < 3; ++i)
+      CHECK(floorReflectionRedness(readPicture(dir + "/" + std::to_string(i) + ".bmp")) > 60.0f);
+  });
+}
+
+// What a near thing hides of the wall behind it is taken from beside it: the sky does not show there, in its outline
+TEST_CASE(ssr_a_near_thing_leaves_no_outline) {
+  const std::string dir = testing::tempDir("ssr_outline");
+  steps.step(0, [&engine]() {
+    engine.setWindowSize(640, 360);
+    engine.setToggle(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Shadows, false);
+    engine.graphics().setSkyColor(glm::vec3(0.1f, 0.1f, 1.0f));
+    Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
+    camera.lookAt(glm::vec3(0.0f, 1.7f, 6.0f), glm::vec3(0.0f, 0.8f, 0.0f));
+    camera.fov = 60.0f;
+    GameEntity floor =
+        engine.create("Floor", Desc("box").at(0, -0.25f, 0).size(30, 0.5f, 30).color(0.95f, 0.95f, 0.95f));
+    floor.setRoughness(0.03f);
+    floor.setMetallic(1.0f);
+    engine.create("Wall", Desc("box").at(0, 6, -7).size(30, 12, 0.5f).color(0, 1, 0)).setEmission({0, 1, 0}, 1.0f);
+    engine.create("Lamp", Desc("box").at(0, 1.6f, 0).size(0.5f, 0.5f, 0.2f).color(1, 0, 0))
+        .setEmission({1, 0, 0}, 2.0f);
+    setSceneSsr(engine, true);
+  });
+  steps.step(8, [&engine, dir]() { engine.captureScreenshot(dir + "/floor.bmp"); });
+  steps.step(1, [dir]() {
+    const Picture picture = readPicture(dir + "/floor.bmp");
+    int sky = 0, wall = 0, lamp = 0;
+    for (float y = 0.6f; y < 0.85f; y += 1.0f / 360.0f)
+      for (float x = 0.38f; x < 0.62f; x += 1.0f / 640.0f) {
+        const glm::vec3 color = picture.at(x, y);
+        sky += color.b > color.g && color.b > color.r;
+        wall += color.g > color.r && color.g > color.b;
+        lamp += color.r > color.g && color.r > color.b;
+      }
+    CHECK(lamp > 100);
+    CHECK(wall > 5000);
+    CHECK(sky < 20);
+  });
+}
+
+// Nor is a round thing before the sky drawn out, though its own surface leads away from the camera at its edges
+TEST_CASE(ssr_a_round_thing_is_not_drawn_out) {
+  const std::string dir = testing::tempDir("ssr_round");
+  steps.step(0, [&engine]() {
+    engine.setWindowSize(640, 360);
+    engine.setToggle(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Shadows, false);
+    engine.graphics().setSkyColor(glm::vec3(0.1f, 0.1f, 1.0f));
+    Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
+    camera.lookAt(glm::vec3(0.0f, 1.5f, 7.0f), glm::vec3(0.0f, 0.5f, 0.0f));
+    camera.fov = 60.0f;
+    GameEntity floor =
+        engine.create("Floor", Desc("box").at(0, -0.25f, 0).size(30, 0.5f, 30).color(0.95f, 0.95f, 0.95f));
+    floor.setRoughness(0.03f);
+    floor.setMetallic(1.0f);
+    engine.create("Ball", Desc("sphere").at(0, 1.7f, 0).size(1.6f, 1.6f, 1.6f).color(1, 0, 0))
+        .setEmission({1, 0, 0}, 2.0f);
+    setSceneSsr(engine, true);
+  });
+  steps.step(8, [&engine, dir]() { engine.captureScreenshot(dir + "/ball.bmp"); });
+  steps.step(1, [&engine, dir]() {
+    const Picture picture = readPicture(dir + "/ball.bmp");
+    int ball = 0, reflected = 0;
+    const float floorAt = 0.49f; // under the ball, over its reflection
+    for (float y = 0.05f; y < 0.95f; y += 1.0f / 360.0f)
+      for (float x = 0.2f; x < 0.8f; x += 1.0f / 640.0f) {
+        const glm::vec3 color = picture.at(x, y);
+        if (color.r > color.g && color.r > color.b)
+          ++(y < floorAt ? ball : reflected);
+      }
+    CHECK(ball > 2000);
+    CHECK(reflected > ball / 4);
+    CHECK(reflected < ball * 5 / 4);
   });
 }

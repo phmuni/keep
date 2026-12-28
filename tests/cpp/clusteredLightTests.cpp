@@ -249,8 +249,9 @@ TEST_CASE(clustered_lights_over_the_cap) {
 }
 
 TEST_CASE(clustered_light_shadows_go_to_the_most_important) {
+  constexpr int kMost = EngineConfig::MAX_POINT_SHADOWS, kLights = kMost + 2;
   const auto lights = std::make_shared<std::vector<Entity>>();
-  const auto slots = std::make_shared<std::vector<int>>(10, -1);
+  const auto slots = std::make_shared<std::vector<int>>(kLights, -1);
   const auto chosen = [&engine, lights](std::vector<int> &slotOf) {
     std::fill(slotOf.begin(), slotOf.end(), -1);
     for (const PointShadowCaster &caster : lightsOf(engine).pointShadows())
@@ -261,9 +262,9 @@ TEST_CASE(clustered_light_shadows_go_to_the_most_important) {
   steps.step(0, [&engine, lights]() {
     engine.setToggle(Toggle::Shadows, true);
     makeFloor(engine);
-    // Ten shadowed lights in a row, light 0 the nearest to the first camera
-    for (int i = 0; i < 10; ++i)
-      lights->push_back(makeLight(engine, "Shadowed", glm::vec3(0.0f, 2.0f, 20.0f - 4.0f * i),
+    // Two more than can have shadows, in a row, light 0 the nearest to the first camera
+    for (int i = 0; i < kLights; ++i)
+      lights->push_back(makeLight(engine, "Shadowed", glm::vec3(0.0f, 2.0f, 20.0f - 2.4f * i),
                                   Light::point(glm::vec3(1.0f), 1.0f).withShadows(25.0f)));
     aimCamera(engine, glm::vec3(0.0f, 10.0f, 45.0f), glm::vec3(0.0f, 0.0f, 0.0f));
   });
@@ -273,26 +274,27 @@ TEST_CASE(clustered_light_shadows_go_to_the_most_important) {
     for (size_t i = 0; i < slots->size(); ++i) {
       const bool has = (*slots)[i] >= 0;
       count += has ? 1 : 0;
-      CHECK_EQ(has, i < 8); // the 8 nearest
+      CHECK_EQ(has, i < size_t(kMost)); // the nearest
     }
     CHECK_EQ(count, EngineConfig::MAX_POINT_SHADOWS);
     CHECK_EQ(renderOf(engine).getPointShadowCount(), EngineConfig::MAX_POINT_SHADOWS);
+    CHECK_EQ(gpu::descOf(renderOf(engine).getRenderer().pointShadows()).layers, EngineConfig::MAX_POINT_SHADOWS);
     std::set<int> distinct(slots->begin(), slots->end());
     distinct.erase(-1);
-    CHECK_EQ(distinct.size(), size_t(8)); // each in its own slot
+    CHECK_EQ(distinct.size(), size_t(kMost)); // each in its own slot
   });
-  const auto before = std::make_shared<std::vector<int>>(10, -1);
+  const auto before = std::make_shared<std::vector<int>>(kLights, -1);
   steps.step(0, [&engine, slots, before]() {
     *before = *slots;
-    aimCamera(engine, glm::vec3(0.0f, 10.0f, -45.0f), glm::vec3(0.0f, 0.0f, 0.0f)); // now light 9 is the nearest
+    aimCamera(engine, glm::vec3(0.0f, 10.0f, -45.0f), glm::vec3(0.0f, 0.0f, 0.0f)); // now the last is the nearest
   });
   steps.step(3, [slots, before, chosen]() {
     chosen(*slots);
-    // The far end of the row now: lights 2 to 9 have shadows, 0 and 1 do not
+    // The far end of the row now: all have shadows but lights 0 and 1
     for (size_t i = 0; i < slots->size(); ++i)
       CHECK_EQ((*slots)[i] >= 0, i >= 2);
     // The ones that kept shadows kept their slots (no needless redraw of their cubes)
-    for (size_t i = 2; i < 8; ++i)
+    for (size_t i = 2; i < size_t(kMost); ++i)
       CHECK_EQ((*slots)[i], (*before)[i]);
   });
 }
@@ -316,7 +318,7 @@ TEST_CASE(clustered_light_shadows_off_and_cube_array_size) {
     const gpu::TextureDesc &desc =
         gpu::descOf(engine.getSystemManager().getSystem<RenderSystem>().getRenderer().pointShadows());
     CHECK(desc.kind == gpu::TextureKind::CubeArray);
-    CHECK_EQ(desc.layers, EngineConfig::MAX_POINT_SHADOWS);
+    CHECK_EQ(desc.layers, 8); // room for all of them is made when there are more
     CHECK_EQ(desc.width, lampShadowSize(ShadowQuality::Medium));
   });
 }

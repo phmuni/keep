@@ -2,6 +2,7 @@
 // with the parent it follows), a range, no per-light ambient; and the migration of scene files of format 1.
 
 #include "components/camera.h"
+#include "components/cubemap.h"
 #include "components/light.h"
 #include "components/lightPlacement.h"
 #include "components/transform.h"
@@ -441,55 +442,248 @@ TEST_CASE(light_area_sun_turns_the_shadow_too) {
   });
 }
 
-// The farthest shadows, drawn every other frame, are where they are drawn every frame
-TEST_CASE(light_far_sun_shadows_every_other_frame) {
-  const std::string dir = testing::tempDir("far_shadows");
-  auto triangles = std::make_shared<std::vector<int>>();
+// The sun's shadows are kept, tile by tile, as the camera walks and turns: what is seen is the same as if they were all
+// drawn anew, with little drawn in each frame; and so it is with something moving through them
+TEST_CASE(light_sun_shadows_are_kept_as_the_camera_moves) {
+  const std::string dir = testing::tempDir("walking_shadows");
   auto &render = engine.getSystemManager().getSystem<RenderSystem>();
+  auto most = std::make_shared<int>(0);
+  const auto walk = [&engine](int frame) {
+    // Far enough for every map to have gone around its texture, and across the world's middle
+    const float x = -60.0f + 1.5f * static_cast<float>(frame), turn = 0.03f * static_cast<float>(frame);
+    engine.get<Camera>(engine.find("TestCamera").id())
+        .lookAt(glm::vec3(x, 5.0f, 3.0f), glm::vec3(x + 10.0f * std::cos(turn), 1.0f, 3.0f + 10.0f * std::sin(turn)));
+    engine.get<Transform>(engine.find("Mover").id()).position =
+        glm::vec3(x + 6.0f * std::cos(turn), 1.0f, 3.0f + 6.0f * std::sin(turn));
+  };
+  steps.step(0, [&engine, walk]() {
+    engine.setWindowSize(640, 360);
+    engine.entities()
+        .create("Sun")
+        .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
+        .withLight(Light::directional(glm::vec3(-0.6f, -1.0f, 0.3f)))
+        .build();
+    engine.create("Ground", Desc("models/box/box.obj").at(0, -0.5f, 0).size(400, 1, 400));
+    std::mt19937 random(5);
+    std::uniform_real_distribution<float> unit(0.0f, 1.0f);
+    for (int i = 0; i < 260; ++i) {
+      const float x = -110.0f + 220.0f * unit(random), z = -50.0f + 100.0f * unit(random);
+      engine.create("Pillar", Desc("models/box/box.obj").at(x, 2, z).size(0.6f, 4, 0.6f));
+    }
+    engine.create("Mover", Desc("models/sphere/sphere.obj"));
+    walk(0);
+  });
+  steps.step(2, [&render]() { render.setLazyShadows(true); });
+  for (int frame = 1; frame <= 80; ++frame)
+    steps.step(1, [&engine, &render, walk, most, dir, frame]() {
+      if (frame > 4)
+        *most = std::max(*most, render.getShadowTriangles());
+      walk(frame);
+      if (frame % 20 == 0)
+        engine.captureScreenshot(dir + "/kept" + std::to_string(frame) + ".bmp");
+    });
+  steps.step(1, [&render]() { render.setLazyShadows(false); });
+  for (int frame = 20; frame <= 80; frame += 20) {
+    steps.step(1, [walk, frame]() { walk(frame); });
+    steps.step(1, [&engine, &render, dir, frame]() {
+      render.resetCaches();
+      engine.captureScreenshot(dir + "/anew" + std::to_string(frame) + ".bmp");
+    });
+  }
+  steps.step(1, [&engine, dir, most]() {
+    CHECK(*most > 0);
+    for (int frame = 20; frame <= 80; frame += 20) {
+      const Shot kept = readShot(engine, dir + "/kept" + std::to_string(frame) + ".bmp");
+      const Shot anew = readShot(engine, dir + "/anew" + std::to_string(frame) + ".bmp");
+      CHECK(!kept.pixels.empty() && kept.pixels.size() == anew.pixels.size());
+      size_t different = 0;
+      for (size_t i = 0; i < std::min(kept.pixels.size(), anew.pixels.size()); ++i)
+        different += glm::distance(kept.pixels[i], anew.pixels[i]) > 6.0f ? 1 : 0;
+      CHECK(different < 12); // (of 230400: the edge of a shadow falls to one texel or the next)
+    }
+  });
+}
+
+// Walking on, the sun's kept shadows draw a small part of what they do at first
+TEST_CASE(light_kept_sun_shadows_draw_little_while_walking) {
+  auto &render = engine.getSystemManager().getSystem<RenderSystem>();
+  auto whole = std::make_shared<int>(0), walking = std::make_shared<int>(0);
+  const auto walk = [&engine](int frame) {
+    const float x = -10.0f + 0.05f * static_cast<float>(frame);
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(x, 2.0f, 0.0f), glm::vec3(x + 10, 1.0f, 2.0f));
+  };
+  steps.step(0, [&engine, walk]() {
+    engine.setWindowSize(640, 360);
+    engine.entities()
+        .create("Sun")
+        .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
+        .withLight(Light::directional(glm::vec3(-0.6f, -1.0f, 0.3f)))
+        .build();
+    for (int i = 0; i < 400; ++i)
+      engine.create("Pillar",
+                    Desc("models/box/box.obj")
+                        .at(-40.0f + 4.0f * static_cast<float>(i % 20), 1, -40.0f + 4.0f * static_cast<float>(i / 20))
+                        .size(0.5f, 2, 0.5f));
+    walk(0);
+  });
+  steps.step(3, [&render]() {
+    render.resetCaches();
+    render.setLazyShadows(true);
+  });
+  steps.step(1, [&render, whole]() { *whole = render.getShadowTriangles(); });
+  steps.step(60, [] {});
+  for (int frame = 1; frame <= 60; ++frame)
+    steps.step(1, [&render, walk, walking, frame]() {
+      *walking += render.getShadowTriangles();
+      walk(frame);
+    });
+  steps.step(0, [whole, walking]() {
+    CHECK(*whole > 1000);
+    CHECK(*walking > 0);
+    CHECK(*walking / 60 < *whole / 4);
+  });
+}
+
+// The kept maps hold nothing they should not after what else can happen to them: something moving goes away, the sun
+// turns and stops, a probe is captured with the same maps
+TEST_CASE(light_kept_sun_shadows_after_other_changes) {
+  const std::string dir = testing::tempDir("shadow_changes");
+  auto &render = engine.getSystemManager().getSystem<RenderSystem>();
+  auto frame = std::make_shared<int>(0);
+  const auto move = [&engine, frame]() {
+    ++*frame;
+    for (const char *name : {"First", "Second"})
+      if (GameEntity mover = engine.find(name))
+        mover.setPosition(mover.position() + glm::vec3(0.07f, 0.0f, 0.03f));
+  };
+  // As it is seen, then with everything drawn anew
+  const auto compare = [&](const std::string &name) {
+    steps.step(0, [&engine, dir, name]() { engine.captureScreenshot(dir + "/" + name + "_kept.bmp"); });
+    steps.step(1, [&engine, &render, dir, name]() {
+      render.resetCaches();
+      engine.captureScreenshot(dir + "/" + name + "_anew.bmp");
+    });
+    steps.step(1, [&engine, dir, name]() {
+      const Shot kept = readShot(engine, dir + "/" + name + "_kept.bmp");
+      const Shot anew = readShot(engine, dir + "/" + name + "_anew.bmp");
+      if (kept.pixels.empty() || kept.pixels != anew.pixels)
+        testing::context().fail("the kept shadows differ: " + name);
+    });
+  };
   steps.step(0, [&engine]() {
     engine.setWindowSize(640, 360);
-    Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
-    camera.lookAt(glm::vec3(0.0f, 20.0f, 0.0f), glm::vec3(0.0f, 0.0f, -45.0f));
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 8.0f, 8.0f), glm::vec3(0.0f));
     engine.entities()
         .create("Sun")
         .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
         .withLight(Light::directional(glm::vec3(-0.6f, -1.0f, 0.0f)))
         .build();
-    engine.create("Ground", Desc("models/box/box.obj").at(0, -0.5f, -50).size(200, 1, 200));
-    for (int i = 0; i < 5; ++i)
-      engine.create("Pillar", Desc("models/box/box.obj").at(-12.0f + 6.0f * i, 3, -38).size(2, 6, 2));
-    // Under the ground, where it casts nothing to be seen: while something moves the maps are drawn again
-    engine.create("Mover", Desc("models/box/box.obj").at(0, -3, -38));
+    engine.create("Ground", Desc("models/box/box.obj").at(0, -0.5f, 0).size(40, 1, 40));
+    engine.create("Pillar", Desc("models/box/box.obj").at(0, 1, 0).size(1, 2, 1));
+    engine.create("First", Desc("models/box/box.obj").at(-3, 1, 0).size(0.7f));
+    engine.create("Second", Desc("models/sphere/sphere.obj").at(2, 1, 2).size(0.7f));
   });
-  const auto move = [&engine]() { engine.get<Transform>(engine.find("Mover").id()).position.x += 0.1f; };
-  steps.step(4, [&engine, dir]() { engine.captureScreenshot(dir + "/each.bmp"); });
-  steps.step(2, [&render, move]() {
-    render.setFarShadowsEveryOther(true);
+  for (int i = 0; i < 8; ++i)
+    steps.step(1, move);
+  steps.step(1, [&engine, move]() {
+    engine.find("First").destroy();
     move();
   });
+  steps.step(1, move);
+  compare("one_gone");
+
   for (int i = 0; i < 4; ++i)
-    steps.step(1, [&render, triangles, move]() {
-      triangles->push_back(render.getShadowTriangles());
+    steps.step(1, move);
+  steps.step(1, [&engine]() { engine.find("Second").setCastShadows(false); });
+  steps.step(1, [] {});
+  compare("casts_none");
+
+  steps.step(1, [&engine]() { engine.find("Second").setCastShadows(true); });
+  for (int i = 0; i < 6; ++i)
+    steps.step(1, [&engine, move, i]() {
+      engine.get<Light>(engine.find("Sun").id()).direction = glm::vec3(-0.6f + 0.1f * i, -1.0f, 0.1f * i);
       move();
     });
-  steps.step(1, [&engine, dir, move]() {
-    engine.captureScreenshot(dir + "/a.bmp");
-    move();
+  steps.step(1, move);
+  compare("sun_turned");
+
+  steps.step(4, [&engine, &render]() {
+    GameEntity probe = engine.create("Probe", Desc().at(0, 2, 2));
+    engine.getComponentManager().addInPlace<Cubemap>(probe.id()).resolution = 64;
+    CHECK(render.captureProbe(engine.getSystemManager(), engine.getComponentManager(), probe.id()).has_value());
   });
-  steps.step(1, [&engine, dir]() { engine.captureScreenshot(dir + "/b.bmp"); });
-  steps.step(2, [&engine, dir, triangles]() {
-    CHECK((*triangles)[0] != (*triangles)[1]);
-    CHECK_EQ((*triangles)[0], (*triangles)[2]);
-    CHECK_EQ((*triangles)[1], (*triangles)[3]);
-    const Shot each = readShot(engine, dir + "/each.bmp");
-    for (const std::string name : {"/a.bmp", "/b.bmp"}) {
-      const Shot other = readShot(engine, dir + name);
-      CHECK_EQ(each.pixels.size(), other.pixels.size());
-      size_t different = 0;
-      for (size_t i = 0; i < std::min(each.pixels.size(), other.pixels.size()); ++i)
-        different += glm::distance(each.pixels[i], other.pixels[i]) > 4.0f ? 1 : 0;
-      CHECK_EQ(different, size_t(0));
-    }
+  steps.step(1, [] {});
+  compare("probe_captured");
+}
+
+// A custom shader can take a model's shadow anywhere: it is not cut at the edges of where the model would be
+TEST_CASE(light_kept_sun_shadows_of_a_shader_that_moves) {
+  const std::string dir = testing::tempDir("shader_shadow");
+  const std::string shader = dir + "/aside.glsl";
+  std::ofstream(shader) << "void vertex(inout VertexData v) { v.position.x += 5.0; }\n";
+  auto &render = engine.getSystemManager().getSystem<RenderSystem>();
+  steps.step(0, [&engine, shader]() {
+    engine.setWindowSize(640, 360);
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 9.0f, 9.0f), glm::vec3(0.0f));
+    engine.entities()
+        .create("Sun")
+        .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
+        .withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.6f)))
+        .build();
+    engine.create("Ground", Desc("models/box/box.obj").at(0, -0.5f, 0).size(40, 1, 40));
+    engine.create("Aside", Desc("models/box/box.obj").at(-2, 2, 0)).setShader(shader);
+  });
+  steps.step(20, [&engine, dir]() { engine.captureScreenshot(dir + "/kept.bmp"); });
+  steps.step(1, [&engine, &render, dir]() {
+    render.resetCaches();
+    engine.captureScreenshot(dir + "/anew.bmp");
+  });
+  steps.step(1, [&engine, dir]() {
+    const Shot kept = readShot(engine, dir + "/kept.bmp"), anew = readShot(engine, dir + "/anew.bmp");
+    CHECK(!kept.pixels.empty() && kept.pixels == anew.pixels);
+    CHECK(brightness(kept.at(glm::vec3(3.0f, 0.0f, 1.3f))) < brightness(kept.at(glm::vec3(-2.0f, 0.0f, 1.3f))) * 0.8f);
+  });
+}
+
+// What moves near a lamp is drawn over its kept scenery, and leaves nothing behind
+TEST_CASE(light_lamp_shadows_follow_what_moves) {
+  const std::string dir = testing::tempDir("lamp_mover");
+  auto &render = engine.getSystemManager().getSystem<RenderSystem>();
+  auto first = std::make_shared<int>(0);
+  steps.step(0, [&engine]() {
+    engine.setWindowSize(640, 360);
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 7.0f, 7.0f), glm::vec3(0.0f));
+    engine.entities()
+        .create("Lamp")
+        .withTransform(glm::vec3(0.0f, 4.0f, 0.0f), glm::vec3(0.0f))
+        .withLight(Light::point(glm::vec3(1.0f), 6.0f).withRange(14.0f).withShadows(14.0f))
+        .build();
+    engine.create("Ground", Desc("models/box/box.obj").at(0, -0.5f, 0).size(20, 1, 20));
+    engine.create("Pillar", Desc("models/box/box.obj").at(-3, 1, 0).size(0.6f, 2, 0.6f));
+    engine.create("Mover", Desc("models/box/box.obj").at(1, 1, -1).size(0.6f));
+  });
+  steps.step(4, [&render]() { render.resetCaches(); });
+  steps.step(1, [&render, first]() { *first = render.getShadowTriangles(); });
+  for (int i = 1; i <= 20; ++i)
+    steps.step(1, [&engine, &render, first, i]() {
+      if (i > 3)
+        CHECK(render.getShadowTriangles() < *first); // the ground and the pillar are not drawn again
+      engine.get<Transform>(engine.find("Mover").id()).position = glm::vec3(1.0f + 0.1f * i, 1.0f, -1.0f + 0.1f * i);
+    });
+  steps.step(1, [&engine, dir]() { engine.captureScreenshot(dir + "/kept.bmp"); });
+  steps.step(20, [&engine, &render, dir]() { // it has stopped: it is part of the scenery
+    CHECK_EQ(render.getPointShadowUpdates(), 0);
+    engine.captureScreenshot(dir + "/stopped.bmp");
+  });
+  steps.step(1, [&engine, &render, dir]() {
+    render.resetCaches();
+    engine.captureScreenshot(dir + "/anew.bmp");
+  });
+  steps.step(1, [&engine, dir]() {
+    const Shot anew = readShot(engine, dir + "/anew.bmp");
+    CHECK(!anew.pixels.empty());
+    CHECK(readShot(engine, dir + "/kept.bmp").pixels == anew.pixels);
+    CHECK(readShot(engine, dir + "/stopped.bmp").pixels == anew.pixels);
   });
 }
 
@@ -812,7 +1006,7 @@ TEST_CASE(light_shadow_quality) {
     steps.step(1, [&engine, &render, quality, dir]() {
       CHECK_EQ(render.getSunShadowUpdates(), EngineConfig::SHADOW_CASCADES);
       CHECK_EQ(render.getPointShadowUpdates(), 1);
-      CHECK_EQ(gpu::descOf(render.getRenderer().sunShadows()).width, sunShadowSize(quality));
+      CHECK_EQ(gpu::descOf(render.getRenderer().sunShadows()).width, sunShadowMapSize(quality));
       CHECK_EQ(gpu::descOf(render.getRenderer().pointShadows()).width, lampShadowSize(quality));
       const Shot shot = readShot(engine, dir + "/seen.bmp");
       CHECK(brightness(shot.at(glm::vec3(-1.2f, 0.0f, 0.0f))) <
@@ -820,4 +1014,85 @@ TEST_CASE(light_shadow_quality) {
     });
     steps.step(24, [] {});
   }
+}
+
+// A lamp's shadows are as detailed as its map can show, and not drawn again for a change of detail alone more than one
+// face of a lamp a frame
+TEST_CASE(light_lamp_shadows_wait_their_turn_for_a_new_level) {
+  auto &render = engine.getSystemManager().getSystem<RenderSystem>();
+  auto updates = std::make_shared<std::vector<int>>();
+  constexpr int kLamps = 4;
+  const auto look = [&engine](float far) {
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 2.0f, far), glm::vec3(0.0f));
+  };
+  steps.step(0, [&engine, look]() {
+    engine.setWindowSize(640, 360);
+    look(5.0f);
+    for (int i = 0; i < kLamps; ++i) {
+      const float x = -4.5f + 3.0f * i;
+      engine.entities()
+          .create("Lamp")
+          .withTransform(glm::vec3(x, 0.9f, 0.0f), glm::vec3(0.0f))
+          .withLight(Light::point(glm::vec3(1.0f), 1.0f).withRange(1.4f).withShadows(1.4f))
+          .build();
+      engine.create("Ball", Desc("models/sphere/sphere.obj").at(x, 0, 0).size(0.5f));
+    }
+  });
+  steps.step(20, [&render, look]() {
+    CHECK_EQ(render.getPointShadowCount(), kLamps);
+    CHECK_EQ(render.getPointShadowUpdates(), 0); // nothing moves
+    render.setLazyShadows(true);
+    look(90.0f);
+  });
+  for (int i = 0; i < kLamps * 6 + 3; ++i)
+    steps.step(1, [&render, updates]() { updates->push_back(render.getPointShadowUpdates()); });
+  steps.step(0, [&render, updates]() {
+    int all = 0;
+    for (int each : *updates) {
+      CHECK(each <= 1);
+      all += each;
+    }
+    CHECK(all >= kLamps && all <= kLamps * 6); // each face it is seen in had its turn
+    CHECK_EQ(updates->back(), 0);
+  });
+  // What moves does not wait
+  steps.step(0, [&engine]() {
+    for (GameEntity &ball : engine.findAll("Ball"))
+      ball.setPosition(ball.position() + glm::vec3(0.0f, 0.05f, 0.0f));
+  });
+  steps.step(1, [&render]() { CHECK_EQ(render.getPointShadowUpdates(), kLamps); });
+}
+
+TEST_CASE(light_models_that_cast_no_shadow) {
+  const std::string file = testing::tempDir("no_caster") + "/scene.json";
+  auto &render = engine.getSystemManager().getSystem<RenderSystem>();
+  steps.step(0, [&engine]() {
+    engine.setWindowSize(640, 360);
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 8.0f, 8.0f), glm::vec3(0.0f));
+    engine.entities()
+        .create("Sun")
+        .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
+        .withLight(Light::directional(glm::vec3(-0.6f, -1.0f, 0.0f)))
+        .build();
+    GameEntity crate = engine.create("Crate", Desc("models/box/box.obj").at(0, 1, 0));
+    CHECK(crate.castsShadows());
+  });
+  steps.step(1, [&render]() { render.resetCaches(); }); // nothing moves: they would not be drawn again
+  steps.step(1, [&engine, &render]() {
+    CHECK(render.getShadowTriangles() > 0);
+    engine.find("Crate").setCastShadows(false);
+    CHECK(!engine.find("Crate").castsShadows());
+  });
+  steps.step(1, [&render]() { render.resetCaches(); });
+  steps.step(1, [&engine, &render, file]() {
+    CHECK_EQ(render.getShadowTriangles(), 0);
+    engine.create("Other", Desc("models/box/box.obj").at(3, 1, 0));
+    CHECK(testing::saveWholeScene(engine, file));
+    engine.loadScene(file);
+  });
+  steps.until([&engine]() { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  steps.step(1, [&engine]() {
+    CHECK(!engine.find("Crate").castsShadows());
+    CHECK(engine.find("Other").castsShadows());
+  });
 }

@@ -46,6 +46,7 @@ struct CascadeData {
   glm::mat4 matrix{1.0f};
   float end = 0.0f;
   float texel = 0.0f;
+  float bias = 0.0f;
 };
 
 struct SkyLightData {
@@ -409,6 +410,10 @@ struct SsrData { // ssr.frag, by address
   float intensity = 0.0f;
   float near = 0.1f;
   int frame = 0;
+};
+struct ShadowTilesPush {
+  gpu::Texture kept;
+  int layer = 0;
 };
 struct SsrUpsamplePush {
   gpu::Texture reflections;

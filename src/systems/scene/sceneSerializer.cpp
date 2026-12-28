@@ -758,6 +758,8 @@ std::optional<SceneSerializer::json> SceneSerializer::saveModel(Entity entity) c
     data["occluder"] = "never";
   if (!model->occludable)
     data["occludable"] = false;
+  if (!model->castShadows)
+    data["castShadows"] = false;
   if (model->staticMode != StaticMode::Auto)
     data["static"] = model->staticMode == StaticMode::Yes;
   if (model->impostor != ImpostorMode::Auto)
@@ -863,6 +865,7 @@ void SceneSerializer::loadModel(Entity entity, const json &data) {
                          : occluder == "never" ? OccluderMode::Never
                                                : OccluderMode::Auto;
   loadedModel.occludable = data.value("occludable", true);
+  loadedModel.castShadows = data.value("castShadows", true);
   if (data.contains("static"))
     loadedModel.staticMode = data.at("static").get<bool>() ? StaticMode::Yes : StaticMode::No;
   if (data.contains("impostor"))

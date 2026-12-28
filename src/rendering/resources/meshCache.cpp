@@ -12,9 +12,9 @@ namespace fs = std::filesystem;
 
 constexpr char kMagic[8] = {'M', 'E', 'S', 'H', 'C', 'A', 'C', 'H'};
 // Bump when the layout below or what a loader produces changes, so old entries are parsed again
-// 8: how many levels of detail were asked for; 5: levels of detail after the materials; 4: PBR materials (metallic,
-// roughness, occlusion) instead of specular and shininess
-constexpr uint32_t kVersion = 8;
+// 9: the levels' own vertices; 8: how many levels of detail were asked for; 5: levels of detail after the materials; 4:
+// PBR materials (metallic, roughness, occlusion) instead of specular and shininess
+constexpr uint32_t kVersion = 10;
 // The cache is binary-identical only for this layout of Vertex
 constexpr uint32_t kVertexSize = sizeof(Vertex);
 
@@ -73,10 +73,12 @@ bool read(const std::string &sourcePath, MeshData &data) {
     return false;
 
   MeshData loaded;
-  bool ok = reader.array(loaded.vertices) && reader.array(loaded.indices);
+  bool ok = reader.array(loaded.vertices) && reader.array(loaded.lodVertices) && reader.array(loaded.indices);
+  for (size_t i = 0; ok && i < loaded.lodVertices.size(); ++i)
+    ok = loaded.lodVertices[i].of < loaded.vertices.size();
   // Every index must name a vertex: the GPU, picking and physics read them as positions
   for (size_t i = 0; ok && i < loaded.indices.size(); ++i)
-    ok = loaded.indices[i] < loaded.vertices.size();
+    ok = loaded.indices[i] < loaded.vertices.size() + loaded.lodVertices.size();
 
   uint64_t submeshCount = 0;
   ok = ok && reader.value(submeshCount);
@@ -139,6 +141,10 @@ bool read(const std::string &sourcePath, MeshData &data) {
       ok = ok && static_cast<uint64_t>(part.start) + part.count <= loaded.indices.size();
     loaded.lods.push_back(std::move(lod));
   }
+  // Only the levels use the vertices made for them
+  const size_t whole = loaded.lods.empty() ? loaded.indices.size() : loaded.lods.front().range.start;
+  for (size_t i = 0; ok && i < whole; ++i)
+    ok = loaded.indices[i] < loaded.vertices.size();
 
   if (!ok) {
     LOG_W("[MeshCache] Damaged entry for %s; parsing the file", sourcePath.c_str());
@@ -159,6 +165,7 @@ void write(const std::string &sourcePath, const MeshData &data) {
   writer.value(kVertexSize);
   writer.value(stamp);
   writer.array(data.vertices);
+  writer.array(data.lodVertices);
   writer.array(data.indices);
 
   writer.value(static_cast<uint64_t>(data.submeshes.size()));

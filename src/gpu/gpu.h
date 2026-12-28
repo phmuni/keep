@@ -114,7 +114,8 @@ void generateMipmaps(Texture texture);
 // Shaders see levels from this one on; for a texture whose larger ones are still to come
 void setFirstLevel(Texture texture, int level);
 // A level of one's first layer over `layer` of the other, stretched to its size
-void copy(Texture from, Texture to, Filter filter = Filter::Nearest, int layer = 0, int fromLevel = 0);
+void copy(Texture from, Texture to, Filter filter = Filter::Nearest, int layer = 0, int fromLevel = 0,
+          int fromLayer = 0);
 // Waits for the GPU. The pixels of a level in the texture's own format, rows packed tight.
 std::vector<uint8_t> read(Texture texture, int level = 0, int layer = 0);
 // The same in two steps, to do without the wait: the second does not have to once isDone(reading.work)

@@ -21,7 +21,9 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <memory>
+#include <nlohmann/json.hpp>
 #include <set>
 #include <tuple>
 #include <vector>
@@ -410,6 +412,7 @@ TEST_CASE(lod_entities_at_one_level_share_a_draw_and_levels_make_draws) {
   auto baseline = std::make_shared<int>(0);
   steps.step(0, [&engine, spheres]() {
     plainScene(engine);
+    engine.graphics().setOcclusionCulling(false); // one is to come in front of the others
     spheres->push_back(engine.create("A", Desc(kSphere).at(-1, 0, -60)));
   });
   steps.step(3, [&engine, baseline]() { *baseline = statsOf(engine).drawCalls; });
@@ -656,4 +659,179 @@ TEST_CASE(lod_a_surface_its_shader_moves_keeps_its_vertices_near) {
     placeAt(engine, *waves, 400.0f);
   });
   steps.step(3, [&engine, waves]() { CHECK(engine.get<Model>(waves->id()).lodLevel > 0); });
+}
+
+namespace {
+constexpr int kLeaves = 1200;
+enum class Cut { Leaves, Solid, Fence, TwoSided };
+
+// A crown of leaves: cards of two triangles, facing all ways within a ball of 3 units, their picture cut out. Or the
+// same with no cut-out, a fence (as many upright panels in a row), or each leaf twice, its back on its own.
+std::string writeCrown(const std::string &file, Cut cut = Cut::Leaves) {
+  const bool cutOut = cut != Cut::Solid;
+  std::vector<float> positions, normals, uvs;
+  std::vector<uint32_t> indices;
+  for (int leaf = 0; leaf < kLeaves; ++leaf) {
+    const int i = cut == Cut::TwoSided ? leaf / 2 * 2 : leaf;
+    const float turn = 2.399963f * i, height = 1.0f - 2.0f * (i + 0.5f) / kLeaves,
+                flat = std::sqrt(1 - height * height);
+    const glm::vec3 out(flat * std::cos(turn), height, flat * std::sin(turn));
+    glm::vec3 center = out * (1.5f + 1.5f * float(i * 7 % 13) / 13.0f);
+    glm::vec3 right = glm::normalize(glm::cross(out, glm::vec3(0.1f, 1.0f, 0.2f))) * 0.15f,
+              up = glm::normalize(glm::cross(right, out)) * 0.15f;
+    if (cut == Cut::Fence) {
+      center = glm::vec3(i * 0.005f - 3.0f, 0.0f, 0.0f);
+      right = glm::vec3(0.0025f, 0.0f, 0.0f);
+      up = glm::vec3(0.0f, 1.0f, 0.0f);
+    }
+    if (leaf != i)
+      right = -right; // faces the other way, in the same place
+    const uint32_t first = static_cast<uint32_t>(positions.size() / 3);
+    for (const glm::vec2 corner : {glm::vec2(0, 0), glm::vec2(1, 0), glm::vec2(1, 1), glm::vec2(0, 1)}) {
+      const glm::vec3 at = center + right * (corner.x * 2 - 1) + up * (corner.y * 2 - 1);
+      positions.insert(positions.end(), {at.x, at.y, at.z});
+      normals.insert(normals.end(), {out.x, out.y, out.z});
+      uvs.insert(uvs.end(), {corner.x, corner.y});
+    }
+    indices.insert(indices.end(), {first, first + 1, first + 2, first, first + 2, first + 3});
+  }
+  std::string bin;
+  nlohmann::json views = nlohmann::json::array();
+  const auto add = [&](const void *data, size_t bytes) {
+    views.push_back({{"buffer", 0}, {"byteOffset", bin.size()}, {"byteLength", bytes}});
+    bin.append(static_cast<const char *>(data), bytes);
+  };
+  add(positions.data(), positions.size() * 4);
+  add(normals.data(), normals.size() * 4);
+  add(uvs.data(), uvs.size() * 4);
+  add(indices.data(), indices.size() * 4);
+  const int vertices = kLeaves * 4;
+  nlohmann::json json = {
+      {"asset", {{"version", "2.0"}}},
+      {"scene", 0},
+      {"scenes", {{{"nodes", {0}}}}},
+      {"nodes", {{{"mesh", 0}}}},
+      {"materials", {{{"name", "leaves"}, {"alphaMode", cutOut ? "MASK" : "OPAQUE"}, {"doubleSided", true}}}},
+      {"meshes",
+       {{{"primitives",
+          {{{"attributes", {{"POSITION", 0}, {"NORMAL", 1}, {"TEXCOORD_0", 2}}}, {"indices", 3}, {"material", 0}}}}}}},
+      {"accessors",
+       {{{"bufferView", 0},
+         {"componentType", 5126},
+         {"count", vertices},
+         {"type", "VEC3"},
+         {"min", {-4, -4, -4}},
+         {"max", {4, 4, 4}}},
+        {{"bufferView", 1}, {"componentType", 5126}, {"count", vertices}, {"type", "VEC3"}},
+        {{"bufferView", 2}, {"componentType", 5126}, {"count", vertices}, {"type", "VEC2"}},
+        {{"bufferView", 3}, {"componentType", 5125}, {"count", kLeaves * 6}, {"type", "SCALAR"}}}},
+      {"bufferViews", views},
+      {"buffers", {{{"byteLength", bin.size()}}}}};
+  std::string text = json.dump();
+  text.resize((text.size() + 3) / 4 * 4, ' ');
+  std::ofstream out(file, std::ios::binary);
+  const auto word = [&](uint32_t value) { out.write(reinterpret_cast<const char *>(&value), 4); };
+  word(0x46546C67), word(2), word(static_cast<uint32_t>(28 + text.size() + bin.size()));
+  word(static_cast<uint32_t>(text.size())), word(0x4E4F534A);
+  out << text;
+  word(static_cast<uint32_t>(bin.size())), word(0x004E4942);
+  out << bin;
+  return file;
+}
+
+// The area of the triangles of a range, whose vertices may be the levels' own
+float areaOf(const MeshData &data, uint32_t start, uint32_t count) {
+  const auto at = [&](uint32_t index) {
+    const uint32_t vertex = data.indices[index];
+    return vertex < data.vertices.size() ? data.vertices[vertex].position
+                                         : data.lodVertices.at(vertex - data.vertices.size()).position;
+  };
+  float area = 0.0f;
+  for (uint32_t i = start; i + 2 < start + count; i += 3)
+    area += 0.5f * glm::length(glm::cross(at(i + 1) - at(i), at(i + 2) - at(i)));
+  return area;
+}
+} // namespace
+
+// Leaves cannot be simplified: the levels draw fewer of them, larger, and the crown stays as full
+TEST_CASE(lod_leaves_get_fewer_and_larger) {
+  const std::string dir = testing::tempDir("lod_leaves");
+  const MeshData crown = Mesh::parse(writeCrown(dir + "/crown.glb"));
+  CHECK(crown.loaded);
+  CHECK(crown.lods.size() >= 2);
+  CHECK(!crown.lodVertices.empty());
+  const uint32_t base = kLeaves * 6;
+  const float full = areaOf(crown, 0, base);
+  uint32_t before = kLeaves * 2;
+  for (const MeshLod &lod : crown.lods) {
+    CHECK(lod.triangles < before);
+    before = lod.triangles;
+    CHECK_EQ(lod.triangles % 2, 0u); // whole cards
+    CHECK_NEAR(areaOf(crown, lod.range.start, lod.range.count) / full, 1.0f, 0.1f);
+  }
+  CHECK(before <= kLeaves / 2); // the last has a quarter of them at most
+  for (const LodVertex &vertex : crown.lodVertices) {
+    CHECK(vertex.of < crown.vertices.size());
+    if (glm::length(vertex.position) > 4.0f) {
+      CHECK(false); // out of the crown
+      break;
+    }
+  }
+  // What picking and physics use is the original
+  CHECK_EQ(crown.collisionIndices.size(), size_t(base));
+
+  // The same from the cache
+  const MeshData again = Mesh::parse(dir + "/crown.glb");
+  CHECK(again.fromCache);
+  CHECK(again.indices == crown.indices);
+  CHECK_EQ(again.lodVertices.size(), crown.lodVertices.size());
+  for (size_t i = 0; i < std::min(again.lodVertices.size(), crown.lodVertices.size()); ++i)
+    if (again.lodVertices[i].of != crown.lodVertices[i].of ||
+        again.lodVertices[i].position != crown.lodVertices[i].position) {
+      CHECK(false);
+      break;
+    }
+
+  // Cards without a cut-out picture are not leaves
+  CHECK(Mesh::parse(writeCrown(dir + "/cards.glb", Cut::Solid)).lodVertices.empty());
+  // Nor are the panels of a fence: one gone would be missed
+  CHECK(Mesh::parse(writeCrown(dir + "/fence.glb", Cut::Fence)).lodVertices.empty());
+
+  // A leaf's two sides go or stay together
+  const MeshData twoSided = Mesh::parse(writeCrown(dir + "/sides.glb", Cut::TwoSided));
+  CHECK(!twoSided.lods.empty());
+  for (const MeshLod &lod : twoSided.lods) {
+    std::map<std::tuple<float, float, float>, int> sides;
+    for (uint32_t i = lod.range.start; i + 5 < lod.range.start + lod.range.count; i += 6) {
+      const auto at = [&](uint32_t k) {
+        return twoSided.lodVertices.at(twoSided.indices[k] - twoSided.vertices.size()).position;
+      };
+      const glm::vec3 middle = glm::round((at(i) + at(i + 2)) * 500.0f);
+      ++sides[{middle.x, middle.y, middle.z}];
+    }
+    const auto alone = std::count_if(sides.begin(), sides.end(), [](const auto &side) { return side.second % 2; });
+    CHECK(alone * 20 <= int(sides.size())); // (rounding may part a few)
+  }
+}
+
+TEST_CASE(lod_a_far_crown_is_as_full) {
+  const std::string dir = testing::tempDir("lod_crown");
+  const std::string file = writeCrown(dir + "/crown.glb");
+  auto tree = std::make_shared<GameEntity>();
+  auto fine = std::make_shared<Mask>(), coarse = std::make_shared<Mask>();
+  steps.step(0, [&engine, tree, file]() {
+    plainScene(engine);
+    *tree = engine.create("Tree", Desc(file).at(0, 0, -45));
+    engine.get<Model>(tree->id()).lod = false;
+  });
+  steps.step(2, [&engine, tree]() { CHECK_EQ(engine.get<Model>(tree->id()).lodLevel, 0); });
+  shootMask(steps, engine, dir + "/fine.bmp", fine);
+  steps.step(0, [&engine, tree]() { engine.get<Model>(tree->id()).lod = true; });
+  steps.step(3, [&engine, tree]() { CHECK(engine.get<Model>(tree->id()).lodLevel >= 1); });
+  shootMask(steps, engine, dir + "/coarse.bmp", coarse);
+  steps.step(0, [fine, coarse]() {
+    const auto count = [](const Mask &mask) { return std::count(mask.inside.begin(), mask.inside.end(), 1); };
+    CHECK(count(*fine) > 100);
+    CHECK_NEAR(float(count(*coarse)) / float(count(*fine)), 1.0f, 0.15f);
+  });
 }

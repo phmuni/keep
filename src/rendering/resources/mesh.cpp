@@ -11,11 +11,13 @@
 #include "rendering/resources/modelImport.h"
 #include "rendering/resources/textureProcessing.h"
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cctype>
 #include <cstring>
 #include <filesystem>
 #include <future>
+#include <map>
 #include <meshoptimizer.h>
 #include <xatlas.h>
 
@@ -142,6 +144,8 @@ MeshData Mesh::parseFile(std::string filename) {
   data.boundsMin = boundsMin;
   data.boundsMax = boundsMax;
   buildCollisionGeometry(data, rest);
+  if (!data.animation && data.collisionIndices.size() / 3 > kMaxOccluderTriangles)
+    data.innerBlocks = innerBlocksOf(data.collisionVertices, data.collisionIndices);
   for (const glm::vec3 &position : rest)
     data.boundsRadius = glm::max(data.boundsRadius, glm::length(position - data.boundsCenter));
   if (data.animation)
@@ -212,6 +216,7 @@ void Mesh::upload(MeshData &data) {
   m_collisionVertices = std::move(data.collisionVertices);
   m_collisionIndices = std::move(data.collisionIndices);
   m_collisionSubmeshes = std::move(data.collisionSubmeshes);
+  m_innerBlocks = std::move(data.innerBlocks);
   static uint64_t lastCollisionId = 0; // (uploads are on the main thread only)
   m_collisionId = ++lastCollisionId;
 
@@ -221,19 +226,49 @@ void Mesh::upload(MeshData &data) {
   std::sort(m_drawOrder.begin(), m_drawOrder.end(),
             [&](uint32_t a, uint32_t b) { return m_submeshes[a].indexStart < m_submeshes[b].indexStart; });
 
-  m_vertices = gpu::createBuffer(data.vertices.size() * sizeof(Vertex), data.vertices.data(), "vertices");
-  m_indices = gpu::createBuffer(data.indices.size() * sizeof(uint32_t), data.indices.data(), "indices");
-  m_vertexCount = static_cast<uint32_t>(data.vertices.size());
-  ++m_revision;
-
-  // Skinned: joints and weights in a second buffer, so static meshes do not carry them
-  if (data.animation && data.skin.size() == data.vertices.size()) {
-    m_skin = gpu::createBuffer(data.skin.size() * sizeof(VertexSkin), data.skin.data(), "skin");
+  createGeometry(data, {});
+  if (m_skin)
     m_animation = std::move(data.animation);
-  }
 
   data.vertices = {};
   data.indices = {};
+  data.lodVertices = {};
+}
+
+bool Mesh::createGeometry(const MeshData &data, const std::vector<glm::vec2> &lightmapUvs) {
+  // One item per vertex, then what the levels' vertices take from the ones they are of
+  const auto create = [&](const auto &items, const char *name, const auto &changed) {
+    if (data.lodVertices.empty())
+      return gpu::OwnedBuffer(gpu::createBuffer(items.size() * sizeof(items[0]), items.data(), name));
+    auto all = items;
+    all.reserve(items.size() + data.lodVertices.size());
+    for (const LodVertex &vertex : data.lodVertices) {
+      all.push_back(items[vertex.of]);
+      changed(all.back(), vertex);
+    }
+    return gpu::OwnedBuffer(gpu::createBuffer(all.size() * sizeof(all[0]), all.data(), name));
+  };
+  const auto same = [](auto &, const LodVertex &) {};
+  // Skinned: joints and weights in a second buffer, so static meshes do not carry them
+  const bool skinned = data.animation && data.skin.size() == data.vertices.size();
+  gpu::OwnedBuffer vertices = create(data.vertices, "vertices",
+                                     [](Vertex &vertex, const LodVertex &moved) { vertex.position = moved.position; });
+  gpu::OwnedBuffer indices = gpu::createBuffer(data.indices.size() * sizeof(uint32_t), data.indices.data(), "indices");
+  gpu::OwnedBuffer skin, uvs;
+  if (skinned)
+    skin = create(data.skin, "skin", same);
+  if (!lightmapUvs.empty())
+    uvs = create(lightmapUvs, "lightmap uvs", same);
+  if (!vertices || !indices || (skinned && !skin) || (!lightmapUvs.empty() && !uvs))
+    return false;
+  m_vertices = std::move(vertices);
+  m_indices = std::move(indices);
+  m_skin = std::move(skin);
+  m_lightmapUvs = std::move(uvs);
+  m_vertexCount = static_cast<uint32_t>(data.vertices.size());
+  m_edges.reset();
+  ++m_revision;
+  return true;
 }
 
 namespace {
@@ -360,15 +395,11 @@ bool Mesh::applyLightmapUvs(const std::shared_ptr<const LightmapUvs> &uvs) {
   data.materials = m_mtlMaterials; // which parts are cut out
   generateLods(data);
 
+  if (!createGeometry(data, uvs->uvs))
+    return false;
   m_lods = std::move(data.lods);
   m_lodLevels = data.lodLevels;
-  m_vertexCount = static_cast<uint32_t>(data.vertices.size());
-  m_vertices = gpu::createBuffer(data.vertices.size() * sizeof(Vertex), data.vertices.data(), "vertices");
-  m_indices = gpu::createBuffer(data.indices.size() * sizeof(uint32_t), data.indices.data(), "indices");
-  m_lightmapUvs = gpu::createBuffer(uvs->uvs.size() * sizeof(glm::vec2), uvs->uvs.data(), "lightmap uvs");
-  m_edges.reset();
   m_lightmap = uvs;
-  ++m_revision;
   return true;
 }
 
@@ -397,14 +428,10 @@ bool Mesh::remakeLods() {
     return false;
   generateLods(data);
 
-  gpu::OwnedBuffer indices = gpu::createBuffer(data.indices.size() * sizeof(uint32_t), data.indices.data(), "indices");
-  if (!indices)
+  if (!createGeometry(data, m_lightmap ? m_lightmap->uvs : std::vector<glm::vec2>()))
     return false; // it keeps the levels it had
-  m_indices = std::move(indices);
   m_lodLevels = data.lodLevels;
   m_lods = std::move(data.lods);
-  m_edges.reset();
-  ++m_revision;
   return true;
 }
 
@@ -536,10 +563,167 @@ constexpr float kLodErrors[Mesh::kMaxLodLevels] = {0.0003f, 0.0007f, 0.0015f, 0.
 constexpr float kNormalWeight = 0.5f;
 constexpr float kUvWeight = 1.0f;
 constexpr float kSkinWeight = 1.0f;
+
+// The leaves of a tree, and whatever else is many separate cards with a picture cut out of them. Taking triangles from
+// a card would only tear it, so a level draws fewer of them, each larger, which covers as much.
+struct Cards {
+  // How much larger they get, a level after another
+  static constexpr float kGrowth[] = {1.25f, 1.6f, 2.1f, 2.8f};
+  struct Card {
+    std::vector<uint32_t> indices;
+    glm::vec3 center{0.0f};
+    float reach = 0.0f; // how far from its center it goes
+    float area = 0.0f;
+  };
+  std::vector<Card> cards; // in the order they are kept: the first of them, however many, are spread all over
+  float reach = 0.0f;      // of the one in the middle by size
+  float area = 0.0f;
+  int step = -1; // of kGrowth: what the last level kept has
+  std::vector<uint32_t> made[std::size(kGrowth)];
+};
+// What of a card's growth counts as straying from the shape: among the others, where one ends is not told
+constexpr float kCardError = 0.35f;
+constexpr size_t kMinCards = 48;
+constexpr float kLeastSpread = 0.002f; // of the ways they face: 1/27 when evenly all, 0 when on a plane
+
+Cards cardsOf(const MeshData &data, const Submesh &part) {
+  Cards result;
+  const uint32_t *indices = data.indices.data() + part.indexStart;
+  std::unordered_map<uint32_t, uint32_t> group; // the vertices that triangles join
+  const auto find = [&](uint32_t vertex) {
+    uint32_t root = group.try_emplace(vertex, vertex).first->second;
+    while (group[root] != root)
+      root = group[root];
+    for (uint32_t at = vertex; at != root;) {
+      uint32_t &up = group[at];
+      at = up;
+      up = root;
+    }
+    return root;
+  };
+  for (uint32_t i = 0; i + 2 < part.indexCount; i += 3) {
+    const uint32_t root = find(indices[i]);
+    group[find(indices[i + 1])] = root;
+    group[find(indices[i + 2])] = root;
+  }
+  // Two in the same place are one: the sides of a leaf when each is drawn on its own, or two that cross. Taken apart, a
+  // level could keep the fronts alone.
+  std::unordered_map<uint32_t, std::pair<glm::vec3, glm::vec3>> bounds;
+  for (uint32_t i = 0; i < part.indexCount; ++i) {
+    const glm::vec3 &at = data.vertices[indices[i]].position;
+    const auto [it, added] = bounds.try_emplace(find(indices[i]), at, at);
+    it->second = {glm::min(it->second.first, at), glm::max(it->second.second, at)};
+  }
+  std::map<std::array<float, 3>, uint32_t> centers;
+  for (uint32_t i = 0; i + 2 < part.indexCount; i += 3)
+    if (const uint32_t root = find(indices[i]); bounds.count(root)) {
+      const glm::vec3 center = (bounds[root].first + bounds[root].second) * 0.5f;
+      bounds.erase(root);
+      if (const auto [it, added] = centers.try_emplace({center.x, center.y, center.z}, root); !added)
+        group[root] = find(it->second);
+    }
+
+  std::unordered_map<uint32_t, size_t> cardOf;
+  std::vector<Cards::Card> cards;
+  for (uint32_t i = 0; i + 2 < part.indexCount; i += 3) {
+    const auto [it, added] = cardOf.try_emplace(find(indices[i]), cards.size());
+    if (added)
+      cards.emplace_back();
+    cards[it->second].indices.insert(cards[it->second].indices.end(), indices + i, indices + i + 3);
+  }
+  if (cards.size() < kMinCards)
+    return result;
+
+  glm::vec3 low(std::numeric_limits<float>::max()), high(-std::numeric_limits<float>::max());
+  glm::mat3 ways(0.0f); // which ways they face, by area
+  std::vector<float> reaches;
+  for (Cards::Card &card : cards) {
+    glm::vec3 from(std::numeric_limits<float>::max()), to(-std::numeric_limits<float>::max());
+    for (size_t i = 0; i < card.indices.size(); i += 3) {
+      const glm::vec3 &a = data.vertices[card.indices[i]].position, &b = data.vertices[card.indices[i + 1]].position,
+                      &c = data.vertices[card.indices[i + 2]].position;
+      from = glm::min(from, glm::min(a, glm::min(b, c)));
+      to = glm::max(to, glm::max(a, glm::max(b, c)));
+      const glm::vec3 across = glm::cross(b - a, c - a);
+      const float twice = glm::length(across);
+      card.area += 0.5f * twice;
+      if (twice > 0.0f)
+        ways += glm::outerProduct(across, across) / twice;
+    }
+    card.center = (from + to) * 0.5f;
+    card.reach = glm::length(to - from) * 0.5f;
+    result.area += card.area;
+    reaches.push_back(card.reach);
+    low = glm::min(low, card.center);
+    high = glm::max(high, card.center);
+  }
+  std::nth_element(reaches.begin(), reaches.begin() + reaches.size() / 2, reaches.end());
+  result.reach = reaches[reaches.size() / 2];
+  // One that is much of the whole (a net, a hedge in one piece) is not one among many
+  const bool large =
+      std::any_of(cards.begin(), cards.end(), [&](const Cards::Card &card) { return card.area > 0.1f * result.area; });
+  // Leaves face all ways. Panels in a row, or all upright, are a fence or a shelf: one gone would be missed.
+  const float all = ways[0][0] + ways[1][1] + ways[2][2];
+  const bool ordered = !(glm::determinant(ways) > kLeastSpread * all * all * all);
+  if (large || ordered || !(result.reach > 0.0f) || !(result.area > 0.0f) || !std::isfinite(result.area)) {
+    return result; // no cards
+  }
+
+  // Next to each other along a curve that fills the space (the bits of the three coordinates in turns), then taken from
+  // it as far apart as can be (the place's bits backwards)
+  std::vector<std::pair<uint64_t, size_t>> along;
+  const glm::vec3 extent = glm::max(high - low, glm::vec3(1e-6f));
+  for (size_t i = 0; i < cards.size(); ++i) {
+    const glm::uvec3 at = glm::uvec3((cards[i].center - low) / extent * 1023.0f);
+    uint64_t place = 0;
+    for (int bit = 9; bit >= 0; --bit)
+      place = place << 3 | (at.x >> bit & 1u) << 2 | (at.y >> bit & 1u) << 1 | (at.z >> bit & 1u);
+    along.push_back({place, i});
+  }
+  std::sort(along.begin(), along.end());
+  int bits = 1;
+  while (size_t(1) << bits < cards.size())
+    ++bits;
+  for (size_t backwards = 0; backwards < size_t(1) << bits; ++backwards) {
+    size_t place = 0;
+    for (int bit = 0; bit < bits; ++bit)
+      place |= (backwards >> bit & 1) << (bits - 1 - bit);
+    if (place < along.size())
+      result.cards.push_back(std::move(cards[along[place].second]));
+  }
+  return result;
+}
+
+// The cards of a step, as indices, with the vertices they add to `data`
+const std::vector<uint32_t> &fewerCards(MeshData &data, Cards &all, int step) {
+  std::vector<uint32_t> &indices = all.made[step];
+  if (!indices.empty())
+    return indices;
+  const float share = 1.0f / (Cards::kGrowth[step] * Cards::kGrowth[step]);
+  const size_t count = std::max<size_t>(1, static_cast<size_t>(static_cast<float>(all.cards.size()) * share));
+  float area = 0.0f;
+  for (size_t i = 0; i < count; ++i)
+    area += all.cards[i].area;
+  const float growth = std::min(std::sqrt(all.area / std::max(area, all.area * 0.01f)), Cards::kGrowth[step] * 1.25f);
+  std::unordered_map<uint32_t, uint32_t> added;
+  for (size_t i = 0; i < count; ++i) {
+    const Cards::Card &card = all.cards[i];
+    added.clear();
+    for (uint32_t index : card.indices) {
+      const uint32_t next = static_cast<uint32_t>(data.vertices.size() + data.lodVertices.size());
+      const auto [it, isNew] = added.try_emplace(index, next);
+      if (isNew)
+        data.lodVertices.push_back({index, card.center + (data.vertices[index].position - card.center) * growth});
+      indices.push_back(it->second);
+    }
+  }
+  return indices;
+}
 } // namespace
 
 void Mesh::generateLods(MeshData &data) {
   data.lods.clear();
+  data.lodVertices.clear();
   data.lodLevels = lodLevels();
   const uint32_t base = static_cast<uint32_t>(data.indices.size());
   if (data.submeshes.empty() || base / 3 < kLodMinTriangles || data.lodLevels == 0)
@@ -609,6 +793,14 @@ void Mesh::generateLods(MeshData &data) {
   std::vector<float> partError(data.submeshes.size(), 0.0f);
   uint32_t previousTriangles = base / 3;
 
+  std::vector<Cards> cards(data.submeshes.size()); // of the cut-out parts
+  for (size_t part = 0; part < cards.size(); ++part) {
+    const int material = data.submeshes[part].materialIndex;
+    if (material >= 0 && static_cast<size_t>(material) < data.materials.size() &&
+        data.materials[static_cast<size_t>(material)].alphaMode == AlphaMode::Mask)
+      cards[part] = cardsOf(data, data.submeshes[part]);
+  }
+
   std::vector<uint32_t> input, output;
   // Fewer levels than there are limits: spread over them, each with more to take away. A limit too tight to save enough
   // gives its place to the next.
@@ -627,17 +819,29 @@ void Mesh::generateLods(MeshData &data) {
     lod.parts.resize(data.submeshes.size());
     std::vector<uint32_t> indices;
     std::vector<float> errors = partError;
+    std::vector<int> steps(cards.size(), -1);
     for (uint32_t part : order) {
       const IndexRange from = previous[part];
       input.assign(data.indices.begin() + from.start, data.indices.begin() + from.start + from.count);
       size_t kept = input.size();
       const float budget = kLodErrors[limit] * diagonal - partError[part];
-      // Cards with a picture cut out of them (leaves) have nothing to simplify: it would only take some away, which
-      // shows, in their shadow too
+      // Nothing of what has a picture cut out of it can be simplified but how many of them there are
       const int material = data.submeshes[part].materialIndex;
       const bool cutOut = material >= 0 && static_cast<size_t>(material) < data.materials.size() &&
                           data.materials[static_cast<size_t>(material)].alphaMode == AlphaMode::Mask;
-      if (from.count / 3 >= kLodMinPartTriangles && budget > 0.0f && !cutOut) {
+      if (Cards &leaves = cards[part]; !leaves.cards.empty()) {
+        const auto strays = [&](int step) { return kCardError * leaves.reach * (Cards::kGrowth[step] - 1.0f); };
+        int step = leaves.step;
+        while (step + 1 < static_cast<int>(std::size(Cards::kGrowth)) &&
+               strays(step + 1) <= kLodErrors[limit] * diagonal)
+          ++step;
+        steps[part] = step;
+        if (step > leaves.step) {
+          input = fewerCards(data, leaves, step);
+          kept = input.size();
+          errors[part] = strays(step);
+        }
+      } else if (from.count / 3 >= kLodMinPartTriangles && budget > 0.0f && !cutOut) {
         output.resize(input.size());
         // The part's border stays where it is, which keeps the parts that touch it from opening cracks between them;
         // the input is a small share of the vertices, and the error limit and result are in model units
@@ -686,6 +890,8 @@ void Mesh::generateLods(MeshData &data) {
     previous = lod.parts;
     partError = std::move(errors);
     previousTriangles = lod.triangles;
+    for (size_t part = 0; part < cards.size(); ++part)
+      cards[part].step = std::max(cards[part].step, steps[part]);
     data.lods.push_back(std::move(lod));
     kept = limit;
   }
@@ -757,6 +963,7 @@ void Mesh::resetMesh() {
   m_collisionVertices.clear();
   m_collisionIndices.clear();
   m_collisionSubmeshes.clear();
+  m_innerBlocks = {};
   m_collisionId = 0;
   m_submeshes.clear();
   m_mtlMaterials.clear();

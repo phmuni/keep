@@ -5,6 +5,7 @@
 #include "rendering/resources/alphaMode.h"
 #include "rendering/resources/clipSharing.h"
 #include "rendering/resources/decodedImage.h"
+#include "rendering/resources/innerBlocks.h"
 #include <algorithm>
 #include <cstdint>
 #include <glm/glm.hpp>
@@ -77,13 +78,21 @@ struct IndexRange {
 
 // A simplified version of the whole mesh (level of detail), made at load time by Mesh::generateLods. Its indices follow
 // the level before it in the same index buffer and use the same vertices, so a skinned mesh keeps its joints and
-// weights; the submeshes' own ranges are level 0 and never change.
+// weights; the submeshes' own ranges are level 0 and never change. Only cut-out cards (the leaves of a tree) get
+// vertices of their own: fewer are drawn, and larger, so a crown is as full (see LodVertex).
 struct MeshLod {
   // How far the simplified surface can lie from the original, in model units (it grows with the level)
   float error = 0.0f;
   uint32_t triangles = 0;
   IndexRange range;              // every part together: the parts' ranges below, back to back
   std::vector<IndexRange> parts; // one per submesh, in the submeshes' order; laid out in Mesh::getDrawOrder's order
+};
+
+// A vertex that only the levels of detail use: one of the mesh's, moved. The levels' indices count these after the
+// mesh's own vertices, and so do its buffers.
+struct LodVertex {
+  uint32_t of = 0;
+  glm::vec3 position{0.0f};
 };
 
 // Skeletal animation (glTF skins and animations). A vertex follows up to four joints, by weight; the joints are nodes
@@ -208,6 +217,7 @@ struct MeshData {
   std::vector<Submesh> submeshes;
   // The simplified levels (1, 2...), after the original indices; the original is whatever precedes lods.front().range
   std::vector<MeshLod> lods;
+  std::vector<LodVertex> lodVertices;
   int lodLevels = 0; // how many levels were asked for (Mesh::lodLevels) when they were made
   std::vector<MtlMaterialData> materials;
   std::vector<DecodedImage> images;                             // embedded images
@@ -223,6 +233,7 @@ struct MeshData {
   std::vector<glm::vec3> collisionVertices;
   std::vector<uint32_t> collisionIndices;
   std::vector<int> collisionSubmeshes; // submesh index of each triangle in collisionIndices (-1 if none)
+  InnerBlocks innerBlocks;             // of a mesh of more than kMaxOccluderTriangles
   bool loaded = false;
   bool fromCache = false; // read from the mesh cache instead of parsing the file
 };
@@ -267,6 +278,7 @@ private:
   std::vector<glm::vec3> m_collisionVertices;
   std::vector<uint32_t> m_collisionIndices;
   std::vector<int> m_collisionSubmeshes;
+  InnerBlocks m_innerBlocks;
   uint64_t m_collisionId = 0;                 // see collisionId
   std::shared_ptr<MeshAnimation> m_animation; // the skeleton and clips of a skinned or animated mesh
   // From where each vertex is at rest (`positions`): an animated model's own are in their joints' spaces
@@ -278,7 +290,7 @@ private:
   uint32_t m_indexCount = 0;
   std::shared_ptr<const LightmapUvs> m_lightmap; // what m_lightmapUvs was made from
   uint64_t m_revision = 0;                       // how often its buffers changed
-  uint32_t m_vertexCount = 0;
+  uint32_t m_vertexCount = 0;                    // without the levels' own
 
   void resetMesh();
   // Fills data.submeshes (in file order) and data.indices (grouped by material, in order of first use)
@@ -294,6 +306,9 @@ private:
   // each part kept so no cracks open between parts. Fills data.lods and appends their indices; a loader's result is
   // given them before it goes to the mesh cache.
   static void generateLods(MeshData &data);
+  // The buffers of a mesh's geometry, with what the levels of detail add at the end; false (and the mesh keeps those it
+  // has) when there is no memory for them
+  bool createGeometry(const MeshData &data, const std::vector<glm::vec2> &lightmapUvs);
   static void refreshLods(const std::string &file, MeshData &data);
   static bool parseOBJ(std::string filename, MeshData &data);
   static bool parseGLB(std::string filename, MeshData &data);
@@ -308,6 +323,8 @@ public:
   // apart. For what is read from now on, on any thread; remakeLods gives it to a mesh already there.
   static void setLodLevels(int levels);
   static int lodLevels();
+  // With more triangles than this, what a mesh hides from the camera is told by the boxes within it (getInnerBlocks)
+  static constexpr size_t kMaxOccluderTriangles = 2000;
   // Makes the levels again when they were made for another number of them; whether it did. Main thread.
   bool remakeLods();
 
@@ -360,6 +377,9 @@ public:
   const std::vector<glm::vec3> &getCollisionVertices() const { return m_collisionVertices; }
   const std::vector<uint32_t> &getCollisionIndices() const { return m_collisionIndices; }
   const std::vector<int> &getCollisionSubmeshes() const { return m_collisionSubmeshes; }
+  // What stands for a detailed mesh in the occlusion culling; none for a simple one, one that is open or an animated
+  // one
+  const InnerBlocks &getInnerBlocks() const { return m_innerBlocks; }
   // Names these collision triangles: no other upload, of this mesh or another, ever has the same (0: none)
   uint64_t collisionId() const { return m_collisionId; }
   // Skinned or animated: drawn with its joints' matrices (see AnimationSystem); null for static meshes

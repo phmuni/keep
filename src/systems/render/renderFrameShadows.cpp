@@ -1,42 +1,24 @@
-// The shadow maps of a frame: the sun's cascades and the lamps' cubes. See renderFrame.h.
+// The shadow maps of a frame: what casts into them, and the lamps' cubes. The sun's are in renderFrameSun.cpp. See
+// renderFrame.h.
 
 #include "components/light.h"
 #include "components/lightPlacement.h"
 #include "foundation/profiler.h"
 #include "rendering/resources/material.h"
 #include "systems/render/renderFrame.h"
+#include "systems/render/stateHash.h"
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <limits>
 
 namespace {
-// Over raw bytes, eight at a time (every caster's matrix goes through here every frame), then a final mix so nearby
-// inputs spread over all bits
-uint64_t hashBytes(const void *data, size_t size, uint64_t hash = 1469598103934665603ull) {
-  const auto *bytes = static_cast<const unsigned char *>(data);
-  for (; size > 0; bytes += std::min<size_t>(size, 8), size -= std::min<size_t>(size, 8)) {
-    uint64_t word = 0;
-    std::memcpy(&word, bytes, std::min<size_t>(size, 8));
-    hash = (hash ^ word) * 0x9e3779b97f4a7c15ull;
-    hash ^= hash >> 32;
-  }
-  hash ^= hash >> 33;
-  hash *= 0xff51afd7ed558ccdull;
-  return hash ^ (hash >> 33);
-}
-template <typename T> uint64_t hashValue(const T &value, uint64_t hash) {
-  static_assert(std::is_trivially_copyable_v<T>);
-  return hashBytes(&value, sizeof(value), hash);
-}
-
-// How far the camera's part of the farthest cascade can move, in radii of the cascade, before its map is made again
-// even if it is not its turn; what casts into that much around it is in the map
-constexpr float kFarCascadeSlack = 0.1f;
-// How many frames a cascade whose casters moved is drawn without looking whether they still do
-constexpr int kUnwatchedFrames = 14;
+// How far a coarser level of detail may stray in a shadow map, in its texels: well inside the 1.5 (the sun's) and 2 (a
+// lamp's) the shaders stay off a surface
+constexpr float kShadowLevelTexels = 0.5f;
+// For how many frames after it stopped a model still counts as moving
+constexpr int kMovingFrames = 14;
 } // namespace
 
 // The shadow maps, and which lights reach the view
@@ -51,7 +33,7 @@ void RenderSystem::Frame::drawShadows() {
   {
     PROFILE_SCOPE("lights");
     lightSystem.setGammaCorrect(gammaCorrect);
-    lightSystem.collectLights(componentManager, shadowsEnabled, EngineConfig::MAX_POINT_SHADOWS, eye,
+    lightSystem.collectLights(componentManager, shadowsEnabled, renderer.maxPointShadows(), eye,
                               capture ? nullptr : frustum.planes, system.m_entityManager);
   }
   {
@@ -62,115 +44,204 @@ void RenderSystem::Frame::drawShadows() {
     system.m_shadowTriangles = renderer.getStats().triangles - trianglesBefore;
 }
 
+// Around a skinned model as it is posed: each place of it is somewhere between where the joints would take it, so
+// inside the box around what every one of them makes of the whole model
+void RenderSystem::Frame::boundPose(ShadowCaster &caster) const {
+  const SceneModel &placed = *caster.placed;
+  const MeshAnimation *animation = placed.mesh->getAnimation();
+  const size_t count = animation ? animation->restJointMatrices.size() : 0;
+  const std::vector<glm::mat3x4> &joints = system.m_joints.matrices;
+  if (count == 0 || static_cast<size_t>(caster.firstJoint) + count > joints.size())
+    return;
+  const glm::vec4 center((placed.mesh->getBoundsMin() + placed.mesh->getBoundsMax()) * 0.5f, 1.0f);
+  const glm::vec4 half((placed.mesh->getBoundsMax() - placed.mesh->getBoundsMin()) * 0.5f, 0.0f);
+  glm::vec3 low(std::numeric_limits<float>::max()), high(-std::numeric_limits<float>::max());
+  for (size_t i = 0; i < count; ++i) {
+    const glm::mat3x4 &joint = joints[static_cast<size_t>(caster.firstJoint) + i]; // its columns are the rows
+    const glm::vec3 at(glm::dot(joint[0], center), glm::dot(joint[1], center), glm::dot(joint[2], center));
+    const glm::vec3 reach(glm::dot(glm::abs(joint[0]), half), glm::dot(glm::abs(joint[1]), half),
+                          glm::dot(glm::abs(joint[2]), half));
+    low = glm::min(low, at - reach);
+    high = glm::max(high, at + reach);
+  }
+  caster.center = glm::vec3(placed.matrix * glm::vec4((low + high) * 0.5f, 1.0f));
+  caster.radius = glm::length(high - low) * 0.5f * placed.scale;
+}
+
 void RenderSystem::Frame::gatherShadowCasters() {
   if (castersGathered)
     return;
   castersGathered = true;
   casters.clear();
-  DrawList &list = system.m_casters;
-  list.clear();
   for (const SceneModel &placed : system.m_models) {
     const Model &model = *placed.model;
-    const Mesh &mesh = *placed.mesh;
-    if (system.leftOut(model))
+    if (system.leftOut(model) || !model.castShadows)
       continue;
-    shaders::Instance instance;
-    instance.model = placed.matrix;
-    instance.normal = placed.normal;
-    instance.firstJoint = system.m_joints.of(placed.entity);
-    // An impostor's shadow is its mesh's, as detailed as the mesh would be: one that changed as it becomes one shows
-    const int level = system.drawLevel(model, mesh);
-    DrawPart part;
-    part.mesh = model.meshHandle;
-    part.instance = list.addInstance(instance);
-    casters.push_back({placed.center, placed.radius});
-    casters.back().loose = instance.firstJoint >= 0;
-
-    // Parts with a shader of their own are drawn with it, so what it moves and cuts away shows in the shadow. One that
-    // says `#pragma noshadow` casts none.
-    const auto customOf = [&](uint32_t material) {
-      return resourceSystem.customShader(resourceSystem.getMaterial(material).getSurface());
-    };
-    const bool custom =
-        resourceSystem.hasCustomShaders() && std::any_of(model.materialHandles.begin(), model.materialHandles.end(),
-                                                         [&](uint32_t material) { return customOf(material); });
-    if (!custom && !model.hasHiddenParts()) {
-      const IndexRange range = mesh.lodRange(level);
-      part.firstIndex = range.start;
-      part.indexCount = range.count;
-      if (range.count > 0)
-        list.addPart(part);
+    ShadowCaster &caster = casters.emplace_back();
+    caster.placed = &placed;
+    caster.center = placed.center;
+    caster.radius = placed.radius;
+    caster.firstJoint = system.m_joints.of(placed.entity);
+    if (caster.firstJoint >= 0)
+      boundPose(caster);
+    caster.inParts = model.hasHiddenParts();
+    if (!resourceSystem.hasCustomShaders())
       continue;
-    }
-    forEachDrawRange(
-        mesh, model, level, false,
-        [&](uint32_t material) {
-          const CustomShader *shader = customOf(material);
-          return !shader || shader->code.castsShadow;
-        },
-        [&](uint32_t start, uint32_t count, uint32_t material) {
-          const uint32_t surface = resourceSystem.getMaterial(material).getSurface();
-          if (surface)
-            casters.back().restless = casters.back().loose = true;
-          part.surface = surface;
-          part.material = surface ? material : 0; // the depth of the others is the same whatever theirs is
-          part.firstIndex = start;
-          part.indexCount = count;
-          list.addPart(part);
-        });
+    for (uint32_t material : model.materialHandles)
+      if (const CustomShader *shader = resourceSystem.customShader(resourceSystem.getMaterial(material).getSurface())) {
+        caster.inParts = true;
+        caster.restless = caster.restless || shader->code.castsShadow;
+      }
+    caster.loose = caster.restless;
   }
 }
 
-// Everything the shadow of each depends on, but where it is seen from
+// The level of detail a model goes into a shadow map at, `texel` being how much of the world one of the map's covers at
+// the model. As it is drawn from the camera (an impostor: as its mesh would be), or coarser where the map could not
+// show the difference. Never finer: what is drawn would then be shaded by a shape that is not its own.
+int RenderSystem::Frame::shadowLevel(const ShadowCaster &caster, float texel) const {
+  const Model &model = *caster.placed->model;
+  const Mesh &mesh = *caster.placed->mesh;
+  const int drawn = system.drawLevel(model, mesh);
+  if (capture || !model.lod || system.m_lodBias <= 0.0f || caster.restless)
+    return drawn;
+  int level = mesh.lodCount() - 1;
+  while (level > drawn && mesh.lodError(level) * caster.placed->scale > texel * kShadowLevelTexels)
+    --level;
+  return level;
+}
+
+// How much of the world a texel of a lamp's cube covers where a model comes closest to the lamp, by its box: the sphere
+// around a house reaches the lamps in the street
+float RenderSystem::Frame::lampTexel(const PointShadowCaster &lamp, const ShadowCaster &caster) const {
+  const SceneModel &placed = *caster.placed;
+  float distance = glm::length(caster.center - lamp.position) - caster.radius;
+  if (!caster.loose && caster.firstJoint < 0 && std::abs(glm::determinant(glm::mat3(placed.matrix))) > 1e-12f) {
+    const glm::vec3 from = glm::vec3(glm::inverse(placed.matrix) * glm::vec4(lamp.position, 1.0f));
+    const glm::vec3 closest = glm::clamp(from, placed.mesh->getBoundsMin(), placed.mesh->getBoundsMax());
+    distance = std::max(distance, glm::length(glm::mat3(placed.matrix) * (closest - from)));
+  }
+  return std::max(distance, 0.0f) * 2.0f / static_cast<float>(lampShadowSize(renderer.shadowQuality()));
+}
+
+// The parts of a model that cast a shadow, at a level
+template <typename Fn>
+void RenderSystem::Frame::forEachCastingRange(const ShadowCaster &caster, int level, Fn &&fn) const {
+  const Mesh &mesh = *caster.placed->mesh;
+  if (!caster.inParts) {
+    const IndexRange range = mesh.lodRange(level);
+    if (range.count > 0)
+      fn(range.start, range.count, 0u, 0u);
+    return;
+  }
+  // Parts with a shader of their own are drawn with it, so what it moves and cuts away shows in the shadow. One that
+  // says `#pragma noshadow` casts none.
+  forEachDrawRange(
+      mesh, *caster.placed->model, level, false,
+      [&](uint32_t material) {
+        const CustomShader *shader = resourceSystem.customShader(resourceSystem.getMaterial(material).getSurface());
+        return !shader || shader->code.castsShadow;
+      },
+      [&](uint32_t start, uint32_t count, uint32_t material) {
+        const uint32_t surface = resourceSystem.getMaterial(material).getSurface();
+        fn(start, count, surface, surface ? material : 0u); // the depth of the others is the same whatever theirs is
+      });
+}
+
+// Everything the shadow of each depends on, but where it is seen from and its level
 void RenderSystem::Frame::hashShadowCasters() {
   if (castersHashed)
     return;
   castersHashed = true;
-  DrawList &list = system.m_casters;
-  uint32_t last = ~0u; // (the parts of a model come together)
-  uint64_t place = 0;
-  for (const DrawPart &part : list.parts()) {
-    const shaders::Instance &instance = list.instance(part.instance);
-    if (part.instance != last)
-      place = hashValue(instance.model, 1469598103934665603ull);
-    last = part.instance;
+  for (ShadowCaster &caster : casters) {
+    const SceneModel &placed = *caster.placed;
     // What and where in one: they are added up, and two models that change places are not the same shadow
-    const uint32_t key[] = {part.surface, part.material, part.mesh, part.firstIndex, part.indexCount};
-    uint64_t hash = hashValue(resourceSystem.getMesh(part.mesh).revision(), hashBytes(key, sizeof(key), place));
-    if (instance.firstJoint >= 0) { // an animated pose changes the shadow without moving the model
-      const MeshAnimation *animation = resourceSystem.getMesh(part.mesh).getAnimation();
+    uint64_t hash = hashValue(placed.matrix, kHashStart);
+    if (caster.firstJoint >= 0) { // an animated pose changes the shadow without moving the model
+      const MeshAnimation *animation = placed.mesh->getAnimation();
       const size_t count = animation ? animation->restJointMatrices.size() : 0;
-      if (static_cast<size_t>(instance.firstJoint) + count <= system.m_joints.matrices.size())
-        hash = hashBytes(system.m_joints.matrices.data() + instance.firstJoint, count * sizeof(glm::mat3x4), hash);
+      if (static_cast<size_t>(caster.firstJoint) + count <= system.m_joints.matrices.size())
+        hash = hashBytes(system.m_joints.matrices.data() + caster.firstJoint, count * sizeof(glm::mat3x4), hash);
     }
-    // A shader's clock, what it knows of the camera and its material's values change it too, which with a clock running
-    // is every frame
-    if (part.surface) {
-      hash = hashValue(system.m_shaderTime, hash);
-      hash = hashValue(eye, hash);
-      for (const auto &[name, param] : resourceSystem.getMaterial(part.material).getShaderParams()) {
-        hash = hashBytes(name.data(), name.size(), hash);
-        hash = hashValue(shaderValueAsVec4(param.value), hash);
-        hash = hashValue(param.texture, hash);
-      }
-    }
-    casters[part.instance].hash += hash; // in whatever order
+    caster.place = hash;
+    hash = hashValue(placed.mesh->revision(), hashValue(placed.model->meshHandle, hash));
+    if (caster.inParts)
+      forEachCastingRange(caster, 0, [&](uint32_t start, uint32_t count, uint32_t surface, uint32_t material) {
+        const uint32_t key[] = {surface, material, start, count};
+        hash = hashBytes(key, sizeof(key), hash);
+        // A shader's clock, what it knows of the camera and its material's values change it too, which with a clock
+        // running is every frame
+        if (surface) {
+          hash = hashValue(system.m_shaderTime, hash);
+          hash = hashValue(eye, hash);
+          for (const auto &[name, param] : resourceSystem.getMaterial(material).getShaderParams()) {
+            hash = hashBytes(name.data(), name.size(), hash);
+            hash = hashValue(shaderValueAsVec4(param.value), hash);
+            hash = hashValue(param.texture, hash);
+          }
+        }
+      });
+    caster.hash = hash;
   }
 }
 
-// What a lamp's cube shows: where it is, and everything within its range. Added up, so the order does not matter.
-uint64_t RenderSystem::Frame::shadowSignature(const PointShadowCaster &lamp) const {
-  uint64_t sum = 0, count = 0;
-  for (const ShadowCaster &caster : casters)
-    if (glm::length(caster.center - lamp.position) <= caster.radius + lamp.range) {
-      sum += caster.hash;
-      ++count;
+// Whether each caster moves. One seen for the first time does not, nor one that is only replaced by another shape.
+void RenderSystem::Frame::tellWhatMoves() {
+  if (motionTold || capture)
+    return;
+  motionTold = true;
+  hashShadowCasters();
+  std::vector<CasterMotion> &motions = system.m_casterMotions;
+  ++system.m_motionFrame;
+  for (ShadowCaster &caster : casters) {
+    const auto entity = static_cast<size_t>(std::max(caster.placed->entity, 0));
+    if (entity >= motions.size())
+      motions.resize(entity + 1);
+    CasterMotion &motion = motions[entity];
+    const bool known = motion.seen + 1 == system.m_motionFrame; // else it is new, or another with its number
+    motion.seen = system.m_motionFrame;
+    if (!known)
+      motion.frames = 0;
+    else if (motion.place != caster.place)
+      motion.frames = kMovingFrames;
+    else if (motion.frames > 0)
+      --motion.frames;
+    motion.place = caster.place;
+    caster.moving = motion.frames > 0 || caster.restless;
+  }
+}
+
+// What each face of a lamp's cube shows: where the lamp is, and all it sees that way within its range. What moves apart
+// (`moving`). Added up, so the order does not matter.
+void RenderSystem::Frame::lampSignatures(const PointShadowCaster &lamp, const Frustum (&faces)[6],
+                                         LampShadowFace (&wanted)[6]) const {
+  uint64_t sums[6] = {}, levels[6] = {};
+  for (LampShadowFace &face : wanted)
+    face = {};
+  for (const ShadowCaster &caster : casters) {
+    if (glm::length(caster.center - lamp.position) > caster.radius + lamp.range && !caster.loose)
+      continue;
+    uint64_t level = 0;
+    for (int face = 0; face < 6; ++face) {
+      if (!castsInto(faces[face], caster))
+        continue;
+      if (level == 0)
+        level = hashValue(shadowLevel(caster, lampTexel(lamp, caster)), caster.hash) | 1;
+      if (caster.moving) {
+        wanted[face].moving += level;
+        continue;
+      }
+      sums[face] += caster.hash | 1;
+      levels[face] += level;
     }
-  uint64_t signature = hashValue(lamp.position, 1469598103934665603ull);
-  signature = hashValue(lamp.range, signature);
-  signature = hashValue(sum, signature);
-  signature = hashValue(count, signature) ^ system.m_terrains.shadowHash(componentManager, lamp.position, lamp.range);
-  return signature == 0 ? 1 : signature; // 0 means "nothing rendered yet"
+  }
+  const uint64_t all = hashValue(lamp.position, hashValue(lamp.range, kHashStart)) ^
+                       system.m_terrains.shadowHash(componentManager, lamp.position, lamp.range);
+  for (int face = 0; face < 6; ++face) {
+    const uint64_t signature = hashValue(sums[face], all);
+    wanted[face].signature = signature == 0 ? 1 : signature; // 0 means "nothing rendered yet"
+    wanted[face].levels = levels[face];
+  }
 }
 
 // Whether it is among those a shadow map is drawn with. One that can leave its sphere is only left out by the map's own
@@ -179,46 +250,12 @@ bool RenderSystem::Frame::castsInto(const Frustum &seen, const ShadowCaster &cas
   return seen.intersectsSphere(caster.center, caster.radius, caster.loose ? 6 : seen.count);
 }
 
-// Whether a cascade's map already shows what it would be drawn with now: the same view of the same casters, which is
-// so for as long as nothing moves. While the view does, the casters are not looked at; while they do, only now and
-// then: looking at thousands every frame costs the CPU more than the drawing it might save.
-bool RenderSystem::Frame::sunShadowUnchanged(int cascade, const glm::mat4 &viewProjection, const Frustum &seen) {
-  SunShadowMap &map = system.m_sunShadowMaps[cascade];
-  const uint64_t from = // of a capture, the map is not this view's
-      capture ? 0 : hashBytes(seen.planes, seen.count * sizeof(glm::vec4), hashValue(viewProjection, 1));
-  const bool sameView = from != 0 && map.view == from;
-  map.view = from;
-  if (!sameView || map.unwatched > 0) {
-    map.unwatched = sameView ? map.unwatched - 1 : 0;
-    map.signature = 0;
-    return false;
-  }
-  hashShadowCasters();
-  uint64_t sum = 0, count = 0;
-  for (const ShadowCaster &caster : casters)
-    if (castsInto(seen, caster)) {
-      if (caster.restless) {
-        map.signature = 0;
-        return false;
-      }
-      sum += caster.hash;
-      ++count;
-    }
-  uint64_t signature = hashValue(count, hashValue(sum, 1469598103934665603ull));
-  if (!system.m_terrains.empty()) { // as detailed as it is from the camera
-    signature = hashValue(eye, hashValue(system.terrainDetail(), signature));
-    signature ^= system.m_terrains.shadowHash(componentManager, eye, std::numeric_limits<float>::infinity());
-  }
-  signature = signature == 0 ? 1 : signature; // 0 means "not known"
-  const bool same = signature == map.signature;
-  if (!same && map.signature != 0)
-    map.unwatched = kUnwatchedFrames;
-  map.signature = signature;
-  return same;
-}
-
-// Those inside `seen`, and the ground (as detailed as it is for `from`), in the open pass of a shadow map
-void RenderSystem::Frame::drawCasters(const glm::mat4 &viewProjection, const Frustum &seen, const glm::vec3 &from) {
+// Those inside `seen`, each as detailed as `texelAt` its place the map shows, and with what is still the ground (as
+// detailed as it is for `from`), in the open pass of a shadow map. `whole`: all the map goes over, where `seen` is a
+// part
+void RenderSystem::Frame::drawCasters(const glm::mat4 &viewProjection, const Frustum &seen, const glm::vec3 &from,
+                                      const std::function<float(const ShadowCaster &)> &texelAt, Casting which,
+                                      const Frustum *whole) {
   shaders::FrameData data;
   data.projection = data.viewProjection = viewProjection;
   data.eye = eye; // the camera, for what a surface shader does by it
@@ -227,13 +264,35 @@ void RenderSystem::Frame::drawCasters(const glm::mat4 &viewProjection, const Fru
   data.joints = joints;
   const uint64_t pass = gpu::allocateValue(data);
 
+  DrawList &list = system.m_casters;
+  list.clear();
+  for (const ShadowCaster &caster : casters) {
+    if ((which == Casting::Still && caster.moving) || (which == Casting::Moving && !caster.moving) ||
+        !castsInto(caster.loose && whole ? *whole : seen, caster))
+      continue;
+    shaders::Instance instance;
+    instance.model = caster.placed->matrix;
+    instance.normal = caster.placed->normal;
+    instance.firstJoint = caster.firstJoint;
+    DrawPart part;
+    part.mesh = caster.placed->model->meshHandle;
+    part.instance = list.addInstance(instance);
+    forEachCastingRange(caster, shadowLevel(caster, texelAt(caster)),
+                        [&](uint32_t start, uint32_t count, uint32_t surface, uint32_t material) {
+                          part.firstIndex = start;
+                          part.indexCount = count;
+                          part.surface = surface;
+                          part.material = material;
+                          list.addPart(part);
+                        });
+  }
   std::vector<DrawRun> &runs = system.m_casterRuns;
-  system.m_casters.place(runs, [&](uint32_t instance) { return castsInto(seen, casters[instance]); });
+  list.place(runs);
   RunStyle style;
   style.surface = style.cutting = style.cutOut = SurfacePass::Depth;
   style.frontOnly = true;
   drawRuns(runs, 0, runs.size(), pass, style);
-  if (!system.m_terrains.empty())
+  if (which != Casting::Moving && !system.m_terrains.empty())
     drawTerrains(pass, SceneShader::TerrainDepth, from, seen, false);
 }
 
@@ -289,152 +348,93 @@ void Frustum::keepCastersInto(const glm::vec3 (&corners)[8], const glm::vec3 &li
   } while (at != first && count < static_cast<int>(std::size(planes)));
 }
 
-// The first directional light's, in cascades fitted to the camera's view out to its shadowDistance
-void RenderSystem::Frame::drawSunShadow(float aspect) {
-  sunShadow = SunShadow();
-  if (!capture)
-    system.m_sunShadowUpdates = 0;
-  const Light *sun = nullptr;
-  glm::vec3 sunDirection(0.0f, -1.0f, 0.0f); // in the world: the light's direction turned by its entity
-  if (const Entity sunEntity = lightSystem.shadowSun(componentManager, system.m_entityManager); sunEntity != -1) {
-    sun = &componentManager.get<Light>(sunEntity);
-    sunDirection = lightWorldDirection(*sun, componentManager.tryGet<Transform>(sunEntity));
-  }
-  // An area's sun casts the shadow only where the place has no sun at all: with suns none of which casts it, the area
-  // turns the first one and there is no sun shadow, as the place asked
-  const bool areaSun = !sun && !capture && areas.sunWeight > 0.0f && areas.sunShadows &&
-                       !lightSystem.anySun(componentManager, system.m_entityManager);
-  if (!sun && !areaSun) {
-    if (!capture)
-      system.m_farCascade.valid = false;
-    return;
-  }
-  if (areaSun)
-    sunDirection = system.areaSunDirection(areas.sunDirection);
-  else if (!capture && areas.sunWeight > 0.0f)
-    sunDirection = system.areaSunDirection(sunDirection); // the shadow falls where the lighting says it does
-  sunShadow.active = true;
-
-  gatherShadowCasters();
-  constexpr int cascades = EngineConfig::SHADOW_CASCADES;
-  const float mapSize = static_cast<float>(sunShadowSize(renderer.shadowQuality()));
-  const float nearPlane = EngineConfig::CAMERA_NEAR;
-  const float farPlane =
-      std::min(std::isfinite(camera.shadowDistance) ? std::clamp(camera.shadowDistance, 1.0f, 2000.0f)
-                                                    : EngineConfig::SHADOW_DISTANCE,
-               std::max(camera.viewDistance, 1.0f));
-  const glm::mat4 cameraToWorld = glm::inverse(view);
-  const float tanY = std::tan(glm::radians(camera.fov) * 0.5f);
-  const float tanX = tanY * aspect;
-  const glm::vec3 lightDir = glm::normalize(sunDirection);
-  const glm::vec3 up = std::abs(lightDir.y) > 0.99f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0);
-
-  float sliceNear = nearPlane;
-  float mapNear = nearPlane; // the map also covers the end of the slice before, which blends into it
-  for (int cascade = 0; cascade < cascades; ++cascade) {
-    // Split between even and logarithmic spacing: logarithmic keeps the texel size proportional to distance
-    const float t = static_cast<float>(cascade + 1) / cascades;
-    const float even = nearPlane + (farPlane - nearPlane) * t;
-    const float logarithmic = nearPlane * std::pow(farPlane / nearPlane, t);
-    const float sliceFar = glm::mix(even, logarithmic, EngineConfig::SHADOW_CASCADE_SPLIT);
-
-    // The slice's corners in the world, and a sphere around them. A sphere keeps the map the same size however the
-    // camera turns, so shadow edges do not swim; rounding the radius keeps it from changing by tiny amounts.
-    glm::vec3 corners[8];
-    glm::vec3 center(0.0f);
-    for (int i = 0; i < 8; ++i) {
-      const float depth = (i & 4) ? sliceFar : mapNear;
-      const glm::vec4 local((i & 1 ? 1.0f : -1.0f) * depth * tanX, (i & 2 ? 1.0f : -1.0f) * depth * tanY, -depth, 1.0f);
-      corners[i] = glm::vec3(cameraToWorld * local);
-      center += corners[i] / 8.0f;
-    }
-    float radius = 0.0f;
-    for (const glm::vec3 &corner : corners)
-      radius = std::max(radius, glm::length(corner - center));
-    radius = std::ceil(radius * 16.0f) / 16.0f;
-
-    shaders::CascadeData &shadow = sunShadow.cascades[cascade];
-    shadow.end = sliceFar;
-    shadow.texel = 2.0f * radius / mapSize;
-
-    // The last one, where little moves that can be told, is drawn every other frame while the view hardly moves
-    const bool last = cascade == cascades - 1;
-    FarCascade &far = system.m_farCascade;
-    if (last && !capture) {
-      const bool same = far.valid && far.radius == radius && far.split == sliceFar && far.lightDir == lightDir &&
-                        glm::length(center - far.center) < radius * 0.02f &&
-                        std::equal(std::begin(corners), std::end(corners), std::begin(far.corners),
-                                   [&](const glm::vec3 &now, const glm::vec3 &then) {
-                                     return glm::length(now - then) < radius * kFarCascadeSlack;
-                                   });
-      if (system.m_farCascadeEveryOther && same) {
-        far.valid = false; // drawn again the next time
-        shadow.matrix = far.matrix;
-        continue;
-      }
-    }
-    if (last)
-      far.valid = false; // of a capture, the map is not this view's
-
-    // Looking along the light from just outside the sphere, pulled back further so casters up to
-    // SHADOW_CASTER_REACH beyond it still land in the map
-    const float reach = EngineConfig::SHADOW_CASTER_REACH * std::max(farPlane / EngineConfig::SHADOW_DISTANCE, 1.0f);
-    const glm::mat4 lightView = glm::lookAt(center - lightDir * (radius + reach), center, up);
-    glm::mat4 lightProjection = glm::ortho(-radius, radius, -radius, radius, 0.0f, 2.0f * radius + reach);
-
-    // Snap to whole texels: as the camera moves the map slides in texel steps instead of re-sampling the scene
-    // a fraction of a texel off each frame, which makes edges shimmer
-    const glm::vec4 origin = lightProjection * lightView * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
-    const glm::vec2 texelOrigin = glm::vec2(origin) * (mapSize * 0.5f);
-    const glm::vec2 snap = (glm::round(texelOrigin) - texelOrigin) * (2.0f / mapSize);
-    lightProjection[3][0] += snap.x;
-    lightProjection[3][1] += snap.y;
-    shadow.matrix = lightProjection * lightView;
-
-    // Of the square the map covers, the camera sees a wedge: only what casts into it is drawn. The margin is what the
-    // shaders read around a place (off the surface and to the sides), and the bit between the camera and its near
-    // plane.
-    Frustum casting(shadow.matrix);
-    casting.keepCastersInto(corners, lightDir,
-                            shadow.texel * 8.0f + nearPlane + (last ? radius * kFarCascadeSlack : 0.0f));
-    if (!sunShadowUnchanged(cascade, shadow.matrix, casting)) {
-      renderer.beginSunShadow(cascade);
-      drawCasters(shadow.matrix, casting, eye);
-      gpu::endPass();
-      ++system.m_sunShadowUpdates;
-    }
-    if (last && !capture) {
-      far = {true, shadow.matrix, center, lightDir, {}, radius, sliceFar};
-      std::copy(std::begin(corners), std::end(corners), std::begin(far.corners));
-    }
-    mapNear = glm::mix(sliceFar, sliceNear, EngineConfig::SHADOW_CASCADE_BLEND);
-    sliceNear = sliceFar;
-  }
-}
-
 // A cube for each lamp: six 90-degree views, one per face
 void RenderSystem::Frame::drawPointShadows(const std::vector<PointShadowCaster> &lamps) {
   system.m_pointShadowCount = static_cast<int>(lamps.size());
   system.m_pointShadowUpdates = 0;
   if (lamps.empty())
     return;
+  lampShadows = renderer.pointShadows();
+  int slots = 0;
+  for (const PointShadowCaster &lamp : lamps)
+    slots = std::max(slots, lamp.slot + 1);
+  if (renderer.reservePointShadows(slots))
+    std::fill(std::begin(system.m_lampShadowMaps), std::end(system.m_lampShadowMaps), LampShadowMap());
+  if (slots > renderer.maxPointShadows())
+    return; // no memory for them all: from the next frame on fewer have one
   gatherShadowCasters();
   hashShadowCasters();
-  for (const PointShadowCaster &lamp : lamps) {
-    // Unchanged since this slot's cube map was rendered: keep it
-    const uint64_t signature = shadowSignature(lamp);
-    if (signature == system.m_pointShadowSignatures[lamp.slot])
-      continue;
-    system.m_pointShadowSignatures[lamp.slot] = signature;
-    ++system.m_pointShadowUpdates;
-
+  tellWhatMoves();
+  const auto movesBy = [&](const ShadowCaster &caster) {
+    return caster.moving && std::any_of(lamps.begin(), lamps.end(), [&](const PointShadowCaster &lamp) {
+             return caster.loose || glm::length(caster.center - lamp.position) <= caster.radius + lamp.range;
+           });
+  };
+  const bool moving = std::any_of(casters.begin(), casters.end(), movesBy);
+  const bool apart = moving && renderer.reserveMovingPointShadows();
+  if (moving && !apart) // without the memory they are drawn into the kept ones, wherever they are each frame
+    for (ShadowCaster &caster : casters)
+      caster.moving = false;
+  lampShadows = apart ? renderer.movingPointShadows() : renderer.pointShadows();
+  // One whose models only changed level of detail shows the same shapes but for what a texel or a pixel tells: walking
+  // changes some every few frames, so of those one is made again each frame, the one that has waited the longest
+  struct Seen {
+    glm::mat4 matrix[6];
+    LampShadowFace wanted[6];
+  };
+  std::vector<Seen> seen(lamps.size());
+  const LampShadowFace *patient = nullptr;
+  for (size_t i = 0; i < lamps.size(); ++i) {
+    const PointShadowCaster &lamp = lamps[i];
     // The far plane is the light's range; the shader rebuilds the same depth from the distance to compare
     const glm::mat4 lens = glm::perspective(glm::radians(90.0f), 1.0f, shaders::kPointShadowNear, lamp.range);
+    for (int face = 0; face < 6; ++face)
+      seen[i].matrix[face] =
+          lens * glm::lookAt(lamp.position, lamp.position + kCubeFaceDirections[face], kCubeFaceUps[face]);
+    const Frustum faces[6] = {Frustum(seen[i].matrix[0]), Frustum(seen[i].matrix[1]), Frustum(seen[i].matrix[2]),
+                              Frustum(seen[i].matrix[3]), Frustum(seen[i].matrix[4]), Frustum(seen[i].matrix[5])};
+    lampSignatures(lamp, faces, seen[i].wanted);
     for (int face = 0; face < 6; ++face) {
-      const glm::mat4 from = glm::lookAt(lamp.position, lamp.position + kCubeFaceDirections[face], kCubeFaceUps[face]);
-      renderer.beginPointShadow(lamp.slot, face);
-      drawCasters(lens * from, Frustum(lens * from), lamp.position);
+      LampShadowFace &shown = system.m_lampShadowMaps[lamp.slot].faces[face];
+      const LampShadowFace &now = seen[i].wanted[face];
+      if (now.signature != shown.signature || now.levels == shown.levels) {
+        shown.waited = 0;
+        continue;
+      }
+      ++shown.waited;
+      if (!patient || shown.waited > patient->waited)
+        patient = &shown;
+    }
+  }
+  for (size_t i = 0; i < lamps.size(); ++i) {
+    const PointShadowCaster &lamp = lamps[i];
+    const auto texelAt = [&](const ShadowCaster &caster) { return lampTexel(lamp, caster); };
+    bool updated = false;
+    for (int face = 0; face < 6; ++face) {
+      LampShadowFace &shown = system.m_lampShadowMaps[lamp.slot].faces[face];
+      const LampShadowFace &now = seen[i].wanted[face];
+      const glm::mat4 &matrix = seen[i].matrix[face];
+      if (now.signature != shown.signature ||
+          (now.levels != shown.levels && (!system.m_lazyShadows || &shown == patient))) {
+        shown.signature = now.signature;
+        shown.levels = now.levels;
+        shown.waited = 0;
+        ++shown.version;
+        updated = true;
+        renderer.beginPointShadow(lamp.slot, face);
+        drawCasters(matrix, Frustum(matrix), lamp.position, texelAt, Casting::Still);
+        gpu::endPass();
+      }
+      if (!apart || (shown.shown == shown.version && shown.moving == now.moving))
+        continue;
+      shown.shown = shown.version;
+      shown.moving = now.moving;
+      updated = true;
+      renderer.beginMovingPointShadow(lamp.slot, face);
+      if (now.moving != 0)
+        drawCasters(matrix, Frustum(matrix), lamp.position, texelAt, Casting::Moving);
       gpu::endPass();
     }
+    system.m_pointShadowUpdates += updated ? 1 : 0;
   }
 }

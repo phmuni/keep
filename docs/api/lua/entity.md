@@ -331,6 +331,20 @@ Sets how deep a "height" texture makes the surface look, in texture coordinates 
 | `scale` | `number` |  |
 | `part` | `integer\|string` (optional) | Submesh index or part name; omit for every part |
 
+### `Entity:setCastShadows(cast)`
+
+Whether its model is in the shadows of the sun and the lamps; it is by default. Off for what is small and there are many of makes the shadows cheaper. Baked lighting does not go by it. Saved in scenes.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `cast` | `boolean` |  |
+
+### `Entity:castsShadows()`
+
+Whether its model casts shadows; false for an entity with no model.
+
+Returns `boolean`.
+
 ### `Entity:fitCollision(fit, isStatic)`
 
 Sizes its Collision box (made if it has none) to its model, as rotated and scaled now. Call it again after changing the rotation or scale a lot: the box itself does not rotate.

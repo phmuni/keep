@@ -202,6 +202,9 @@ public:
   // How deep the height map makes the surface look, in texture coordinates (0 to 0.2, default 0.02; 0 turns it off)
   void setHeightScale(float scale, int submesh = -1);
   void setHeightScale(float scale, const std::string &part);
+  // Whether its model is in the shadows of the sun and the lamps (it is, by default). Saved in scenes.
+  void setCastShadows(bool cast);
+  bool castsShadows() const;
 
   // Sets its Collision box (adding one if needed) to its model's bounds, as rotated and scaled now; `fit` scales the
   // box around its center below 1 for forgiving hitboxes, above 1 for generous

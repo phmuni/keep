@@ -143,9 +143,22 @@ Options, `"graphics": { "shadowQuality": "low" }` in `project.json`.
 
 | | Sun, each of 3 maps | Lamp, each of 6 faces | Video memory, with lamps |
 | --- | --- | --- | --- |
-| Low | 1024 x 1024 | 256 x 256 | 24 MB |
-| Medium | 2048 x 2048 | 512 x 512 | 96 MB |
-| High | 4096 x 4096 | 1024 x 1024 | 384 MB |
+| Low | 1024 x 1024 | 256 x 256 | 27 MB |
+| Medium | 2048 x 2048 | 512 x 512 | 109 MB |
+| High | 4096 x 4096 | 1024 x 1024 | 435 MB |
+
+Up to 16 lamps cast shadows at a time, the most important to the view; the others light without them. The memory above is
+for up to eight: with more the lamps' part doubles. Once something moves in the sun, or near a lamp, its maps take as
+much again.
+
+The maps are kept from frame to frame, so that walking costs about as much as standing still. The sun's lie on a grid
+that does not move with the camera: walking or turning, only the tiles that come into view are drawn. What moves (a
+character, a door) is drawn each frame over a copy of the tiles it is in, and the scenery around it is not. For a lamp
+it is the same, by the faces of its cube. All of the sun's maps are drawn each frame while its direction or the camera's
+field of view changes. Models are as detailed as a map's pixels can show, and when only that changes they wait their
+turn, a few tiles and one face a frame. What is small and there is a lot of (cups, nails, pebbles) can be left out of
+the shadows, which makes them cheaper: **Cast shadows** in the Model section, `entity:setCastShadows(false)`, or
+`"castShadows": false` in a scene. Baked light does not go by it.
 
 ## Ambient occlusion
 
@@ -212,10 +225,14 @@ result to the render size with a depth-aware upsample whose blur widens with rou
 (`environmentLight`), the SSR radiance replaces the probe reflection by its confidence, so Fresnel, the BRDF table,
 roughness, and specular occlusion all still apply.
 
+A ray that passes behind something near (a lamp post before a wall) cannot see what it meets there, as the screen does
+not have it: the closest visible place of what is farther stands for it, so the near thing leaves no outline of sky in
+the reflection.
+
 **Transparent surfaces (water and glass).** Because transparent surfaces are not in the opaque prepass, a frame that
 draws at least one transparent part needing SSR or refraction copies the HDR scene color (after opaque, sky, and
 decals, resolving MSAA) into a single-sample `RGBA16F` texture (`PROFILE_GPU("opaque copy")`). Transparent draws then
-use a dedicated `#define TRANSPARENT_SSR` shader variant that traces reflections inline (16 steps + 5 binary steps)
+use a dedicated `#define TRANSPARENT_SSR` shader variant that traces reflections inline (64 places along the height of the screen + 5 binary steps)
 against the opaque prepass depth and samples this frame's opaque copy directly. A material can opt out with
 `entity:setScreenReflections(false)` (`Material::screenReflections`, default `true`) or `#pragma noscreenreflections`
 in a custom shader; if no transparent part needs SSR or refraction, no opaque copy is made.
@@ -230,9 +247,9 @@ shaders [`water.glsl`](../examples/assets/shaders/examples/water.glsl) and
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `quality` | `"medium"` | `"low"`, `"medium"` or `"high"`: 16, 32 or 64 ray steps (plus 5 refinement steps) |
+| `quality` | `"medium"` | `"low"`, `"medium"` or `"high"`: a ray looks at 64, 128 or 256 places along the height of the screen (and at most), so on a 1440p one a post of 22, 11 or 6 pixels is not jumped over |
 | `maxDistance` | 30 | world units a reflection ray travels (1 to 200) |
-| `thickness` | 0.3 | assumed thickness of depth-buffer surfaces in world units (0.01 to 5) |
+| `thickness` | 0.3 | how thick everything is taken to be, in world units (0.01 to 5), as the screen does not tell. Too much stretches the reflections of thin things (a lantern, a branch): 0.1 suits them; too little leaves gaps in those of thick ones |
 | `maxRoughness` | 0.5 | rougher surfaces get no SSR (full strength up to 0.6 of this, faded to 0 at it; 0 to 1) |
 | `intensity` | 1 | how much SSR replaces probes on a hit (0 to 1) |
 | `halfResolution` | `true` | trace at half the render size then upsample with a depth-aware filter |

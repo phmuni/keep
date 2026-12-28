@@ -108,6 +108,8 @@ void PostProcess::resize(glm::ivec2 size, glm::ivec2 displaySize, int samples) {
   m_size = size;
   m_samples = samples;
   m_shown = {};
+  if (!m_beforeResize) // else what is there now was not drawn into since
+    m_beforeResize = std::move(m_sceneColor);
   m_use = {};
   m_previousDepth.reset();
   m_samplesColor.reset();
@@ -121,7 +123,6 @@ void PostProcess::resize(glm::ivec2 size, glm::ivec2 displaySize, int samples) {
     m_samplesColor = makeTarget("scene samples", kSceneFormat, size, gpu::Filter::Nearest, samples);
     m_samplesDepth = makeTarget("scene depth samples", gpu::Format::Depth, size, gpu::Filter::Nearest, samples);
   }
-  ++m_sceneGeneration;
 }
 
 gpu::PipelineDesc PostProcess::sceneFormats() const {
@@ -154,6 +155,7 @@ void PostProcess::beginScenePass(gpu::Load load, const glm::vec3 &clearColor, bo
 
 void PostProcess::beginScene(const glm::vec3 &clearColor, const SceneUse &use) {
   m_shown = {};
+  m_beforeResize.reset();
   if (use.keepsPreviousDepth) {
     const bool known = m_use.readsDepth;
     std::swap(m_sceneDepth, m_previousDepth);

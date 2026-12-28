@@ -4,7 +4,8 @@
 // what each pass draws) and is gone after it. Its steps are in draw(), in order:
 //   renderFrame.cpp         the view, what every pass is given, the depth prepass, the capture's faces and what comes
 //                           after the scene
-//   renderFrameShadows.cpp  the sun's shadow and the lamps'
+//   renderFrameShadows.cpp  what casts shadows, and the lamps' maps
+//   renderFrameSun.cpp      the sun's
 //   renderFrameSky.cpp      the sky, the fog and the light they give, with what the areas change
 //   renderFrameDraws.cpp    the scene's pass: opaque parts, terrain, decals, impostors, transparency; what moved
 
@@ -18,6 +19,7 @@
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/transformSystem.h"
+#include <functional>
 
 class RenderSystem::Frame {
 public:
@@ -74,29 +76,50 @@ private:
 
   struct SunShadow {
     bool active = false;
+    gpu::Texture maps;
     shaders::CascadeData cascades[EngineConfig::SHADOW_CASCADES];
   } sunShadow;
-  // What can cast one this frame, and its world bounding sphere, by instance of m_casters. Gathered once for all the
-  // passes (3 of the sun's, 6 for each lamp).
+  // What can cast one this frame, gathered once for all the maps (the sun's cascades, 6 for each lamp). Each map takes
+  // what reaches it, as detailed as it can show.
   struct ShadowCaster {
-    glm::vec3 center;
-    float radius;
+    const SceneModel *placed = nullptr;
+    glm::vec3 center{0.0f}; // of the sphere around it, in the world: as it is posed, if it is
+    float radius = 0.0f;
+    int firstJoint = -1;
     bool restless = false; // drawn with a shader of its own: what that makes of it can change with nothing told here
-    bool loose = false;    // its shader or its pose can take it out of its sphere
-    uint64_t hash = 0;     // see hashShadowCasters
+    bool loose = false;    // its shader can take it out of its sphere
+    bool moving = false;   // or has just been: see tellWhatMoves
+    bool inParts = false;  // some parts are hidden or have a shader of their own
+    uint64_t place = 0;    // where it is, and its pose; and all that its shadow depends on (hashShadowCasters)
+    uint64_t hash = 0;
   };
   std::vector<ShadowCaster> casters;
   bool castersGathered = false;
+  bool castersHashed = false;
+  bool motionTold = false;
   void drawShadows();
   void gatherShadowCasters();
+  void boundPose(ShadowCaster &caster) const;
   void hashShadowCasters();
-  bool castersHashed = false;
+  void tellWhatMoves();
+  int shadowLevel(const ShadowCaster &caster, float texel) const;
+  float lampTexel(const PointShadowCaster &lamp, const ShadowCaster &caster) const;
+  template <typename Fn> void forEachCastingRange(const ShadowCaster &caster, int level, Fn &&fn) const;
+  // The sun's, in renderFrameSun.cpp
+  struct SunCascade;
   void drawSunShadow(float aspect);
+  void wantSunTiles(SunCascade &cascade);
+  void drawSunTiles(SunCascade &cascade, const std::vector<TileRect> &rects);
+  void drawMovingShadows(SunCascade &cascade);
+  void drawWholeCascade(SunCascade &cascade);
   static bool castsInto(const Frustum &seen, const ShadowCaster &caster);
-  bool sunShadowUnchanged(int cascade, const glm::mat4 &viewProjection, const Frustum &seen);
   void drawPointShadows(const std::vector<PointShadowCaster> &lamps);
-  uint64_t shadowSignature(const PointShadowCaster &lamp) const;
-  void drawCasters(const glm::mat4 &viewProjection, const Frustum &seen, const glm::vec3 &from);
+  void lampSignatures(const PointShadowCaster &lamp, const Frustum (&faces)[6], LampShadowFace (&wanted)[6]) const;
+  gpu::Texture lampShadows; // which of the two sets is seen
+  enum class Casting { All, Still, Moving };
+  void drawCasters(const glm::mat4 &viewProjection, const Frustum &seen, const glm::vec3 &from,
+                   const std::function<float(const ShadowCaster &)> &texelAt, Casting which = Casting::All,
+                   const Frustum *whole = nullptr);
 
   // --- The lights ---
 

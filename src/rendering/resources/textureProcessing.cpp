@@ -18,11 +18,13 @@ namespace {
 
 constexpr char kMagic[8] = {'T', 'E', 'X', 'C', 'A', 'C', 'H', 'E'};
 // Bump when the encoder, mip filter or layout changes, so textures are converted again
-constexpr uint32_t kVersion = 3;
+// 4: the smaller copies of cut-outs keep as much of them
+constexpr uint32_t kVersion = 4;
 
-// Halves an 8-bit image with a 2x2 box filter (a 1-pixel side stays 1)
+// Halves an 8-bit image with a 2x2 box filter (a 1-pixel side stays 1). With `cutOut` a color counts as much as there
+// is of it: what is painted where nothing shows does not bleed into the edges.
 std::vector<uint8_t> halve(const std::vector<uint8_t> &source, int width, int height, int channels, int &outWidth,
-                           int &outHeight) {
+                           int &outHeight, bool cutOut = false) {
   outWidth = std::max(width / 2, 1);
   outHeight = std::max(height / 2, 1);
   std::vector<uint8_t> result(static_cast<size_t>(outWidth) * outHeight * channels);
@@ -30,6 +32,22 @@ std::vector<uint8_t> halve(const std::vector<uint8_t> &source, int width, int he
     const int y0 = std::min(y * 2, height - 1), y1 = std::min(y * 2 + 1, height - 1);
     for (int x = 0; x < outWidth; ++x) {
       const int x0 = std::min(x * 2, width - 1), x1 = std::min(x * 2 + 1, width - 1);
+      if (cutOut) {
+        const uint8_t *from[] = {
+            &source[(static_cast<size_t>(y0) * width + x0) * 4], &source[(static_cast<size_t>(y0) * width + x1) * 4],
+            &source[(static_cast<size_t>(y1) * width + x0) * 4], &source[(static_cast<size_t>(y1) * width + x1) * 4]};
+        const int there = from[0][3] + from[1][3] + from[2][3] + from[3][3];
+        uint8_t *to = &result[(static_cast<size_t>(y) * outWidth + x) * 4];
+        for (int c = 0; c < 3 && there > 0; ++c) {
+          int sum = 0;
+          for (const uint8_t *pixel : from)
+            sum += pixel[c] * pixel[3];
+          to[c] = static_cast<uint8_t>((sum + there / 2) / there);
+        }
+        to[3] = static_cast<uint8_t>((there + 2) / 4);
+        if (there > 0)
+          continue;
+      }
       for (int c = 0; c < channels; ++c) {
         auto at = [&](int px, int py) { return source[(static_cast<size_t>(py) * width + px) * channels + c]; };
         const int sum = at(x0, y0) + at(x1, y0) + at(x0, y1) + at(x1, y1);
@@ -38,6 +56,42 @@ std::vector<uint8_t> halve(const std::vector<uint8_t> &source, int width, int he
     }
   }
   return result;
+}
+
+// Whether an RGBA image is a cut-out (leaves, a fence): it is there or it is not, with hardly anything in between
+bool isCutOut(const std::vector<uint8_t> &rgba) {
+  size_t clear = 0, solid = 0;
+  for (size_t i = 3; i < rgba.size(); i += 4) {
+    clear += rgba[i] < 32;
+    solid += rgba[i] > 223;
+  }
+  const size_t pixels = rgba.size() / 4;
+  return clear * 50 > pixels && solid * 50 > pixels && (clear + solid) * 10 >= pixels * 8;
+}
+
+// How much of an RGBA image is above the usual cutoff
+constexpr int kCutoff = 128;
+double coverageOf(const std::vector<uint8_t> &rgba) {
+  size_t above = 0;
+  for (size_t i = 3; i < rgba.size(); i += 4)
+    above += rgba[i] >= kCutoff;
+  return static_cast<double>(above) / static_cast<double>(std::max<size_t>(rgba.size() / 4, 1));
+}
+
+// Averaged with the nothing around it, what is thin falls under the cutoff in the smaller copies and is gone from
+// afar. Raises the alpha of one until as much of it is above the cutoff as in the original.
+void keepCoverage(std::vector<uint8_t> &rgba, double coverage) {
+  size_t counts[256] = {};
+  for (size_t i = 3; i < rgba.size(); i += 4)
+    ++counts[rgba[i]];
+  const double wanted = coverage * static_cast<double>(rgba.size() / 4);
+  int lowest = 256; // the least alpha that stays
+  for (double above = 0.0; lowest > 1 && above + 0.5 * static_cast<double>(counts[lowest - 1]) < wanted;)
+    above += static_cast<double>(counts[--lowest]);
+  if (lowest >= kCutoff)
+    return;
+  for (size_t i = 3; i < rgba.size(); i += 4)
+    rgba[i] = static_cast<uint8_t>(std::min(rgba[i] * kCutoff / lowest + (rgba[i] * kCutoff % lowest != 0), 255));
 }
 
 // One level to BC1 (RGB, 8 bytes per 4x4 block), BC3 (RGBA, 16 bytes) or BC5 (the red and green channels, 16 bytes);
@@ -201,13 +255,20 @@ void prepare(DecodedImage &image) {
 
   image.mipmaps.clear();
   int width = image.width, height = image.height;
+  const bool cutOut = image.kind == TextureKind::Color && image.channels == 4 && isCutOut(image.pixels);
   const std::vector<uint8_t> *previous = &image.pixels;
   while (width > 1 || height > 1) {
     int nextWidth = 0, nextHeight = 0;
-    image.mipmaps.push_back(halve(*previous, width, height, image.channels, nextWidth, nextHeight));
+    image.mipmaps.push_back(halve(*previous, width, height, image.channels, nextWidth, nextHeight, cutOut));
     previous = &image.mipmaps.back();
     width = nextWidth;
     height = nextHeight;
+  }
+  if (cutOut) { // (each was made from the one before as it was averaged)
+    const double coverage = coverageOf(image.pixels);
+    for (std::vector<uint8_t> &mip : image.mipmaps)
+      if (mip.size() >= 4 * 4 * 4)
+        keepCoverage(mip, coverage);
   }
   if (format == gpu::Format::None)
     return;

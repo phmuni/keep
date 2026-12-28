@@ -16,7 +16,7 @@ vec4 traceReflection(vec3 at, vec3 normal, float roughness) {
     return vec4(0.0);
   const float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   const ScreenRay ray = ScreenRay(frame.opaqueDepth, frame.projection, frame.near, frame.reflectionReach,
-                                  frame.reflectionThickness, 16, jitter);
+                                  frame.reflectionThickness, 64, jitter);
   const ScreenHit hit = marchScreen(ray, (frame.view * vec4(at, 1.0)).xyz, normalize(mat3(frame.view) * normal));
   if (!hit.found)
     return vec4(0.0);

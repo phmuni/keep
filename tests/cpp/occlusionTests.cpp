@@ -13,6 +13,7 @@
 #include "engine/engine.h"
 #include "engine/playerSettings.h"
 #include "rendering/occlusionBuffer.h"
+#include "rendering/resources/innerBlocks.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/render/renderSystem.h"
 #include "systems/scene/saveData.h"
@@ -30,7 +31,7 @@
 
 namespace {
 const std::string kKnight = "models/knight/knight.glb";
-const std::string kSphere = "models/sphere/sphere.obj"; // 3968 triangles (> kMaxAutoOccluderTriangles)
+const std::string kSphere = "models/sphere/sphere.obj"; // 3968 triangles (> Mesh::kMaxOccluderTriangles)
 const std::string kWaterShader = "shaders/examples/water.glsl";
 
 RenderSystem &renderOf(Engine &engine) { return engine.getSystemManager().getSystem<RenderSystem>(); }
@@ -282,15 +283,15 @@ TEST_CASE(occlusion_modes_auto_always_never_and_occludable) {
   steps.step(2, [&engine, front, target]() {
     CHECK_EQ(renderOf(engine).occlusionStats().occluders, 0);
     CHECK(!renderOf(engine).isOccluded(target->id()));
-    // High-triangle meshes (> kMaxAutoOccluderTriangles) skip Auto, but work with Always
+    // A detailed closed mesh (> Mesh::kMaxOccluderTriangles) hides what is behind the boxes within it
     front->destroy();
     *front = engine.create("BigSphere", Desc(kSphere).at(0, 0, -5).size(2.5f));
     target->setPosition({0, 0, -12});
   });
 
   steps.step(2, [&engine, front, target]() {
-    CHECK_EQ(renderOf(engine).occlusionStats().occluders, 0);
-    CHECK(!renderOf(engine).isOccluded(target->id()));
+    CHECK_EQ(renderOf(engine).occlusionStats().occluders, 1);
+    CHECK(renderOf(engine).isOccluded(target->id()));
     engine.get<Model>(front->id()).occluder = OccluderMode::Always;
   });
 
@@ -503,5 +504,122 @@ TEST_CASE(occlusion_modes_are_saved_in_scenes_only_when_changed_and_setting_work
     CHECK_EQ(engine.settings().label("occlusionCulling"), std::string("Off"));
     engine.settings().reset("occlusionCulling");
     CHECK(engine.graphics().occlusionCulling());
+  });
+}
+
+namespace {
+struct Shape {
+  std::vector<glm::vec3> positions;
+  std::vector<uint32_t> indices;
+
+  // A sheet of n x n squares from `corner` along two sides, facing cross(right, up)
+  void sheet(const glm::vec3 &corner, const glm::vec3 &right, const glm::vec3 &up, int n = 12) {
+    const uint32_t first = static_cast<uint32_t>(positions.size());
+    for (int y = 0; y <= n; ++y)
+      for (int x = 0; x <= n; ++x)
+        positions.push_back(corner + right * (float(x) / n) + up * (float(y) / n));
+    for (int y = 0; y < n; ++y)
+      for (int x = 0; x < n; ++x) {
+        const uint32_t a = first + y * (n + 1) + x, b = a + n + 1;
+        indices.insert(indices.end(), {a, a + 1, b + 1, a, b + 1, b});
+      }
+  }
+  // A house without a floor, 6 x 4 x 8 with a corner on the origin; without its front for `open`
+  static Shape house(bool open = false) {
+    const glm::vec3 x(6, 0, 0), y(0, 4, 0), z(0, 0, 8);
+    Shape shape;
+    if (!open)
+      shape.sheet(z, x, y);
+    shape.sheet(x, -x, y);
+    shape.sheet(x + z, -z, y);
+    shape.sheet(glm::vec3(0.0f), z, y);
+    shape.sheet(y + z, x, -z);
+    return shape;
+  }
+};
+} // namespace
+
+// A box within a closed shape hides nothing that shows; what can be seen into gets none
+TEST_CASE(occlusion_boxes_within_a_closed_shape) {
+  const Shape house = Shape::house();
+  const InnerBlocks blocks = innerBlocksOf(house.positions, house.indices);
+  CHECK(!blocks.empty());
+  CHECK_EQ(blocks.indices.size() / 30 * 8, blocks.positions.size());
+  glm::vec3 low(1e9f), high(-1e9f);
+  for (const glm::vec3 &at : blocks.positions) {
+    low = glm::min(low, at);
+    high = glm::max(high, at);
+  }
+  CHECK(low.x >= 0.0f && low.y >= 0.0f && low.z >= 0.0f);
+  CHECK(high.x <= 6.0f && high.y <= 4.0f && high.z <= 8.0f);
+  const glm::vec3 size = high - low;
+  CHECK(size.x * size.y * size.z > 0.6f * 6.0f * 4.0f * 8.0f); // and most of it
+
+  // What is in it, and from where its boxes say nothing: from within, and from under a house without a floor
+  CHECK(blocks.holds({3, 2, 4}) && blocks.holds({0.3f, 0.2f, 0.3f}));
+  CHECK(!blocks.holds({-1, 2, 4}) && !blocks.holds({3, 5, 4}) && !blocks.holds({3, -1, 4}));
+  CHECK(!blocks.holds({NAN, 2, 4}) && !InnerBlocks().holds({0, 0, 0}));
+  CHECK(blocks.openBelow);
+  CHECK(blocks.hideFrom({3, 1, 20}));
+  CHECK(!blocks.hideFrom({3, 2, 4}) && !blocks.hideFrom({3, -2, 20}));
+  Shape floored = house;
+  floored.sheet({0, 0, 0}, {6, 0, 0}, {0, 0, 8});
+  const InnerBlocks whole = innerBlocksOf(floored.positions, floored.indices);
+  CHECK(!whole.empty() && !whole.openBelow && whole.hideFrom({3, -2, 20}));
+
+  const Shape open = Shape::house(true);
+  CHECK(innerBlocksOf(open.positions, open.indices).empty());
+
+  // Walls that face in are not drawn from outside: it is seen through
+  Shape inward = house;
+  for (size_t i = 0; i + 2 < inward.indices.size(); i += 3)
+    std::swap(inward.indices[i + 1], inward.indices[i + 2]);
+  CHECK(innerBlocksOf(inward.positions, inward.indices).empty());
+
+  // A cage: bars with gaps between them
+  Shape cage;
+  for (int i = 0; i <= 8; ++i) {
+    const float at = float(i);
+    cage.sheet(glm::vec3(at, 0, 8), glm::vec3(0.3f, 0, 0), glm::vec3(0, 4, 0), 4);
+    cage.sheet(glm::vec3(at + 0.3f, 0, 0), glm::vec3(-0.3f, 0, 0), glm::vec3(0, 4, 0), 4);
+    cage.sheet(glm::vec3(0, 0, at), glm::vec3(0, 0, 0.3f), glm::vec3(0, 4, 0), 4);
+    cage.sheet(glm::vec3(8, 0, at + 0.3f), glm::vec3(0, 0, -0.3f), glm::vec3(0, 4, 0), 4);
+  }
+  CHECK(innerBlocksOf(cage.positions, cage.indices).empty());
+  CHECK(innerBlocksOf({}, {}).empty());
+  CHECK(innerBlocksOf({glm::vec3(NAN), glm::vec3(1.0f), glm::vec3(2.0f)}, {0, 1, 2}).empty());
+}
+
+// A detailed house hides what is behind it, not what is in it (there may be a window), and nothing from inside
+TEST_CASE(occlusion_a_detailed_house_hides_what_is_behind_it) {
+  const std::string file = testing::tempDir("occlusion_house") + "/house.obj";
+  {
+    Shape house;
+    const Shape walls = Shape::house();
+    house = walls;
+    house.sheet({0, 0, 0}, {6, 0, 0}, {0, 0, 8}, 30); // over 2000 triangles with it
+    std::ofstream out(file);
+    for (const glm::vec3 &at : house.positions)
+      out << "v " << at.x - 3 << ' ' << at.y - 2 << ' ' << at.z - 4 << '\n';
+    for (size_t i = 0; i + 2 < house.indices.size(); i += 3)
+      out << "f " << house.indices[i] + 1 << ' ' << house.indices[i + 1] + 1 << ' ' << house.indices[i + 2] + 1 << '\n';
+  }
+  const auto hidden = [&engine](const char *name) { return renderOf(engine).isOccluded(engine.find(name).id()); };
+  steps.step(0, [&engine, file]() {
+    plainScene(engine);
+    engine.create("House", Desc(file).at(0, 0, -12));
+    engine.create("Inside", Desc("box").at(1.5f, 0, -12).size(0.3f));
+    engine.create("Behind", Desc("box").at(0, 0, -30));
+  });
+  steps.step(3, [&engine, hidden]() {
+    CHECK_EQ(renderOf(engine).occlusionStats().occluders, 1);
+    CHECK(hidden("Behind"));
+    CHECK(!hidden("Inside"));
+    CHECK(!hidden("House"));
+    setUpCamera(engine, glm::vec3(0, 0, -8.2f), glm::vec3(0, 0, -30)); // just within its front wall
+  });
+  steps.step(3, [&engine, hidden]() {
+    CHECK_EQ(renderOf(engine).occlusionStats().occluders, 0);
+    CHECK(!hidden("Behind") && !hidden("Inside"));
   });
 }

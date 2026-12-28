@@ -14,7 +14,6 @@ public:
   struct Inputs {
     gpu::Texture depth, surface; // the prepass', at the render size
     gpu::Texture previousColor;  // the last frame's HDR scene (or TAA's gathered picture)
-    uint32_t sceneGeneration = 0;
     int camera = -1;
     int frame = 0; // TAA frame counter when TAA is on, 0 otherwise
     float nearPlane = 0.1f;
@@ -46,7 +45,6 @@ public:
 private:
   bool m_hasHistory = false;
   int m_camera = -1;
-  uint32_t m_sceneGeneration = 0;
   glm::mat4 m_prevViewProjection{1.0f};
   gpu::OwnedTexture m_raw;      // RGBA16F, as traced
   gpu::OwnedTexture m_rawDepth; // the view depth and roughness of each of its pixels

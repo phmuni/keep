@@ -19,8 +19,8 @@ void Ssr::compute(const Inputs &inputs, const SsrSettings &requested) {
   ensureShaders();
   const SsrSettings settings = requested.clamped();
   const glm::ivec2 size = sizeOf(inputs.depth);
-  const bool historyValid = m_hasHistory && inputs.previousColor && inputs.camera == m_camera &&
-                            inputs.sceneGeneration == m_sceneGeneration && m_final && sizeOf(m_final) == size;
+  // The last frame's picture may be of another size (dynamic resolution): it is read by where on the screen
+  const bool historyValid = m_hasHistory && inputs.previousColor && inputs.camera == m_camera;
   if (!m_final || sizeOf(m_final) != size)
     m_final = makeTarget("reflections", gpu::Format::RGBA16F, size);
   const int scale = settings.halfResolution ? 2 : 1;
@@ -69,7 +69,6 @@ void Ssr::compute(const Inputs &inputs, const SsrSettings &requested) {
 
   m_prevViewProjection = inputs.unjitteredProjection * inputs.view;
   m_camera = inputs.camera;
-  m_sceneGeneration = inputs.sceneGeneration;
   m_hasHistory = true;
 }
 

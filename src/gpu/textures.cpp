@@ -562,7 +562,7 @@ void setFirstLevel(Texture texture, int level) {
   putInTable(texture.id, *entry);
 }
 
-void copy(Texture from, Texture to, Filter filter, int layer, int fromLevel) {
+void copy(Texture from, Texture to, Filter filter, int layer, int fromLevel, int fromLayer) {
   Context &c = context();
   const TextureEntry *source = c.textures.find(from.id), *target = c.textures.find(to.id);
   if (!source || !target || !outsidePass("copy()"))
@@ -571,18 +571,20 @@ void copy(Texture from, Texture to, Filter filter, int layer, int fromLevel) {
     LOG_E("[GPU] '%s' has no layer %d to copy into", target->name.c_str(), layer);
     return;
   }
-  if (!hasPlace(*source, fromLevel, 0)) {
-    LOG_E("[GPU] '%s' has no level %d to copy", source->name.c_str(), fromLevel);
+  if (!hasPlace(*source, fromLevel, fromLayer)) {
+    LOG_E("[GPU] '%s' has no level %d of layer %d to copy", source->name.c_str(), fromLevel, fromLayer);
     return;
   }
-  VkImageMemoryBarrier2 read = barrier(*source, source->rest, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, fromLevel, 1, 0, 1);
+  constexpr VkPipelineStageFlags2 kCopying = VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_COPY_BIT;
+  VkImageMemoryBarrier2 read =
+      barrier(*source, source->rest, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, fromLevel, 1, fromLayer, 1);
   read.srcStageMask = kReadAny | kAcquired;
-  read.dstStageMask = VK_PIPELINE_STAGE_2_BLIT_BIT;
+  read.dstStageMask = kCopying;
   read.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT;
   VkImageMemoryBarrier2 write =
       barrier(*target, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, 1, layer, 1);
   write.srcStageMask = kReadAny | kAcquired;
-  write.dstStageMask = VK_PIPELINE_STAGE_2_BLIT_BIT;
+  write.dstStageMask = kCopying;
   write.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
   recordBarriers(c.commands, {read, write});
 
@@ -591,21 +593,31 @@ void copy(Texture from, Texture to, Filter filter, int layer, int fromLevel) {
     result[1] = {size.x, turned ? 0 : size.y, 1};
   };
   VkImageBlit region{};
-  region.srcSubresource = {aspectOf(*source), static_cast<uint32_t>(fromLevel), 0, 1};
+  region.srcSubresource = {aspectOf(*source), static_cast<uint32_t>(fromLevel), static_cast<uint32_t>(fromLayer), 1};
   region.dstSubresource = {aspectOf(*target), 0, static_cast<uint32_t>(layer), 1};
   offsets(sizeOfLevel(source->desc, fromLevel), source->rowsDown != target->rowsDown, region.srcOffsets);
   offsets(sizeOfLevel(target->desc, 0), false, region.dstOffsets);
   c.workedSinceMark = true;
-  vkCmdBlitImage(c.commands, source->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target->image,
-                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region,
-                 filter == Filter::Linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
+  if (isDepth(source->desc.format)) { // which not every GPU can scale: as it is, between two of a size
+    VkImageCopy same{};
+    same.srcSubresource = region.srcSubresource;
+    same.dstSubresource = region.dstSubresource;
+    const glm::ivec2 size = glm::min(sizeOfLevel(source->desc, fromLevel), sizeOfLevel(target->desc, 0));
+    same.extent = {static_cast<uint32_t>(size.x), static_cast<uint32_t>(size.y), 1};
+    vkCmdCopyImage(c.commands, source->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target->image,
+                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &same);
+  } else {
+    vkCmdBlitImage(c.commands, source->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target->image,
+                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region,
+                   filter == Filter::Linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
+  }
 
-  read = barrier(*source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, source->rest, fromLevel, 1, 0, 1);
-  read.srcStageMask = VK_PIPELINE_STAGE_2_BLIT_BIT;
+  read = barrier(*source, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, source->rest, fromLevel, 1, fromLayer, 1);
+  read.srcStageMask = kCopying;
   read.dstStageMask = kReadAny;
   read.dstAccessMask = kReadAccess;
   write = barrier(*target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, target->rest, 0, 1, layer, 1);
-  write.srcStageMask = VK_PIPELINE_STAGE_2_BLIT_BIT;
+  write.srcStageMask = kCopying;
   write.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
   write.dstStageMask = kReadAny;
   write.dstAccessMask = kReadAccess;

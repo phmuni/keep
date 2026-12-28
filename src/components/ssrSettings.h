@@ -9,16 +9,17 @@
 #include <string>
 #include <string_view>
 
-enum class SsrQuality { Low, Medium, High }; // 16, 32, 64 ray steps (plus 5 refinement steps)
+enum class SsrQuality { Low, Medium, High };
 
+// The steps a ray takes to go the height of the screen, and at most: how thin a thing it can jump over
 inline int ssrStepCount(SsrQuality quality) {
   switch (quality) {
   case SsrQuality::Low:
-    return 16;
-  case SsrQuality::High:
     return 64;
+  case SsrQuality::High:
+    return 256;
   default:
-    return 32;
+    return 128;
   }
 }
 

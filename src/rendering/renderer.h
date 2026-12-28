@@ -65,10 +65,23 @@ public:
 
   // Each opens a pass that draws depth alone: one of the sun's cascades, or a face (0-5: +X, -X, +Y, -Y, +Z, -Z) of a
   // point shadow slot. gpu::endPass() ends it.
-  void beginSunShadow(int cascade);
+  // `moving`: into those of what moves. `keep`: over what is there, rather than nothing.
+  void beginSunShadow(int cascade, bool moving, bool keep);
+  // The second set of the sun's maps, for what moves over the kept ones: made the first time. False without the memory.
+  bool reserveMovingSunShadows();
+  // The same for the lamps', as many as there are of the kept ones
+  bool reserveMovingPointShadows();
+  // Makes room for the shadows of this many lamps; true when the maps were made again, and show nothing yet
+  bool reservePointShadows(int lamps);
+  // How many lamps there can be room for: fewer than MAX_POINT_SHADOWS after there was no memory for them
+  int maxPointShadows() const { return m_maxPointShadows; }
   void beginPointShadow(int slot, int face);
+  // Into the other set: begins with what the kept one has there
+  void beginMovingPointShadow(int slot, int face);
   // An array of EngineConfig::SHADOW_CASCADES layers
   gpu::Texture sunShadows() const { return m_sunShadows; }
+  gpu::Texture movingSunShadows() const { return m_movingSunShadows; }
+  gpu::Texture movingPointShadows() const { return m_movingPointShadows; }
   // How large the maps are. Another quality makes them again, empty: RenderSystem::setShadowQuality has them drawn.
   void setShadowQuality(ShadowQuality quality);
   ShadowQuality shadowQuality() const { return m_shadowQuality; }
@@ -127,9 +140,13 @@ public:
 private:
   void makeSunShadows();
   RenderStats m_stats, m_lastStats;
-  gpu::OwnedTexture m_sunShadows;
+  gpu::OwnedTexture m_sunShadows, m_movingSunShadows, m_movingPointShadows;
+  bool m_noMovingPointShadows = false;
+  bool m_noMovingSunShadows = false; // there is no memory for them
   ShadowQuality m_shadowQuality = ShadowQuality::Medium;
   gpu::OwnedTexture m_pointShadows; // a cube per slot: layer slot * 6 + face
+  int m_pointShadowSlots = 0;       // it has room for
+  int m_maxPointShadows = EngineConfig::MAX_POINT_SHADOWS;
   glm::ivec2 m_screenSize{1280, 720};
   ViewRect m_view;
   float m_renderScale = 1.0f;

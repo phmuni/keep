@@ -64,6 +64,16 @@ void GameEntity::setVisible(bool visible, int submesh) {
   model->setPartVisible(static_cast<size_t>(submesh), visible);
 }
 
+void GameEntity::setCastShadows(bool cast) {
+  if (Model *model = valid() ? m_engine->tryGet<Model>(m_id) : nullptr)
+    model->castShadows = cast;
+}
+
+bool GameEntity::castsShadows() const {
+  const Model *model = valid() ? m_engine->tryGet<Model>(m_id) : nullptr;
+  return model && model->castShadows;
+}
+
 void GameEntity::setVisible(bool visible, const std::string &part) {
   if (const int submesh = partNamed(part); submesh >= 0)
     setVisible(visible, submesh);

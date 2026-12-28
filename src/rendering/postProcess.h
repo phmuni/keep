@@ -73,8 +73,8 @@ public:
   gpu::Texture sceneColor() const { return m_shown ? m_shown : m_sceneColor.get(); }
   gpu::Texture sceneDepth() const { return m_sceneDepth; }
   gpu::Texture previousSceneDepth() const { return m_previousDepth; } // none: not kept, or of another size
-  // Incremented whenever the scene color target is recreated (resize, MSAA change), so temporal passes drop history
-  uint32_t sceneColorGeneration() const { return m_sceneGeneration; }
+  // The last frame's, for what is drawn before this one's: of the size it had, which a resize() since may have changed
+  gpu::Texture previousSceneColor() const { return m_beforeResize ? m_beforeResize.get() : sceneColor(); }
   // What to show in place of the HDR scene (RGBA16F), optionally at display size (TAAU), until the next beginScene
   // `mayDrawOver`: nobody needs it as it is, so beginOverScene draws on it.
   void replaceScene(gpu::Texture color, bool mayDrawOver = false) {
@@ -114,10 +114,10 @@ private:
   glm::ivec2 m_displaySize{0}; // the screen's pixels, which the final pass fills
   glm::ivec2 m_outputOrigin{0};
   int m_samples = 0;
-  uint32_t m_sceneGeneration = 0;
   SceneUse m_use;
 
   gpu::OwnedTexture m_sceneColor, m_sceneDepth;     // what the scene is drawn into, or resolved to
+  gpu::OwnedTexture m_beforeResize;                 // the last frame's color, until this one's is drawn
   gpu::OwnedTexture m_previousDepth;                // takes turns with m_sceneDepth
   gpu::OwnedTexture m_sceneSoFar;                   // as it was when interrupted; takes turns with m_sceneColor
   gpu::OwnedTexture m_samplesColor, m_samplesDepth; // with MSAA, what it is drawn into

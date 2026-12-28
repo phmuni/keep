@@ -296,6 +296,10 @@ void EditorUISystem::ModelInspector::drawCulling() {
   ImGui::Checkbox("Occludable", &model.occludable);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Not drawn when fully hidden behind occluders. Turn off for what must always be drawn.");
+  ImGui::Checkbox("Cast shadows", &model.castShadows);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("In the shadows of the sun and the lamps. Turn off for what is small and there are many of: each "
+                      "shadow map draws it again. Baked lighting does not go by this: see Static.");
   modeCombo("Impostor", model.drawnAsImpostor ? "Auto (a picture now)" : "Auto", &Model::impostor,
             "Whether it is drawn as a flat picture of itself when far away, which costs almost nothing.\n"
             "The pictures are made by the engine. Auto: when the models like it have triangles enough\n"

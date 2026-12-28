@@ -502,6 +502,15 @@ function Entity:setRefraction(refraction, part) end
 ---@param part? integer|string Submesh index or part name; omit for every part
 function Entity:setHeightScale(scale, part) end
 
+---Whether its model is in the shadows of the sun and the lamps; it is by default. Off for what is small and there are
+---many of makes the shadows cheaper. Baked lighting does not go by it. Saved in scenes.
+---@param cast boolean
+function Entity:setCastShadows(cast) end
+
+---Whether its model casts shadows; false for an entity with no model.
+---@return boolean
+function Entity:castsShadows() end
+
 ---Sizes its Collision box (made if it has none) to its model, as rotated and scaled now. Call it again after changing the
 ---rotation or scale a lot: the box itself does not rotate.
 ---@param fit? number Scales the box around its center: below 1 for forgiving hitboxes, above 1 for generous ones. Defaults to 1
@@ -1711,7 +1720,7 @@ function engine.ssrActive() end
 
 ---Screen-space reflection settings. Every field is optional: only those given change.
 ---@class SsrOptions
----@field quality? "low"|"medium"|"high" Ray march steps: 16, 32 or 64 plus 5 refinement steps (default "medium"). The player's, the same in every scene
+---@field quality? "low"|"medium"|"high" How thin a thing a reflection can miss: it looks at 64, 128 or 256 places along the height of the screen (default "medium"). The player's, the same in every scene
 ---@field maxDistance? number World units a reflection ray travels (1 to 200, default 30)
 ---@field thickness? number How thick depth buffer surfaces are treated as, in world units (0.01 to 5, default 0.3)
 ---@field maxRoughness? number Rougher surfaces receive no SSR; faded from 0.6 of this down to 0 at it (0 to 1, default 0.5)

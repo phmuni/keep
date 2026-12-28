@@ -87,3 +87,63 @@ TEST_CASE(uncompressed_rgb_textures_are_prepared_as_rgba) {
   TextureProcessing::prepare(normal);
   CHECK(normal.compressed());
 }
+
+// The smaller copies of leaves keep as much of them, so a tree is as full from afar
+TEST_CASE(cut_out_textures_keep_their_leaves_in_the_smaller_copies) {
+  constexpr int kSide = 128;
+  DecodedImage image;
+  image.width = image.height = kSide;
+  image.channels = 4;
+  image.kind = TextureKind::Color;
+  std::vector<uint8_t> leaves(kSide * kSide); // thin, far from alike
+  for (int i = 0; i < 200; ++i) {
+    const int cx = i * 7919 % kSide, cy = i * 104729 / 7 % kSide, across = 1, up = 2 + i % 6;
+    for (int y = std::max(cy - up, 0); y <= std::min(cy + up, kSide - 1); ++y)
+      for (int x = std::max(cx - across, 0); x <= std::min(cx + across, kSide - 1); ++x)
+        if ((x - cx) * (x - cx) * up * up + (y - cy) * (y - cy) * across * across <= across * across * up * up)
+          leaves[static_cast<size_t>(y * kSide + x)] = 1;
+  }
+  for (int y = 0; y < kSide; ++y)
+    for (int x = 0; x < kSide; ++x) {
+      const bool leaf = leaves[static_cast<size_t>(y * kSide + x)] != 0;
+      const uint8_t green[] = {20, 200, 30, 255}, nothing[] = {255, 0, 255, 0};
+      image.pixels.insert(image.pixels.end(), leaf ? green : nothing, (leaf ? green : nothing) + 4);
+    }
+  TextureProcessing::prepare(image);
+  // Compressed where the GPU can: the alpha and one of the colors of each pixel, then
+  const auto alphasOf = [&image](size_t level) {
+    std::vector<int> alphas;
+    if (!image.compressed()) {
+      const std::vector<uint8_t> &rgba = level == 0 ? image.pixels : image.mipmaps[level - 1];
+      for (size_t i = 3; i < rgba.size(); i += 4)
+        alphas.push_back(rgba[i]);
+      return alphas;
+    }
+    const std::vector<uint8_t> &blocks = image.compressedLevels[level];
+    for (size_t block = 0; block + 16 <= blocks.size(); block += 16) { // BC3
+      const int first = blocks[block], second = blocks[block + 1];
+      uint64_t which = 0;
+      for (int i = 0; i < 6; ++i)
+        which |= uint64_t(blocks[block + 2 + i]) << (8 * i);
+      for (int i = 0; i < 16; ++i, which >>= 3) {
+        const int k = int(which & 7);
+        alphas.push_back(k == 0           ? first
+                         : k == 1         ? second
+                         : first > second ? ((8 - k) * first + (k - 1) * second) / 7
+                         : k == 6         ? 0
+                         : k == 7         ? 255
+                                          : ((6 - k) * first + (k - 1) * second) / 5);
+      }
+    }
+    return alphas;
+  };
+  const auto cover = [&](size_t level) {
+    const std::vector<int> alphas = alphasOf(level);
+    return double(std::count_if(alphas.begin(), alphas.end(), [](int alpha) { return alpha >= 128; })) /
+           double(alphas.size());
+  };
+  const double whole = cover(0);
+  CHECK(whole > 0.03 && whole < 0.4);
+  for (size_t level = 1; (kSide >> level) >= 16; ++level)
+    CHECK(cover(level) > whole * 0.75 && cover(level) < whole * 1.5);
+}

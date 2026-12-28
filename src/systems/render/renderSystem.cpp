@@ -363,6 +363,7 @@ void RenderSystem::shutdown() {
 
   resetCaches(); // the shadow maps go with the renderer
   m_sceneShaders = {};
+  m_shadowTilesShader = {};
   m_depthPrepass.shutdown();
   m_ssao.shutdown();
   m_ssr.shutdown();
@@ -877,7 +878,6 @@ void RenderSystem::setShadowQuality(ShadowQuality quality) {
     return;
   m_renderer.setShadowQuality(quality);
   resetCaches(); // the new maps show nothing yet
-  m_farCascade.valid = false;
 }
 
 void RenderSystem::setVolumetricFogQuality(VolumetricFogQuality quality) {

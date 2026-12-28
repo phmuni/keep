@@ -19,7 +19,7 @@ gpu::OwnedTexture makeShadowMaps(const char *name, gpu::TextureKind kind, int si
   desc.layers = layers;
   desc.target = true;
   desc.sampling.compare = true;
-  desc.sampling.wrap = kind == gpu::TextureKind::Array ? gpu::Wrap::White : gpu::Wrap::Clamp;
+  desc.sampling.wrap = kind == gpu::TextureKind::Array ? gpu::Wrap::Repeat : gpu::Wrap::Clamp;
   return gpu::createTexture(desc);
 }
 
@@ -42,15 +42,32 @@ void Renderer::init() {
 }
 
 void Renderer::makeSunShadows() {
-  m_sunShadows = makeShadowMaps("sun shadows", gpu::TextureKind::Array, sunShadowSize(m_shadowQuality),
+  m_sunShadows = makeShadowMaps("sun shadows", gpu::TextureKind::Array, sunShadowMapSize(m_shadowQuality),
                                 EngineConfig::SHADOW_CASCADES);
+  m_movingSunShadows.reset(); // made when something moves
+  m_noMovingSunShadows = false;
+}
+
+bool Renderer::reserveMovingSunShadows() {
+  if (m_movingSunShadows || m_noMovingSunShadows)
+    return static_cast<bool>(m_movingSunShadows);
+  m_movingSunShadows = makeShadowMaps("moving sun shadows", gpu::TextureKind::Array, sunShadowMapSize(m_shadowQuality),
+                                      EngineConfig::SHADOW_CASCADES);
+  if (!m_movingSunShadows) {
+    LOG_W("[Renderer] No memory to keep the sun's shadows while something moves: they are drawn again each frame");
+    m_noMovingSunShadows = true; // until the quality changes
+  }
+  return static_cast<bool>(m_movingSunShadows);
 }
 
 void Renderer::setShadowQuality(ShadowQuality quality) {
   if (quality == m_shadowQuality)
     return;
   m_shadowQuality = quality;
-  m_pointShadows.reset(); // made when a lamp casts
+  m_pointShadows.reset();
+  m_movingPointShadows.reset();
+  m_noMovingPointShadows = false; // made when a lamp casts
+  m_maxPointShadows = EngineConfig::MAX_POINT_SHADOWS;
   if (m_ready)
     makeSunShadows();
 }
@@ -59,7 +76,10 @@ void Renderer::shutdown() {
   m_ready = false;
   m_postProcess.shutdown();
   m_sunShadows.reset();
+  m_movingSunShadows.reset();
   m_pointShadows.reset();
+  m_movingPointShadows.reset();
+  m_noMovingPointShadows = false;
 }
 
 void Renderer::beginFrame() {
@@ -106,16 +126,55 @@ void Renderer::drawMesh(const Mesh &mesh, uint32_t firstIndex, uint32_t indexCou
   countDraw(instances, static_cast<int>(indexCount / 3) * instances);
 }
 
-void Renderer::beginSunShadow(int cascade) {
-  gpu::Target target{m_sunShadows, cascade};
+void Renderer::beginSunShadow(int cascade, bool moving, bool keep) {
+  gpu::Target target{moving ? m_movingSunShadows : m_sunShadows, cascade};
+  target.load = keep ? gpu::Load::Keep : gpu::Load::Clear;
   target.clear.x = 1.0f;
   gpu::beginPass({{}, target, "sun shadow"});
 }
 
+bool Renderer::reservePointShadows(int lamps) {
+  const int had = m_pointShadows ? m_pointShadowSlots : 0;
+  if (lamps <= had || had >= m_maxPointShadows)
+    return false;
+  // Half of the most at first: few scenes have more of them in view, and each takes memory
+  constexpr int kMost = EngineConfig::MAX_POINT_SHADOWS;
+  const int slots = lamps <= kMost / 2 ? kMost / 2 : kMost;
+  gpu::OwnedTexture maps =
+      makeShadowMaps("point shadows", gpu::TextureKind::CubeArray, lampShadowSize(m_shadowQuality), slots);
+  if (!maps) {
+    LOG_W("[Renderer] No memory for the shadows of more than %d lamps", had);
+    m_maxPointShadows = had; // the others light without them, until the quality changes
+    return false;
+  }
+  m_pointShadows = std::move(maps);
+  m_movingPointShadows.reset(); // there are to be as many of these
+  m_noMovingPointShadows = false;
+  m_pointShadowSlots = slots;
+  return true;
+}
+
+bool Renderer::reserveMovingPointShadows() {
+  if (m_movingPointShadows || m_noMovingPointShadows || !m_pointShadows)
+    return static_cast<bool>(m_movingPointShadows);
+  m_movingPointShadows = makeShadowMaps("moving point shadows", gpu::TextureKind::CubeArray,
+                                        lampShadowSize(m_shadowQuality), m_pointShadowSlots);
+  if (!m_movingPointShadows) {
+    LOG_W("[Renderer] No memory to keep the lamps' shadows while something moves by: they are drawn again each frame");
+    m_noMovingPointShadows = true;
+  }
+  return static_cast<bool>(m_movingPointShadows);
+}
+
+void Renderer::beginMovingPointShadow(int slot, int face) {
+  const int layer = slot * 6 + face;
+  gpu::copy(m_pointShadows, m_movingPointShadows, gpu::Filter::Nearest, layer, 0, layer);
+  gpu::Target target{m_movingPointShadows, layer};
+  target.load = gpu::Load::Keep;
+  gpu::beginPass({{}, target, "moving point shadow"});
+}
+
 void Renderer::beginPointShadow(int slot, int face) {
-  if (!m_pointShadows)
-    m_pointShadows = makeShadowMaps("point shadows", gpu::TextureKind::CubeArray, lampShadowSize(m_shadowQuality),
-                                    EngineConfig::MAX_POINT_SHADOWS);
   gpu::Target target{m_pointShadows, slot * 6 + face};
   target.clear.x = 1.0f;
   gpu::beginPass({{}, target, "point shadow"});

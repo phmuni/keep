@@ -31,7 +31,8 @@ struct DynamicResolutionSettings {
 };
 
 // How detailed shadows are (GameGraphics::setShadowQuality): the texels on a side of the maps they are drawn into. High
-// takes 384 MB of video memory with eight lamps casting, Medium a quarter of that, Low a sixteenth.
+// takes 384 MB of video memory with up to eight lamps casting and 576 MB with more, Medium a quarter of that, Low a
+// sixteenth.
 enum class ShadowQuality { Low, Medium, High };
 const char *shadowQualityName(ShadowQuality quality); // "low", "medium", "high"
 std::optional<ShadowQuality> shadowQualityFromName(std::string_view name);
@@ -39,6 +40,8 @@ std::optional<ShadowQuality> shadowQualityFromName(std::string_view name);
 constexpr int sunShadowSize(ShadowQuality quality) {
   return quality == ShadowQuality::Low ? 1024 : quality == ShadowQuality::High ? 4096 : 2048;
 }
+// The texture of one of those: a border of an eighth more, for the camera to move over (systems/render/shadowTiles.h)
+constexpr int sunShadowMapSize(ShadowQuality quality) { return sunShadowSize(quality) / 8 * 9; }
 constexpr int lampShadowSize(ShadowQuality quality) { return sunShadowSize(quality) / 4; }
 
 // The defaults: MSAA 2x on, FXAA, TAA and FSR off. Also what deterministic runs (tools/regression.py) use.

@@ -177,10 +177,10 @@ shaders::FrameData RenderSystem::Frame::viewData() {
   data.showLightCounts = system.m_lightHeatMap && !capture;
   std::copy(std::begin(sunShadow.cascades), std::end(sunShadow.cascades), data.cascades);
   data.sunHasShadow = sunShadow.active;
-  data.sunShadows = renderer.sunShadows();
-  data.pointShadows = renderer.pointShadows();
+  data.sunShadows = sunShadow.maps;
+  data.pointShadows = lampShadows;
   data.pointShadowTexel = 2.0f / static_cast<float>(lampShadowSize(renderer.shadowQuality()));
-  data.sunShadowTexel = 1.0f / static_cast<float>(sunShadowSize(renderer.shadowQuality()));
+  data.sunShadowTexel = 1.0f / static_cast<float>(sunShadowMapSize(renderer.shadowQuality()));
 
   data.ambient = ambient;
   data.skyBlend = skyBlend;
@@ -255,8 +255,7 @@ void RenderSystem::Frame::traceReflections() {
   Ssr::Inputs inputs;
   inputs.depth = system.m_depthPrepass.depth();
   inputs.surface = system.m_depthPrepass.surface();
-  inputs.previousColor = post.sceneColor();
-  inputs.sceneGeneration = post.sceneColorGeneration();
+  inputs.previousColor = post.previousSceneColor();
   inputs.camera = cameraEntity;
   inputs.frame = taa ? system.m_taa.frame() : 0;
   inputs.nearPlane = EngineConfig::CAMERA_NEAR;

@@ -193,9 +193,10 @@ constexpr float SHADOW_CASCADE_BLEND = 0.2f;
 // with a longer Camera::shadowDistance, that much more
 constexpr float SHADOW_CASTER_REACH = 60.0f;
 // Point and spot lights with Light::castShadows each render a depth cube map into one cube map array
-// (MAX_POINT_SHADOWS cubes = 6 layers each; 4 bytes per texel, so at 512 a side 8 cubes are 48 MB). Each frame the most
+// (MAX_POINT_SHADOWS cubes = 6 layers each; 4 bytes per texel, so at 512 a side 8 cubes are 48 MB; room for half of
+// them is made first, for all when more than those cast). Each frame the most
 // important visible shadowed lights get the slots (LightSystem::updatePointShadows); the others light without.
-constexpr int MAX_POINT_SHADOWS = 8;
+constexpr int MAX_POINT_SHADOWS = 16;
 
 // Lights: up to MAX_DIRECTIONAL_LIGHTS directional lights are always applied; point and spot lights go through
 // clusters (see clusteredLights.h): the view is cut into CLUSTER_GRID_X x Y screen tiles and CLUSTER_GRID_Z exponential

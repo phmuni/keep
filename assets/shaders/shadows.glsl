@@ -50,13 +50,12 @@ float bakedShadow(int mask, Lightmap map) {
   return 1.0 - lightmapAt(frame.lightmaps[map.index].texture, vec3(map.uv, map.layer + 2.0))[channel - 2];
 }
 
-const float kBias = 0.0005; // so that a surface does not shade itself
-
-// Lit from 0 to 1 at a place in a cascade's map; outside of it, and past its far end, it is lit
+// Lit from 0 to 1 at a place in a cascade's map (which repeats, see shadowTiles.h: only what the camera sees of it is
+// there); past its far end it is lit
 float cascadeLit(int cascade, vec3 place) {
   return place.z > 1.0 ? 1.0
                        : texture(sampler2DArrayShadowOf(frame.sunShadows),
-                                 vec4(place.xy, float(cascade), place.z - kBias));
+                                 vec4(place.xy, float(cascade), place.z - frame.cascades[cascade].bias));
 }
 
 vec3 cascadePlace(int cascade, vec3 at) {
@@ -76,7 +75,7 @@ float cascadeShadow(int cascade, vec3 at, vec3 normal) {
   const float off = 1.5 * frame.sunShadowTexel;
 #define TAP(x, y)                                                                                                      \
   texture(sampler2DArrayShadowOf(frame.sunShadows),                                                                    \
-          vec4(place.xy + vec2(x, y) * off, float(cascade), place.z - kBias))
+          vec4(place.xy + vec2(x, y) * off, float(cascade), place.z - frame.cascades[cascade].bias))
   const float lit = TAP(-1, -1) + TAP(-1, 0) + TAP(-1, 1) + TAP(0, -1) + TAP(0, 0) + TAP(0, 1) + TAP(1, -1) +
                     TAP(1, 0) + TAP(1, 1);
 #undef TAP

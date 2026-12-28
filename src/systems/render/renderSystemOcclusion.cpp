@@ -12,6 +12,7 @@
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/transformSystem.h"
+#include <algorithm>
 #include <chrono>
 
 namespace {
@@ -21,6 +22,7 @@ struct OcclusionItem {
   float distance; // from the camera, along the view
   bool occluder;
   bool occludable;
+  bool blocks; // it hides what the boxes within it do (Mesh::getInnerBlocks), not its own triangles
 };
 } // namespace
 
@@ -39,6 +41,7 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
   std::vector<OcclusionItem> items;
   Entity highest = -1;
   const float halfHeightScale = projection[1][1];
+  const glm::vec3 eye(glm::inverse(view)[3]);
   for (const SceneModel &placed : m_models) {
     const Model &model = *placed.model;
     const Mesh &mesh = *placed.mesh;
@@ -54,6 +57,12 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
     }
     const float distance = -(view * glm::vec4(placed.center, 1.0f)).z;
 
+    // A detailed one is told by the boxes within it, if it is closed; one that says Always, only when it is more than
+    // there is time for
+    const size_t triangles = mesh.getCollisionIndices().size() / 3;
+    const size_t most = model.occluder == OccluderMode::Always ? kMaxOccluderTriangles : Mesh::kMaxOccluderTriangles;
+    const bool blocks = triangles > most && !mesh.getInnerBlocks().empty() &&
+                        mesh.getInnerBlocks().hideFrom(glm::inverse(placed.matrix) * glm::vec4(eye, 1.0f));
     bool occluder = false;
     const bool drawable =
         opaque && !custom && !mesh.isSkinned() && !model.hasHiddenParts() && !mesh.getCollisionIndices().empty();
@@ -68,7 +77,7 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
           if (componentManager.has<CharacterController>(at) || componentManager.has<NavAgent>(at))
             still = false;
         }
-        const bool tooMany = mesh.getCollisionIndices().size() / 3 > static_cast<size_t>(kMaxAutoOccluderTriangles);
+        const bool tooMany = triangles > most && !blocks;
         // Big on screen, or so near that the camera is in (or next to) its bounds
         const bool big =
             distance <= placed.radius || placed.radius / distance * halfHeightScale >= kMinOccluderScreenSize;
@@ -78,7 +87,7 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
     const bool occludable = model.occludable && !custom;
     if (!occluder && !occludable)
       continue;
-    items.push_back({&placed, distance, occluder, occludable});
+    items.push_back({&placed, distance, occluder, occludable, blocks});
     highest = std::max(highest, placed.entity);
   }
 
@@ -113,13 +122,18 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
   std::sort(occluders.begin(), occluders.end(),
             [](const OcclusionItem *a, const OcclusionItem *b) { return sortKey(a->distance) < sortKey(b->distance); });
   int budget = kMaxOccluderTriangles;
+  std::vector<std::pair<glm::mat4, const InnerBlocks *>> houses; // from the world to where its boxes are
   for (const OcclusionItem *item : occluders) {
-    const int triangles = static_cast<int>(item->placed->mesh->getCollisionIndices().size() / 3);
+    const Mesh &mesh = *item->placed->mesh;
+    const auto &positions = item->blocks ? mesh.getInnerBlocks().positions : mesh.getCollisionVertices();
+    const auto &indices = item->blocks ? mesh.getInnerBlocks().indices : mesh.getCollisionIndices();
+    const int triangles = static_cast<int>(indices.size() / 3);
     if (triangles > budget)
       continue;
     budget -= triangles;
-    const int drawn = m_occlusionBuffer.addTriangles(item->placed->matrix, item->placed->mesh->getCollisionVertices(),
-                                                     item->placed->mesh->getCollisionIndices());
+    if (item->blocks)
+      houses.push_back({glm::inverse(item->placed->matrix), &mesh.getInnerBlocks()});
+    const int drawn = m_occlusionBuffer.addTriangles(item->placed->matrix, positions, indices);
     ++m_occlusionStats.occluders;
     m_occlusionStats.occluderTriangles += drawn;
   }
@@ -144,7 +158,12 @@ void RenderSystem::updateOcclusion(ComponentManager &componentManager, ResourceS
                                glm::vec4(i & 1 ? high.x : low.x, i & 2 ? high.y : low.y, i & 4 ? high.z : low.z, 1.0f));
     }
     ++m_occlusionStats.tested;
-    if (m_occlusionBuffer.isBoxOccluded(corners)) {
+    // What is in a detailed model can be seen through its windows, which its boxes know nothing of
+    const auto inside = [&](const std::pair<glm::mat4, const InnerBlocks *> &house) {
+      return house.second != &placed.mesh->getInnerBlocks() &&
+             house.second->holds(house.first * glm::vec4(placed.center, 1.0f));
+    };
+    if (m_occlusionBuffer.isBoxOccluded(corners) && std::none_of(houses.begin(), houses.end(), inside)) {
       m_occluded[static_cast<size_t>(placed.entity)] = 1;
       ++m_occlusionStats.culled;
     }
