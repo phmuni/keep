@@ -48,6 +48,7 @@ struct ProjectFile {
   std::optional<VolumetricFogQuality> volumetricFog;
   std::optional<ShadowQuality> shadowQuality;
   std::optional<int> frameLimit;
+  std::optional<int> lodLevels;
   std::optional<bool> depthOfField;
   std::optional<float> grassDensity;
   std::optional<SsrQuality> ssrQuality;
@@ -56,6 +57,9 @@ struct ProjectFile {
 
   // Reads the file; false, with the reason in `error`, when it is not there or is not a project
   bool read(const std::string &path, std::string &error);
+  // Writes graphics.lodLevels in the file, or takes it out when it is the engine's own (Mesh::kMaxLodLevels); the rest
+  // of the file keeps its values. False when it cannot.
+  static bool saveLodLevels(const std::string &path, int levels);
 
   // The project's window and antialiasing, before Engine::initialize() (which creates the window at its size), and the
   // rest of its defaults, after it and before Engine::run (which applies the player's saved choices over them)

@@ -10,6 +10,7 @@
 #include "components/model.h"
 #include "components/skybox.h"
 #include "engine/engine.h"
+#include "engine/project.h"
 #include "foundation/config.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/logger.h"
@@ -188,6 +189,23 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("Models far enough that a simplified version differs by under a pixel times this are drawn "
                         "with it. 1 is about a pixel; higher takes coarser versions sooner, 0 turns them off.");
+    // How many of them there are. Making them again takes a moment, so only once the slider is let go
+    static int typedLevels = -1;
+    int lodLevels = typedLevels >= 0 ? typedLevels : engine.graphics().lodLevels();
+    if (ImGui::SliderInt("LOD levels", &lodLevels, 0, Mesh::kMaxLodLevels, lodLevels ? "%d" : "none",
+                         ImGuiSliderFlags_AlwaysClamp))
+      typedLevels = lodLevels;
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip(
+          "How many simplified versions the engine makes of each model, at most. More change less from one "
+          "to the next, so they come in nearer; fewer take less memory. Kept in project.json.");
+    if (typedLevels >= 0 && !ImGui::IsItemActive()) {
+      engine.graphics().setLodLevels(typedLevels);
+      const std::string projectFile = EngineConfig::resolvePath("../project.json");
+      if (PathUtils::exists(projectFile) && !ProjectFile::saveLodLevels(projectFile, typedLevels))
+        LOG_W("[Editor] Could not write the LOD levels to %s", projectFile.c_str());
+      typedLevels = -1;
+    }
     bool impostors = engine.graphics().impostors();
     if (ImGui::Checkbox("Impostors", &impostors))
       engine.graphics().setImpostors(impostors);

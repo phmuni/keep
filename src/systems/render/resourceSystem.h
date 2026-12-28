@@ -116,6 +116,7 @@ private:
   void refreshMaterialsOf(const CustomShader &custom);
 
   // Uploads parsed data to the GPU and caches it; texture files decoded with it go into the texture cache
+  void remakeLods();
   uint32_t storeMesh(const std::string &path, MeshData &data, uint64_t startNs, bool readInBackground);
 
 public:

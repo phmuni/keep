@@ -19,6 +19,7 @@
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <set>
@@ -27,7 +28,7 @@
 
 namespace {
 const std::string kKnight = "models/knight/knight.glb";
-const std::string kSphere = "models/sphere/sphere.obj"; // 3968 triangles: three levels
+const std::string kSphere = "models/sphere/sphere.obj"; // 3968 triangles
 
 RenderSystem &renderOf(Engine &engine) { return engine.getSystemManager().getSystem<RenderSystem>(); }
 const Mesh &meshOf(Engine &engine, Entity entity) {
@@ -197,12 +198,46 @@ TEST_CASE(lod_levels_exist_shrink_and_keep_their_parts) {
   CHECK(knight.collisionIndices.size() <= base);
 }
 
-TEST_CASE(lod_small_meshes_get_none_and_big_ones_get_three) {
+TEST_CASE(lod_small_meshes_get_none_and_big_ones_get_some) {
   CHECK(Mesh::parse(EngineConfig::resolveAsset("models/box/box.obj")).lods.empty());
   CHECK(Mesh::parse(EngineConfig::resolveAsset("models/tentacle/tentacle.glb")).lods.empty()); // 342 triangles
   const MeshData sphere = Mesh::parse(EngineConfig::resolveAsset(kSphere));
-  CHECK_EQ(int(sphere.lods.size()), Mesh::kMaxLodLevels);
-  CHECK_EQ(int(sphere.lods[0].triangles), 1984); // about half of 3968 each time
+  CHECK(sphere.lods.size() >= 3 && int(sphere.lods.size()) <= Mesh::kMaxLodLevels);
+}
+
+// A finely modeled wall with a gentle relief, like a scanned one, and a small rough part that cannot lose much without
+// showing it. The wall's half goes with next to no change, so the whole is drawn lighter from close by: the rough part,
+// kept as it is for those levels, does not hold it back.
+TEST_CASE(lod_a_dense_part_gets_lighter_near_beside_a_rough_one) {
+  const std::string file = testing::tempDir("lod_dense") + "/wall.obj";
+  constexpr int fine = 160, rough = 24;
+  {
+    std::ofstream out(file);
+    int first = 1;
+    const auto sheet = [&](const char *name, int n, float size, float left, float relief, float wave) {
+      out << "o " << name << "\n";
+      for (int y = 0; y <= n; ++y)
+        for (int x = 0; x <= n; ++x)
+          out << "v " << left + size * x / n << ' ' << size * y / n << ' '
+              << relief * std::sin(x * wave) * std::cos(y * wave) << '\n';
+      out << "usemtl " << name << "\n";
+      for (int y = 0; y < n; ++y)
+        for (int x = 0; x < n; ++x) {
+          const int a = first + y * (n + 1) + x, b = a + n + 1;
+          out << "f " << a << ' ' << a + 1 << ' ' << b + 1 << "\nf " << a << ' ' << b + 1 << ' ' << b << '\n';
+        }
+      first += (n + 1) * (n + 1);
+    };
+    sheet("Wall", fine, 8.0f, 0.0f, 0.05f, 0.12f);
+    sheet("Rough", rough, 1.0f, 9.0f, 0.2f, 1.3f);
+  }
+  const MeshData wall = Mesh::parse(file);
+  CHECK_EQ(int(wall.submeshes.size()), 2);
+  const float diagonal = std::sqrt(10.0f * 10.0f + 8.0f * 8.0f);
+  bool halved = false;
+  for (const MeshLod &lod : wall.lods)
+    halved |= lod.triangles <= fine * fine * 11 / 10 && lod.error < 0.001f * diagonal;
+  CHECK(halved);
 }
 
 // A bumpy sheet of 64 x 64 squares in two parts that meet along x = 0: the seam is an open edge of each, so a level
@@ -277,7 +312,7 @@ TEST_CASE(lod_a_near_model_draws_full_detail_and_a_far_one_a_coarser_level) {
   });
   steps.step(3, [&engine, sphere]() {
     const Mesh &mesh = meshOf(engine, sphere->id());
-    CHECK_EQ(mesh.lodCount(), 4);
+    CHECK(mesh.lodCount() >= 4);
     CHECK_EQ(engine.get<Model>(sphere->id()).lodLevel, 0);
     CHECK_EQ(statsOf(engine).triangles, int(mesh.lodTriangles(0)));
     placeAt(engine, *sphere, 60.0f);
@@ -306,12 +341,12 @@ TEST_CASE(lod_each_level_is_chosen_where_its_error_is_under_a_pixel) {
   // Level L is chosen in the stretch where level L's error is under a pixel and level L + 1's is not
   for (int level = 0; level < 3; ++level) {
     steps.step(2, [&engine, sphere, level]() {
-      const float distance = distanceForPixels(engine, sphere->id(), level + 1, 1.5f);
+      const float distance = distanceForPixels(engine, sphere->id(), level + 1, 1.05f);
       placeAt(engine, *sphere, distance);
       engine.get<Model>(sphere->id()).lodLevel = 0;
     });
     steps.step(2, [&engine, sphere, level]() {
-      // Level + 1 shows as 1.5 pixels here, so it is too coarse; level is finer (smaller error) and fits
+      // Level + 1 shows as a little over a pixel here, so it is too coarse; level is finer (smaller error) and fits
       CHECK_EQ(engine.get<Model>(sphere->id()).lodLevel, level);
     });
   }
@@ -346,6 +381,8 @@ TEST_CASE(lod_a_model_at_a_boundary_does_not_flicker) {
   // 0.9 pixels of level 1's error: just under the pixel, but not under 0.8 of it. The one that came from full detail
   // stays at full detail, the one that came from far away stays at level 1.
   steps.step(2, [&engine, near, far]() {
+    placeAt(engine, *near, distanceForPixels(engine, near->id(), 1, 2.0f));
+    engine.get<Transform>(near->id()).position.x = -1.0f;
     placeAt(engine, *far, 60.0f);
     engine.get<Transform>(far->id()).position.x = 1.0f;
   });
@@ -356,7 +393,7 @@ TEST_CASE(lod_a_model_at_a_boundary_does_not_flicker) {
     engine.get<Transform>(near->id()).position.x = -1.0f;
     engine.get<Transform>(far->id()).position.x = 1.0f;
     CHECK_EQ(engine.get<Model>(near->id()).lodLevel, 0);
-    CHECK_EQ(engine.get<Model>(far->id()).lodLevel, 3);
+    CHECK_EQ(engine.get<Model>(far->id()).lodLevel, meshOf(engine, far->id()).lodCount() - 1);
   });
   steps.step(3, [&engine, near, far]() {
     CHECK_EQ(engine.get<Model>(near->id()).lodLevel, 0);
@@ -383,7 +420,9 @@ TEST_CASE(lod_entities_at_one_level_share_a_draw_and_levels_make_draws) {
   steps.step(3, [&engine, baseline]() {
     CHECK_EQ(statsOf(engine).drawCalls, *baseline); // eight far spheres at one level: still one instanced draw
   });
-  steps.step(0, [&engine, spheres]() { placeAt(engine, (*spheres)[0], 3.0f); }); // one comes close: its own level
+  steps.step(0, [&engine, spheres]() { // one comes close: its own level
+    placeAt(engine, (*spheres)[0], distanceForPixels(engine, (*spheres)[0].id(), 1, 2.0f));
+  });
   steps.step(3, [&engine, baseline, spheres]() {
     CHECK_EQ(statsOf(engine).drawCalls, *baseline + 1);
     CHECK_EQ(engine.get<Model>((*spheres)[0].id()).lodLevel, 0);
@@ -524,4 +563,97 @@ TEST_CASE(lod_bias_is_a_player_setting) {
   CHECK_NEAR(engine.graphics().lodBias(), 0.0f, 1e-6f);
   engine.settings().reset("lodBias");
   CHECK_NEAR(engine.graphics().lodBias(), 1.0f, 1e-6f);
+}
+
+TEST_CASE(lod_the_number_of_levels_can_be_chosen) {
+  const std::string file = testing::tempDir("lod_number") + "/ball.obj";
+  std::filesystem::copy_file(EngineConfig::resolveAsset(kSphere), file);
+  Mesh::setLodLevels(99);
+  CHECK_EQ(Mesh::lodLevels(), Mesh::kMaxLodLevels);
+  const MeshData all = Mesh::parse(file);
+  Mesh::setLodLevels(2);
+  const MeshData two = Mesh::parse(file); // from the cache, which has them all
+  CHECK(two.fromCache);
+  CHECK_EQ(int(two.lods.size()), 2);
+  CHECK_EQ(two.indices.size(), size_t(two.lods.back().range.start + two.lods.back().range.count));
+  CHECK(two.lods.back().triangles < two.lods.front().triangles);
+  CHECK(two.indices.size() < all.indices.size());
+  Mesh::setLodLevels(0);
+  CHECK(Mesh::parse(file).lods.empty());
+  Mesh::setLodLevels(Mesh::kMaxLodLevels);
+  const MeshData again = Mesh::parse(file);
+  CHECK_EQ(again.lods.size(), all.lods.size());
+  CHECK(again.indices == all.indices);
+}
+
+// A change of the number reaches the models already there, a posed one too, and they draw what they have now
+TEST_CASE(lod_a_new_number_of_levels_reaches_loaded_models) {
+  auto sphere = std::make_shared<GameEntity>(), knight = std::make_shared<GameEntity>();
+  auto box = std::make_shared<GameEntity>();
+  auto full = std::make_shared<uint32_t>(0);
+  auto boxRevision = std::make_shared<uint64_t>(0);
+  steps.step(0, [&engine, sphere, knight, box]() {
+    plainScene(engine);
+    *sphere = engine.create("Sphere", Desc(kSphere).at(0, 0, -60));
+    *knight = engine.create("Knight", Desc(kKnight).at(1, 0, -60));
+    *box = engine.create("Box", Desc("box").at(0, 0, 60)); // behind the camera, and too small to have any
+  });
+  steps.step(3, [&engine, sphere, box, full, boxRevision]() {
+    *boxRevision = meshOf(engine, box->id()).revision();
+    *full = meshOf(engine, sphere->id()).lodTriangles(0);
+    CHECK(engine.get<Model>(sphere->id()).lodLevel > 1);
+    engine.graphics().setLodLevels(1);
+  });
+  steps.until(
+      [&engine, sphere, knight]() {
+        return meshOf(engine, sphere->id()).lodCount() == 2 && meshOf(engine, knight->id()).lodCount() == 2;
+      },
+      "both have one", 120);
+  steps.step(2, [&engine, sphere, knight, full]() {
+    CHECK_EQ(meshOf(engine, sphere->id()).lodTriangles(0), *full);
+    CHECK_EQ(engine.get<Model>(sphere->id()).lodLevel, 1);
+    CHECK_EQ(statsOf(engine).triangles,
+             int(meshOf(engine, sphere->id()).lodTriangles(1) + meshOf(engine, knight->id()).lodTriangles(1)));
+    engine.graphics().setLodLevels(0);
+  });
+  steps.until(
+      [&engine, sphere, knight]() {
+        return meshOf(engine, sphere->id()).lodCount() == 1 && meshOf(engine, knight->id()).lodCount() == 1;
+      },
+      "neither has any", 120);
+  steps.step(2, [&engine, full, box, boxRevision]() {
+    CHECK(statsOf(engine).triangles > int(*full));
+    CHECK_EQ(meshOf(engine, box->id()).revision(), *boxRevision); // left alone
+  });
+}
+
+// Waves need the vertices a flat sheet could do without: near, it keeps them
+TEST_CASE(lod_a_surface_its_shader_moves_keeps_its_vertices_near) {
+  const std::string dir = testing::tempDir("lod_waves"), sheet = dir + "/sheet.obj", shader = dir + "/waves.glsl";
+  {
+    std::ofstream out(sheet);
+    constexpr int n = 40;
+    for (int z = 0; z <= n; ++z)
+      for (int x = 0; x <= n; ++x)
+        out << "v " << x * 0.1f - 2.0f << " 0 " << z * 0.1f - 2.0f << '\n';
+    for (int z = 0; z < n; ++z)
+      for (int x = 0; x < n; ++x) {
+        const int a = z * (n + 1) + x + 1, b = a + n + 1;
+        out << "f " << a << ' ' << b << ' ' << b + 1 << "\nf " << a << ' ' << b + 1 << ' ' << a + 1 << '\n';
+      }
+    std::ofstream(shader) << "void vertex(inout VertexData v) { v.position.y += 0.2 * sin(v.position.x * 3.0); }\n";
+  }
+  auto still = std::make_shared<GameEntity>(), waves = std::make_shared<GameEntity>();
+  steps.step(0, [&engine, sheet, shader, still, waves]() {
+    plainScene(engine);
+    *still = engine.create("Still", Desc(sheet).at(-2.2f, -1, -6));
+    *waves = engine.create("Waves", Desc(sheet).at(2.2f, -1, -6));
+    waves->setShader(shader);
+  });
+  steps.step(3, [&engine, still, waves]() {
+    CHECK(engine.get<Model>(still->id()).lodLevel > 0); // flat: nothing is lost
+    CHECK_EQ(engine.get<Model>(waves->id()).lodLevel, 0);
+    placeAt(engine, *waves, 400.0f);
+  });
+  steps.step(3, [&engine, waves]() { CHECK(engine.get<Model>(waves->id()).lodLevel > 0); });
 }

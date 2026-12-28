@@ -251,6 +251,15 @@ void setLodBias(float bias);
 float lodBias();
 ```
 
+### `setLodLevels`, `lodLevels`
+
+How many simplified versions the engine makes of each model, at most: 0 (none) to 7, the default. Fewer take less memory, and the change from one to the next is larger. The models already there get theirs again over the next frames, which costs a few milliseconds each: a choice of the game (project.json's graphics.lodLevels), not of the moment.
+
+```cpp
+void setLodLevels(int levels);
+int lodLevels();
+```
+
 ### `setImpostors`, `impostors`
 
 Impostors: detailed models that are small on the screen are drawn as a picture of themselves on one quad (Model::impostor; see systems/render/impostors.h), which costs next to nothing however many there are. The LOD bias scales how small. On by default; off draws their meshes, to compare.

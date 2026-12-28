@@ -34,7 +34,7 @@ int RenderSystem::drawLevel(const Model &model, const Mesh &mesh) const {
   return std::clamp(model.lodLevel, 0, mesh.lodCount() - 1);
 }
 
-void RenderSystem::updateLods(const glm::mat4 &view, const glm::mat4 &projection) {
+void RenderSystem::updateLods(ResourceSystem &resources, const glm::mat4 &view, const glm::mat4 &projection) {
   // Pixels that one unit across, at distance 1, takes on the render target (an orthographic view: at any distance)
   const float pixelsPerUnit = 0.5f * static_cast<float>(m_renderer.renderSize().y) * projection[1][1];
   const bool orthographic = projection[3][3] == 1.0f;
@@ -56,7 +56,21 @@ void RenderSystem::updateLods(const glm::mat4 &view, const glm::mat4 &projection
     // pose's)
     const float radius = placed.radius * (mesh.isSkinned() ? 1.0f / 1.5f : 1.0f);
     const float distance = orthographic ? 1.0f : std::max(glm::length(placed.center - viewPos) - radius, 1e-3f);
-    auto pixels = [&](int level) { return mesh.lodError(level) * placed.scale * pixelsPerUnit / distance; };
+    // A shader that moves the vertices (waves on a flat sheet) needs them where the shape alone does not: such a model
+    // is simplified as if a level strayed by 0.4% of its size for every time its triangles were divided
+    const bool moves = resources.hasCustomShaders() &&
+                       std::any_of(model.materialHandles.begin(), model.materialHandles.end(), [&](uint32_t material) {
+                         const CustomShader *custom =
+                             resources.customShader(resources.getMaterial(material).getSurface());
+                         return custom && custom->code.hasVertex;
+                       });
+    auto pixels = [&](int level) {
+      float error = mesh.lodError(level);
+      if (moves)
+        error = std::max(error, 0.008f * mesh.getBoundsRadius() * static_cast<float>(mesh.lodTriangles(0)) /
+                                    static_cast<float>(std::max(mesh.lodTriangles(level), 1u)));
+      return error * placed.scale * pixelsPerUnit / distance;
+    };
 
     int level = levels - 1;
     while (level > 0 && pixels(level) >= threshold)
@@ -106,7 +120,7 @@ void RenderSystem::updateImpostors(ResourceSystem &resourceSystem, const glm::ma
       continue;
     const bool always = model.impostor == ImpostorMode::Yes;
     const uint32_t triangles = mesh.lodTriangles(drawLevel(model, mesh));
-    if (!always && (triangles < kMinImpostorTriangles || m_lightmaps.surfaceOf(placed.entity).w >= 0.0f))
+    if (!always && (mesh.lodTriangles(0) < kMinImpostorTriangles || m_lightmaps.surfaceOf(placed.entity).w >= 0.0f))
       continue;
     const float distance = glm::length(viewPos - placed.center);
     if (distance <= placed.radius)

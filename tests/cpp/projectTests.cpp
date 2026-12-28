@@ -58,7 +58,7 @@ TEST_CASE(project_file_is_read) {
     "layers": {"names": ["water"]}, "window": {"width": 800, "height": 600, "renderScale": 0.5},
     "graphics": {"msaa": 4, "fxaa": true, "targetFps": 30, "ssao": false, "ssaoMethod": "gtao", "ssaoQuality": "best",
                  "volumetricFog": "low", "ssrQuality": "high", "ssrHalfResolution": false, "depthOfField": false, "grassDensity": 0.5,
-                 "shadowQuality": "low", "frameLimit": 120},
+                 "shadowQuality": "low", "frameLimit": 120, "lodLevels": 3},
     "developerTools": false})");
   ProjectFile project;
   std::string error;
@@ -90,6 +90,39 @@ TEST_CASE(project_file_is_read) {
   CHECK_EQ(engine.graphics().grassDensity(), 0.5f);
   CHECK(engine.graphics().shadowQuality() == ShadowQuality::Low);
   CHECK_EQ(engine.graphics().frameLimit(), 120);
+  CHECK_EQ(engine.graphics().lodLevels(), 3);
+}
+
+TEST_CASE(project_file_keeps_the_number_of_lod_levels) {
+  const std::string path =
+      writeFile(testing::tempDir("project_lod") + "/project.json", R"({"name": "Mine", "game": "game.json"})");
+  ProjectFile project;
+  std::string error;
+  CHECK(ProjectFile::saveLodLevels(path, 4));
+  CHECK(project.read(path, error));
+  CHECK_EQ(project.lodLevels.value_or(-1), 4);
+  CHECK_EQ(project.name, "Mine");
+  CHECK(ProjectFile::saveLodLevels(path, 7)); // the engine's own: nothing to keep
+  ProjectFile plain;
+  CHECK(plain.read(path, error));
+  CHECK(!plain.lodLevels);
+  CHECK(!ProjectFile::saveLodLevels(path + ".none", 4));
+
+  // What else the file says stays, in both directions
+  writeFile(path, R"({"name": "Mine", "graphics": {"msaa": 4}, "window": {"width": 800}})");
+  for (const int levels : {2, 7}) {
+    CHECK(ProjectFile::saveLodLevels(path, levels));
+    ProjectFile kept;
+    CHECK(kept.read(path, error));
+    CHECK_EQ(kept.graphics.msaa, 4);
+    CHECK_EQ(kept.name, "Mine");
+    CHECK_EQ(kept.lodLevels.has_value(), levels == 2);
+  }
+  writeFile(path, "{ not json");
+  CHECK(!ProjectFile::saveLodLevels(path, 2));
+
+  engine.graphics().setLodLevels(-1);
+  CHECK_EQ(engine.graphics().lodLevels(), 0);
 }
 
 TEST_CASE(project_file_that_is_wrong_says_why) {

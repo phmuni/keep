@@ -599,7 +599,7 @@ Returns `number`.
 
 ### `engine.setLodBias(bias)`
 
-Sets the level-of-detail bias. Models far enough that a simplified version of their mesh differs from the original by under about a pixel times the bias are drawn with it (meshes of 1000 triangles or more get up to three, made when they load). 1 by default; above 1 takes coarser versions sooner (faster, less exact), below 1 later, 0 turns them off. Clamped to 0 to 8. The player's choice in the options overrides it.
+Sets the level-of-detail bias. Models far enough that a simplified version of their mesh differs from the original by under about a pixel times the bias are drawn with it (meshes of 1000 triangles or more get up to seven, made when they load). 1 by default; above 1 takes coarser versions sooner (faster, less exact), below 1 later, 0 turns them off. Clamped to 0 to 8. The player's choice in the options overrides it.
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -610,6 +610,20 @@ Sets the level-of-detail bias. Models far enough that a simplified version of th
 The level-of-detail bias (0 to 8).
 
 Returns `number`.
+
+### `engine.setLodLevels(levels)`
+
+Sets how many simplified versions the engine makes of each model, at most: 0 (none) to 7, the default. Fewer take less memory, and the change from one to the next is larger. The models already there get theirs again over the next frames, which costs a few milliseconds each; project.json's graphics.lodLevels sets it from the start.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `levels` | `integer` |  |
+
+### `engine.lodLevels()`
+
+How many simplified versions the engine makes of each model, at most (0 to 7).
+
+Returns `integer`.
 
 ### `engine.terrainHeight(x, z)`
 

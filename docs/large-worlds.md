@@ -114,9 +114,11 @@ dense, erase it and grow it again.
 
 ## Levels of detail
 
-A mesh of 1000 triangles or more gets up to three simplified versions when it loads (on the loading thread, with
+A mesh of 1000 triangles or more gets up to seven simplified versions when it loads (on the loading thread, with
 [meshoptimizer](https://github.com/zeux/meshoptimizer), kept in the mesh cache so they are made once). Each level aims at
-half the triangles of the one before and is kept only if it saves a quarter or more. Parts are simplified one by one, so
+half the triangles of the one before, without straying further than its limit (from 0.03% of the mesh's size for the
+first to 4% for the last), and is kept only if it saves a quarter or more. So a finely modeled house is drawn lighter
+from a few steps away, with changes of millimeters. A part whose picture is cut out (leaves) is never simplified. Parts are simplified one by one, so
 materials, part colors and per-part shaders stay right, and each part's open border is held in place, so no crack opens
 between parts that touch. A skinned model's levels use the same vertices, joints and weights, and the simplifier is told
 where each vertex's joints are, so it does not collapse a limb into its neighbor. The levels' indices follow the original
@@ -134,9 +136,24 @@ engine.graphics().setLodBias(2.0f);   // engine.graphics().lodBias(): scales the
 engine.get<Model>(id).lod = false;   // this model always draws at full detail (saved in scenes as "lod": false)
 ```
 
+A surface whose shader moves its vertices (waves on a flat sheet) keeps them near, where the shape alone would not need
+them.
+
+**How many versions** a model gets is up to the game: Settings > Rendering > **LOD levels** in the editor, 0 (none) to 7
+(the default). The slider saves it in `project.json` and gives the models already open theirs again. Fewer take less
+memory and make each change larger, so they come in further away.
+
+```json
+"graphics": { "lodLevels": 4 }
+```
+
+```cpp
+engine.graphics().setLodLevels(4);    // engine.graphics().lodLevels(); in Lua engine.setLodLevels(4), engine.lodLevels()
+```
+
 `engine.setLodBias` and `engine.lodBias` are in Lua too, and the player setting `lodBias` (0 to 4) is in the pause menu's
 settings service. In the editor, a model's inspector shows its levels' triangle counts and the level it is drawn at, with
-a "Level of detail" switch; Settings > Interface has the LOD bias slider, and Settings > Performance and the stats overlay
+a "Level of detail" switch; Settings > Rendering has the LOD bias slider, and Settings > Performance and the stats overlay
 (F5) show the triangles drawn per frame (`RenderStats::triangles`).
 
 ## Impostors
@@ -199,7 +216,7 @@ engine.get<Model>(id).occludable = false;           // saved in scenes as "occlu
 ```
 
 `engine.setOcclusionCulling` and `engine.occlusionCulling` are in Lua too, alongside the `occlusionCulling` player setting.
-In the editor, a model's Material inspector has **Occluder** and **Occludable**, Settings > Interface has **Occlusion
+In the editor, a model's Material inspector has **Occluder** and **Occludable**, Settings > Rendering has **Occlusion
 culling**, Settings > Debug views has **Show occlusion buffer** (draws the depth buffer in the corner of the Game view),
 and Settings > Performance and F5 show how many models were hidden and the CPU time spent (`examples/assets/scenes/dungeon.json` is
 an interior test scene of rooms and corridors with ~400 props).

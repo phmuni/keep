@@ -1,6 +1,8 @@
 #include "engine/project.h"
 #include "foundation/config.h"
+#include "foundation/jsonFile.h"
 #include "foundation/logger.h"
+#include "rendering/resources/mesh.h"
 #include "scripting/scriptSystem.h"
 #include <SDL3/SDL_messagebox.h>
 #include <cstdio>
@@ -39,6 +41,8 @@ void readGraphics(const nlohmann::json &graphics, ProjectFile &project) {
     project.depthOfField = graphics["depthOfField"].get<bool>();
   if (graphics.contains("frameLimit"))
     project.frameLimit = graphics["frameLimit"].get<int>();
+  if (graphics.contains("lodLevels"))
+    project.lodLevels = graphics["lodLevels"].get<int>();
   if (graphics.contains("grassDensity"))
     project.grassDensity = graphics["grassDensity"].get<float>();
   if (graphics.contains("ssrHalfResolution"))
@@ -95,6 +99,26 @@ void ProjectFile::configure(Engine &engine) const {
   engine.language().setDefault(language);
 }
 
+bool ProjectFile::saveLodLevels(const std::string &path, int levels) {
+  nlohmann::ordered_json project;
+  try {
+    std::ifstream in(path);
+    project = nlohmann::ordered_json::parse(in);
+  } catch (const std::exception &) {
+    return false;
+  }
+  if (!project.is_object() || (project.contains("graphics") && !project["graphics"].is_object()))
+    return false;
+  if (levels != Mesh::kMaxLodLevels) {
+    project["graphics"]["lodLevels"] = levels;
+  } else if (project.contains("graphics")) {
+    project["graphics"].erase("lodLevels");
+    if (project["graphics"].empty())
+      project.erase("graphics");
+  }
+  return JsonFile::writeText(path, project.dump(2) + "\n"); // whole or not at all
+}
+
 void ProjectFile::applyDefaults(Engine &engine) const {
   engine.setGameName(name);
   if (ssao)
@@ -111,6 +135,8 @@ void ProjectFile::applyDefaults(Engine &engine) const {
     engine.graphics().setShadowQuality(*shadowQuality);
   if (frameLimit)
     engine.graphics().setFrameLimit(*frameLimit);
+  if (lodLevels)
+    engine.graphics().setLodLevels(*lodLevels);
   if (depthOfField)
     engine.graphics().setDepthOfField(*depthOfField);
   if (grassDensity)

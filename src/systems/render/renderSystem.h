@@ -437,7 +437,7 @@ private:
   ResolvedAreaEnvironment m_areaEnv;
   float m_frameSeconds = 0.0f;
   // Chooses every model's level of detail for the frame from the camera and stores it in Model::lodLevel
-  void updateLods(const glm::mat4 &view, const glm::mat4 &projection);
+  void updateLods(ResourceSystem &resources, const glm::mat4 &view, const glm::mat4 &projection);
   // The level a model is drawn at in this pass: its chosen one, or full detail for a probe's capture and a model that
   // opted out
   int drawLevel(const Model &model, const Mesh &mesh) const;

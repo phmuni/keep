@@ -1559,7 +1559,7 @@ function engine.setFsrSharpness(stops) end
 function engine.fsrSharpness() end
 
 ---Sets the level-of-detail bias. Models far enough that a simplified version of their mesh differs from the original by
----under about a pixel times the bias are drawn with it (meshes of 1000 triangles or more get up to three, made when
+---under about a pixel times the bias are drawn with it (meshes of 1000 triangles or more get up to seven, made when
 ---they load). 1 by default; above 1 takes coarser versions sooner (faster, less exact), below 1 later, 0 turns them
 ---off. Clamped to 0 to 8. The player's choice in the options overrides it.
 ---@param bias number
@@ -1568,6 +1568,16 @@ function engine.setLodBias(bias) end
 ---The level-of-detail bias (0 to 8).
 ---@return number
 function engine.lodBias() end
+
+---Sets how many simplified versions the engine makes of each model, at most: 0 (none) to 7, the default. Fewer take less
+---memory, and the change from one to the next is larger. The models already there get theirs again over the next frames,
+---which costs a few milliseconds each; project.json's graphics.lodLevels sets it from the start.
+---@param levels integer
+function engine.setLodLevels(levels) end
+
+---How many simplified versions the engine makes of each model, at most (0 to 7).
+---@return integer
+function engine.lodLevels() end
 
 ---The height of the ground (a terrain) at a place, or nil where there is none: beyond its sides, or in a hole.
 ---@param x number

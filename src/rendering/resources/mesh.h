@@ -208,6 +208,7 @@ struct MeshData {
   std::vector<Submesh> submeshes;
   // The simplified levels (1, 2...), after the original indices; the original is whatever precedes lods.front().range
   std::vector<MeshLod> lods;
+  int lodLevels = 0; // how many levels were asked for (Mesh::lodLevels) when they were made
   std::vector<MtlMaterialData> materials;
   std::vector<DecodedImage> images;                             // embedded images
   std::unordered_map<std::string, DecodedImage> externalImages; // texture files, by baseDir + relative path
@@ -252,6 +253,7 @@ private:
   mutable gpu::OwnedBuffer m_edges;
   std::vector<Submesh> m_submeshes;
   std::vector<MeshLod> m_lods; // level 1 and up; level 0 is the submeshes
+  int m_lodLevels = 0;         // MeshData::lodLevels
   std::vector<MtlMaterialData> m_mtlMaterials;
   std::string m_baseDir;
 
@@ -287,20 +289,27 @@ private:
   // Embedded images of a cached glTF (MeshCache restores how many and their kinds), from the texture cache only;
   // false if any is missing, and the file must be parsed
   static bool loadCachedImages(const std::string &file, MeshData &data);
-  // Levels of detail for a mesh of at least kLodMinTriangles triangles (see MeshLod): up to kMaxLodLevels, each aiming
+  // Levels of detail for a mesh of at least kLodMinTriangles triangles (see MeshLod): up to lodLevels(), each aiming
   // at half the triangles of the one before, part by part so materials and shaders stay right, with the borders of
   // each part kept so no cracks open between parts. Fills data.lods and appends their indices; a loader's result is
   // given them before it goes to the mesh cache.
   static void generateLods(MeshData &data);
+  static void refreshLods(const std::string &file, MeshData &data);
   static bool parseOBJ(std::string filename, MeshData &data);
   static bool parseGLB(std::string filename, MeshData &data);
 
 public:
   // Texture cache key of a glTF file's embedded image, shared by the glTF loader and the mesh cache
   static std::string embeddedImageKey(const std::string &file, size_t image);
-  // Meshes smaller than this get no levels of detail; the others up to kMaxLodLevels simplified ones
+  // Meshes smaller than this get no levels of detail; the others up to lodLevels() simplified ones
   static constexpr uint32_t kLodMinTriangles = 1000;
-  static constexpr int kMaxLodLevels = 3;
+  static constexpr int kMaxLodLevels = 7;
+  // The most simplified versions a mesh gets, 0 to kMaxLodLevels (the default). Fewer take less memory and are further
+  // apart. For what is read from now on, on any thread; remakeLods gives it to a mesh already there.
+  static void setLodLevels(int levels);
+  static int lodLevels();
+  // Makes the levels again when they were made for another number of them; whether it did. Main thread.
+  bool remakeLods();
 
   Mesh() = default;
   // Parses and uploads in one go, on the calling (main) thread

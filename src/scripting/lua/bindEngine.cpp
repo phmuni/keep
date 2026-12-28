@@ -296,6 +296,8 @@ void LuaBindings::bindEngine() {
   // engine.setLodBias(2), engine.lodBias()
   api.set_function("setLodBias", [this](float bias) { engine.graphics().setLodBias(bias); });
   api.set_function("lodBias", [this]() { return engine.graphics().lodBias(); });
+  api.set_function("setLodLevels", [this](int levels) { engine.graphics().setLodLevels(levels); });
+  api.set_function("lodLevels", [this]() { return engine.graphics().lodLevels(); });
   // The ground at a place: engine.terrainHeight(x, z) is a number or nil, engine.terrainLayer(x, z) 1 to 4 or nil
   api.set_function("terrainHeight", [this](float x, float z) -> sol::optional<float> {
     const auto height = engine.terrainHeight(x, z);

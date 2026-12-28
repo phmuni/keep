@@ -110,6 +110,16 @@ void ResourceSystem::update() {
     it = m_pendingMeshes.erase(it);
     storeMesh(path, data, SDL_GetTicksNS(), true);
   }
+  remakeLods();
+}
+
+// After the number of levels of detail changed: a few milliseconds of meshes a frame, so nothing freezes
+void ResourceSystem::remakeLods() {
+  constexpr uint64_t kBudgetNs = 8'000'000;
+  const uint64_t start = SDL_GetTicksNS();
+  for (auto &entry : m_meshes)
+    if (entry.second->remakeLods() && SDL_GetTicksNS() - start > kBudgetNs)
+      return;
 }
 
 uint32_t ResourceSystem::loadMesh(std::string_view path) {

@@ -12,9 +12,9 @@ namespace fs = std::filesystem;
 
 constexpr char kMagic[8] = {'M', 'E', 'S', 'H', 'C', 'A', 'C', 'H'};
 // Bump when the layout below or what a loader produces changes, so old entries are parsed again
-// 5: levels of detail after the materials; 4: PBR materials (metallic, roughness, occlusion) instead of specular and
-// shininess
-constexpr uint32_t kVersion = 6;
+// 8: how many levels of detail were asked for; 5: levels of detail after the materials; 4: PBR materials (metallic,
+// roughness, occlusion) instead of specular and shininess
+constexpr uint32_t kVersion = 8;
 // The cache is binary-identical only for this layout of Vertex
 constexpr uint32_t kVertexSize = sizeof(Vertex);
 
@@ -127,7 +127,9 @@ bool read(const std::string &sourcePath, MeshData &data) {
 
   // Levels of detail: their indices are already in the index array above
   uint64_t lodCount = 0;
-  ok = ok && reader.value(lodCount) && lodCount <= 64;
+  int32_t lodLevels = 0;
+  ok = ok && reader.value(lodLevels) && reader.value(lodCount) && lodCount <= 64;
+  loaded.lodLevels = lodLevels;
   for (uint64_t i = 0; ok && i < lodCount; ++i) {
     MeshLod lod;
     ok = reader.value(lod.error) && reader.value(lod.triangles) && reader.value(lod.range) && reader.array(lod.parts) &&
@@ -200,6 +202,7 @@ void write(const std::string &sourcePath, const MeshData &data) {
     writer.value(v);
   }
 
+  writer.value(static_cast<int32_t>(data.lodLevels));
   writer.value(static_cast<uint64_t>(data.lods.size()));
   for (const MeshLod &lod : data.lods) {
     writer.value(lod.error);

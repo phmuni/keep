@@ -11,6 +11,7 @@
 #include "rendering/resources/modelImport.h"
 #include "rendering/resources/textureProcessing.h"
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstring>
 #include <filesystem>
@@ -51,6 +52,7 @@ MeshData Mesh::parseFile(std::string filename) {
   if (extension == ".glb" || extension == ".gltf") {
     // Like OBJ files, from the mesh cache after the first time, with the embedded images from the texture cache
     if (MeshCache::read(normalized, data) && loadCachedImages(normalized, data)) {
+      refreshLods(normalized, data);
       data.baseDir = baseDirOf(normalized);
       data.fromCache = loaded = true;
     } else {
@@ -64,6 +66,7 @@ MeshData Mesh::parseFile(std::string filename) {
   } else if (extension == ".obj") {
     // Parsing a large OBJ takes long; after the first time its result comes from the mesh cache
     if (MeshCache::read(normalized, data)) {
+      refreshLods(normalized, data);
       data.baseDir = baseDirOf(normalized);
       data.fromCache = loaded = true;
     } else {
@@ -199,6 +202,7 @@ void Mesh::upload(MeshData &data) {
   m_indexCount = baseIndexCount(data);
   m_submeshes = std::move(data.submeshes);
   m_lods = std::move(data.lods);
+  m_lodLevels = data.lodLevels;
   m_mtlMaterials = std::move(data.materials);
   m_baseDir = std::move(data.baseDir);
   m_boundsCenter = data.boundsCenter;
@@ -353,9 +357,11 @@ bool Mesh::applyLightmapUvs(const std::shared_ptr<const LightmapUvs> &uvs) {
       return false;
   data.indices = uvs->indices;
   data.submeshes = m_submeshes;
+  data.materials = m_mtlMaterials; // which parts are cut out
   generateLods(data);
 
   m_lods = std::move(data.lods);
+  m_lodLevels = data.lodLevels;
   m_vertexCount = static_cast<uint32_t>(data.vertices.size());
   m_vertices = gpu::createBuffer(data.vertices.size() * sizeof(Vertex), data.vertices.data(), "vertices");
   m_indices = gpu::createBuffer(data.indices.size() * sizeof(uint32_t), data.indices.data(), "indices");
@@ -364,6 +370,51 @@ bool Mesh::applyLightmapUvs(const std::shared_ptr<const LightmapUvs> &uvs) {
   m_lightmap = uvs;
   ++m_revision;
   return true;
+}
+
+namespace {
+std::atomic<int> maxLods{Mesh::kMaxLodLevels};
+}
+
+void Mesh::setLodLevels(int levels) { maxLods = std::clamp(levels, 0, kMaxLodLevels); }
+int Mesh::lodLevels() { return maxLods; }
+
+bool Mesh::remakeLods() {
+  if (!isLoaded() || m_lodLevels == lodLevels())
+    return false;
+  m_lodLevels = lodLevels(); // whatever comes of it, it is not tried again every frame
+  if (m_indexCount / 3 < kLodMinTriangles)
+    return false; // it never has any
+  MeshData data;
+  MeshGeometry geometry = readGeometry();
+  data.vertices = std::move(geometry.vertices);
+  data.indices = std::move(geometry.indices);
+  data.submeshes = m_submeshes;
+  data.materials = m_mtlMaterials;
+  data.animation = m_animation;
+  data.skin = readSkin();
+  if (data.vertices.empty() || data.indices.empty() || (m_skin && data.skin.empty()))
+    return false;
+  generateLods(data);
+
+  gpu::OwnedBuffer indices = gpu::createBuffer(data.indices.size() * sizeof(uint32_t), data.indices.data(), "indices");
+  if (!indices)
+    return false; // it keeps the levels it had
+  m_indices = std::move(indices);
+  m_lodLevels = data.lodLevels;
+  m_lods = std::move(data.lods);
+  m_edges.reset();
+  ++m_revision;
+  return true;
+}
+
+// A cached mesh has the levels that were asked for when it was written
+void Mesh::refreshLods(const std::string &file, MeshData &data) {
+  if (data.lodLevels == lodLevels())
+    return;
+  data.indices.resize(baseIndexCount(data));
+  generateLods(data);
+  MeshCache::write(file, data);
 }
 
 std::string Mesh::embeddedImageKey(const std::string &file, size_t image) {
@@ -477,7 +528,9 @@ constexpr uint32_t kLodMinPartTriangles = 24;
 constexpr float kLodMaxShare = 0.75f;
 // The most each level's surface may stray from the original, as a share of the mesh's bounding box diagonal: a part
 // that cannot be halved within it is simplified as far as it allows, and the level is kept if it saves enough overall
-constexpr float kLodErrors[Mesh::kMaxLodLevels] = {0.008f, 0.02f, 0.04f};
+// The first ones are tiny (6 mm on a house of 20 m), so a detailed mesh is drawn lighter from close by: a dense one
+// often halves within them, and what a level strays decides how near it may be drawn.
+constexpr float kLodErrors[Mesh::kMaxLodLevels] = {0.0003f, 0.0007f, 0.0015f, 0.003f, 0.008f, 0.02f, 0.04f};
 // What simplification weighs besides position (the unit is the part's extent): normals and texture coordinates keep
 // shading and seams, and a skinned mesh's anchor (below) keeps it from collapsing across distant joints
 constexpr float kNormalWeight = 0.5f;
@@ -487,8 +540,9 @@ constexpr float kSkinWeight = 1.0f;
 
 void Mesh::generateLods(MeshData &data) {
   data.lods.clear();
+  data.lodLevels = lodLevels();
   const uint32_t base = static_cast<uint32_t>(data.indices.size());
-  if (data.submeshes.empty() || base / 3 < kLodMinTriangles)
+  if (data.submeshes.empty() || base / 3 < kLodMinTriangles || data.lodLevels == 0)
     return;
   const size_t vertexCount = data.vertices.size();
 
@@ -556,7 +610,19 @@ void Mesh::generateLods(MeshData &data) {
   uint32_t previousTriangles = base / 3;
 
   std::vector<uint32_t> input, output;
-  for (int level = 1; level <= kMaxLodLevels; ++level) {
+  // Fewer levels than there are limits: spread over them, each with more to take away. A limit too tight to save enough
+  // gives its place to the next.
+  const auto placed = [&](size_t level) {
+    return static_cast<int>((2 * level + 1) * kMaxLodLevels / (2 * static_cast<size_t>(data.lodLevels)));
+  };
+  int reached = -1, kept = -1; // the last limit tried, and the last that gave a level
+  while (static_cast<int>(data.lods.size()) < data.lodLevels) {
+    const int limit = std::max(reached + 1, placed(data.lods.size()));
+    if (limit >= kMaxLodLevels)
+      break;
+    // With every limit in use each level halves the one before; with fewer, one takes over from the limits it skips
+    const int halvings = limit - (data.lodLevels == kMaxLodLevels ? reached : kept);
+    reached = limit;
     MeshLod lod;
     lod.parts.resize(data.submeshes.size());
     std::vector<uint32_t> indices;
@@ -565,7 +631,7 @@ void Mesh::generateLods(MeshData &data) {
       const IndexRange from = previous[part];
       input.assign(data.indices.begin() + from.start, data.indices.begin() + from.start + from.count);
       size_t kept = input.size();
-      const float budget = kLodErrors[level - 1] * diagonal - partError[part];
+      const float budget = kLodErrors[limit] * diagonal - partError[part];
       // Cards with a picture cut out of them (leaves) have nothing to simplify: it would only take some away, which
       // shows, in their shadow too
       const int material = data.submeshes[part].materialIndex;
@@ -576,7 +642,7 @@ void Mesh::generateLods(MeshData &data) {
         // The part's border stays where it is, which keeps the parts that touch it from opening cracks between them;
         // the input is a small share of the vertices, and the error limit and result are in model units
         float error = 0.0f;
-        const size_t target = std::max<size_t>(3, (input.size() / 2) / 3 * 3);
+        const size_t target = std::max<size_t>(3, (input.size() >> halvings) / 3 * 3);
         const unsigned int options =
             meshopt_SimplifyLockBorder | meshopt_SimplifySparse | meshopt_SimplifyErrorAbsolute;
         auto simplify = [&](unsigned int extra) {
@@ -604,7 +670,12 @@ void Mesh::generateLods(MeshData &data) {
     lod.triangles = static_cast<uint32_t>(indices.size() / 3);
     lod.error = *std::max_element(errors.begin(), errors.end());
     if (lod.triangles > static_cast<uint32_t>(previousTriangles * kLodMaxShare))
-      break;
+      continue; // the next one may stray further
+    // It strays no further than the one before, which is then never the one to draw
+    if (!data.lods.empty() && lod.error <= data.lods.back().error) {
+      data.indices.resize(data.lods.back().range.start);
+      data.lods.pop_back();
+    }
 
     // The level goes after everything so far; its parts were placed from the start of its own indices
     const uint32_t start = static_cast<uint32_t>(data.indices.size());
@@ -616,6 +687,7 @@ void Mesh::generateLods(MeshData &data) {
     partError = std::move(errors);
     previousTriangles = lod.triangles;
     data.lods.push_back(std::move(lod));
+    kept = limit;
   }
 }
 

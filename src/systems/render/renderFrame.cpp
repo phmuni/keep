@@ -120,7 +120,7 @@ void RenderSystem::Frame::findVisible() {
   // Every model's level of detail, once for all the passes of the frame
   {
     PROFILE_SCOPE("lod");
-    system.updateLods(view, projection);
+    system.updateLods(resourceSystem, view, projection);
     system.updateImpostors(resourceSystem, view, projection,
                            systemManager.getSystem<TimeSystem>().getUnscaledDeltaTime());
   }

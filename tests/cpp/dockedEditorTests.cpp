@@ -2079,3 +2079,41 @@ TEST_CASE(docked_editor_markers_option_is_kept_with_the_settings) {
     editorOf(engine).m_showMarkers = true;
   });
 }
+
+// Settings > Rendering > LOD levels, by the mouse: the number changes when the slider is let go, not on the way
+TEST_CASE(docked_editor_lod_levels_slider_input) {
+  engine.setWindowSize(1600, 900); // or the panel is too narrow for it
+  showEditor(engine, true);
+  const auto slider = [] { return testing::widgets::id("Settings", {"LOD levels"}); };
+  // Where it is: ImGui keeps the place of the item the keyboard is on
+  const auto place = [] {
+    ImGuiWindow *panel = testing::widgets::window("Settings");
+    return ImGui::WindowRectRelToAbs(panel, panel->NavRectRel[0]);
+  };
+  steps.step(4, [] {
+    ImGuiWindow *panel = testing::widgets::window("Settings");
+    ImGui::FocusWindow(panel);
+    panel->StateStorage.SetInt(testing::widgets::id("Settings", {"Rendering"}), 1);
+  });
+  steps.step(3, [slider] { ImGui::SetNavID(slider(), ImGuiNavLayer_Main, 0, ImRect()); });
+  steps.step(3, [place] {
+    ImGuiWindow *panel = testing::widgets::window("Settings");
+    ImGui::SetScrollY(panel, panel->Scroll.y + place().Min.y - panel->InnerRect.GetCenter().y);
+  });
+  const auto at = [place](float share) {
+    const ImRect frame = place();
+    return glm::vec2(glm::mix(frame.Min.x, frame.Min.x + ImGui::GetFontSize() * 6.0f, share), frame.GetCenter().y);
+  };
+  steps.step(3, [at] { mouseEvent(at(0.5f), SDL_EVENT_MOUSE_MOTION); });
+  steps.step(3, [at] { mouseEvent(at(0.5f), SDL_EVENT_MOUSE_BUTTON_DOWN); });
+  steps.step(3, [&engine, at, slider] {
+    CHECK_EQ(ImGui::GetCurrentContext()->ActiveId, slider());
+    CHECK_EQ(engine.graphics().lodLevels(), 7);
+    mouseEvent(at(0.0f), SDL_EVENT_MOUSE_MOTION);
+  });
+  steps.step(3, [&engine, at] {
+    CHECK_EQ(engine.graphics().lodLevels(), 7); // still held
+    mouseEvent(at(0.0f), SDL_EVENT_MOUSE_BUTTON_UP);
+  });
+  steps.step(3, [&engine] { CHECK_EQ(engine.graphics().lodLevels(), 0); });
+}

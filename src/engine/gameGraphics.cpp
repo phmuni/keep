@@ -5,6 +5,7 @@
 #include "components/hidden.h"
 #include "components/name.h"
 #include "engine/engine.h"
+#include "rendering/resources/mesh.h"
 #include "systems/app/timeSystem.h"
 #include "systems/render/renderSystem.h"
 #include "systems/render/sceneSky.h"
@@ -174,6 +175,8 @@ SsaoSettings GameGraphics::ssaoSettings() {
 
 void GameGraphics::setLodBias(float bias) { renderSystem().setLodBias(bias); }
 float GameGraphics::lodBias() { return renderSystem().lodBias(); }
+void GameGraphics::setLodLevels(int levels) { Mesh::setLodLevels(levels); }
+int GameGraphics::lodLevels() { return Mesh::lodLevels(); }
 void GameGraphics::setSsr(bool enabled) { renderSystem().setSsrEnabled(enabled); }
 bool GameGraphics::ssr() { return renderSystem().ssrEnabled(); }
 void GameGraphics::setShadowQuality(ShadowQuality quality) { renderSystem().setShadowQuality(quality); }
