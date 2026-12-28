@@ -23,6 +23,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <set>
 #include <string>
 #include <thread>
 
@@ -341,6 +342,46 @@ TEST_CASE(ui_editor_tree_moves_and_hides_input) {
     CHECK(document().hidden(withId(document(), "box")));
     CHECK(!document().dirty());
   });
+}
+
+// No two fields of the element's panel are the same one to ImGui, which would mix up their clicks. It only tells for
+// two that are visible, so one section is open at a time, which leaves the titles of the others in view.
+TEST_CASE(ui_editor_fields_are_told_apart_input) {
+  Engine *game = &engine;
+  const std::string asset = page("ui_editor_fields");
+  // An attribute called like a property that has no field
+  write(asset, replaced(kPage, "<button id=\"one\">", "<button id=\"one\" clip=\"auto\" style=\"clip: auto;\">"));
+  openPage(engine, steps, asset);
+  static const char *const kPanel = "##uiSide";
+  static const std::vector<std::string> kSections = {"Attributes and events", "Place", "Size", "Flex", "Text", "Look",
+                                                     "Focus and mouse"};
+  steps.step(3, [game] {
+    UiDocument &document = editorOf(*game).uiWindow().document();
+    document.select(withId(document, "one"));
+  });
+  auto fields = std::make_shared<std::set<ImGuiID>>();
+  for (const std::string &open : kSections) {
+    steps.step(3, [open] {
+      if (ImGuiWindow *side = testing::widgets::window(kPanel))
+        for (const std::string &section : kSections)
+          side->StateStorage.SetInt(testing::widgets::id(kPanel, {section}), section == open);
+    });
+    for (int row = 0; row < 60; ++row) {
+      steps.step(3, [row] {
+        if (const ImGuiWindow *side = testing::widgets::window(kPanel))
+          mouseEvent({side->InnerRect.Min.x + 40.0f,
+                      glm::mix(side->InnerRect.Min.y + 2.0f, side->InnerRect.Max.y - 2.0f, row / 59.0f)},
+                     SDL_EVENT_MOUSE_MOTION);
+      });
+      steps.step(1, [fields] {
+        const ImGuiContext &gui = *ImGui::GetCurrentContext();
+        if (gui.HoveredIdPreviousFrame)
+          fields->insert(gui.HoveredIdPreviousFrame);
+        CHECK_EQ(gui.DebugDrawIdConflicts, ImGuiID(0)); // the id under the mouse, when two items had it
+      });
+    }
+  }
+  steps.step(1, [fields] { CHECK(fields->size() > 45); }); // it did go over them
 }
 
 // Another document over edits not saved: it asks, in Play too, and quitting saves them

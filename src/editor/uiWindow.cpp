@@ -1120,7 +1120,7 @@ void UiWindow::drawElementFields(int element) {
   field("Classes", "class", "Names it shares with others, separated by spaces, for the rules about them (.card)");
   if (m_document.rml().isText(element) && m_document.canHold(element)) {
     std::string text = m_document.rml().content(element);
-    if (ImGui::InputTextMultiline("Text", &text, ImVec2(0.0f, ImGui::GetTextLineHeight() * 3.5f)))
+    if (ImGui::InputTextMultiline("Text##content", &text, ImVec2(0.0f, ImGui::GetTextLineHeight() * 3.5f)))
       m_document.setContent(element, text);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("{{ name }} shows a value of the document's data model");
@@ -1128,6 +1128,7 @@ void UiWindow::drawElementFields(int element) {
 
   if (!ImGui::CollapsingHeader("Attributes and events"))
     return;
+  ImGui::PushID("attributes"); // a property may have the name of one
   for (const uiSource::Attribute &attribute : item.attributes) {
     if (attribute.name == "id" || attribute.name == "class" || attribute.name == "style")
       continue;
@@ -1142,6 +1143,7 @@ void UiWindow::drawElementFields(int element) {
     ImGui::TextUnformatted(attribute.name.c_str());
     ImGui::PopID();
   }
+  ImGui::PopID();
   if (ImGui::BeginCombo("##addAttribute", "Add...", ImGuiComboFlags_HeightLarge)) {
     for (const char *name : {"data-event-click", "data-if", "data-for", "data-value", "data-class-", "data-model",
                              "autofocus", "disabled", "value", "src", "type"})
