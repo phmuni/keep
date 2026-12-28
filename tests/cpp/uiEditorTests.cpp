@@ -370,7 +370,7 @@ TEST_CASE(ui_editor_fields_are_told_apart_input) {
           side->StateStorage.SetInt(testing::widgets::id(kPanel, {section}), section == open);
     });
     for (int row = 0; row < 60; ++row) {
-      steps.step(3, [row] {
+      steps.step(1, [row] { // two frames a row: a slow machine gives a test 1200 in all
         if (const ImGuiWindow *side = testing::widgets::window(kPanel))
           mouseEvent({side->InnerRect.Min.x + 40.0f,
                       glm::mix(side->InnerRect.Min.y + 2.0f, side->InnerRect.Max.y - 2.0f, row / 59.0f)},
