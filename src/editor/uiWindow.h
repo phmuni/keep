@@ -5,7 +5,9 @@
 // editor's asset history (Ctrl+Z); Save writes the files, and the game shows them at once (GameUISystem).
 
 #include "editor/uiDocument.h"
+#include "engine/playerSettings.h"
 #include "gpu/gpu.h"
+#include <functional>
 #include <glm/glm.hpp>
 #include <optional>
 #include <string>
@@ -91,8 +93,23 @@ private:
   void copy(Copying how);
   void paste();
   void addPicture(int parent, int index, const std::string &asset);
-  void drawInspector(UiPreview &preview);
-  void drawElementFields(int element);
+  void drawInspector(Engine &engine, UiPreview &preview);
+  void drawElementFields(PlayerSettings &settings, int element);
+  // uiWindowBehavior.cpp: what the element does in the game
+  void drawBehavior(PlayerSettings &settings, int element);
+  void drawClick(PlayerSettings &settings, int element);
+  void drawOption(PlayerSettings &settings, int element, bool slider);
+  void drawModelNote(int element);
+  std::string modelOf(int element) const;
+  void drawScreenField(int element);
+  void drawClasses(int element);
+  std::vector<std::string> knownClasses() const;              // those its sheets have rules about
+  std::string besideDocument(const std::string &asset) const; // its path as the document writes it
+  static std::vector<std::string> documents();                // every .rml of the project
+  // Lists to choose from; true when one was. The files are looked for when the list opens.
+  bool chooseFile(const char *label, std::string &file, const std::function<std::vector<std::string>()> &list);
+  bool chooseOption(PlayerSettings &settings, std::string &option,
+                    const std::function<bool(PlayerSettings::Kind)> &fits);
   void drawPlaces(const UiPreview &preview, int element);
   void drawProperties(const UiPreview &preview, int element);
   void drawDialogs(Engine &engine);
@@ -106,7 +123,8 @@ private:
   bool m_keys = false;
   float m_uiScale = 1.0f; // as of the last draw
   Ask m_ask = Ask::None;
-  std::string m_next; // the document an Open asked for
+  std::string m_next;     // the document an Open asked for
+  std::string m_openNext; // one to open before the next draw, chosen in the middle of this one
   double m_lookedAt = 0.0;
   bool m_changedOnDisk = false;
 
@@ -134,7 +152,11 @@ private:
   std::string m_state;                      // the one looked at: "hover"; empty for none
   std::optional<UiDocument::Place> m_place; // chosen by hand for the selected element
   int m_placeOf = -1;
-  std::string m_newRule, m_newName, m_newValue;
+  std::string m_newRule, m_newName, m_newValue, m_newScreen;
+  bool m_typedClick = false;        // the selected one's click is shown as text, whatever it says
+  bool m_typeText = false;          // the keyboard goes to its Text
+  std::vector<std::string> m_files; // of the list that is open
+  std::string m_filter;
   std::string m_copied;  // the elements copied, as text
   bool m_reveal = false; // the selected one in the tree
 };

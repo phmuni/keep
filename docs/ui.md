@@ -106,7 +106,22 @@ Only an element whose Position is `absolute`, `fixed` or `relative` moves freely
 around them: drag them **in the tree**, on the left, to change their order or what they are in. **hide**, in a row under
 the mouse, takes an element off the canvas to reach what is behind it; the file does not change.
 
-**The panel on the right** has the element's id, classes, text, attributes and events (`data-event-click`...), and its style:
+**What it does in the game** is at the top of the panel on the right, under the element's text (two clicks on the canvas type
+in it):
+
+- **When clicked**, for a button: close the menu, go back, open another menu, show another screen, change an option of the
+  player's, reset the controls, run a script, quit. What goes with it is chosen from a list too. For **Run a script**, give it
+  a name and press **Copy the Lua for it**: that is the function to paste in the game script. **Something else...** is the
+  expression by hand ([what there is](#menus)).
+- **Option**, for a slider or a checkbox: the player's option it shows and changes. A slider takes its range.
+- **Picture**, for an `<img>`: a list of the project's, or one dropped from Assets.
+- **On screen**: the screen of the menu the element is on, or a new one. What is inside it is on the same.
+
+These work in a menu, which a page is once its `<body>` has the data model's name: **Make it a menu**, which shows up when it
+is missing, writes it. The name of the file, above the canvas, is a list of the project's other documents.
+
+**The rest of the panel** has the element's id, classes (the arrow lists the ones the style sheets have), the other
+attributes and events, and its style:
 
 - **Rule** is where the values are written: a rule of a style sheet, which all the elements it is about share (it says how
   many are here), or this element only. **New rule...** adds one.

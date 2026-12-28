@@ -255,6 +255,7 @@ bool UiWindow::load(const std::string &asset) {
   m_changedOnDisk = false;
   m_drag = {};
   m_place.reset();
+  m_typedClick = false;
   m_state.clear();
   for (const std::string &file : m_document.missing())
     m_editor.setStatus(asset + " links " + file + ", which cannot be read", true);
@@ -426,6 +427,8 @@ void UiWindow::drawDialogs(Engine &engine) {
 
 void UiWindow::draw(Engine &engine, float uiScale) {
   m_uiScale = uiScale;
+  if (!m_openNext.empty())
+    open(std::exchange(m_openNext, {}));
   if (std::exchange(m_focus, false))
     ImGui::SetNextWindowFocus();
   const ImGuiViewport *screen = ImGui::GetMainViewport();
@@ -474,7 +477,7 @@ void UiWindow::draw(Engine &engine, float uiScale) {
     ImGui::SameLine();
     sync(engine);
     ImGui::BeginChild("##uiSide", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
-    drawInspector(*shown);
+    drawInspector(engine, *shown);
     ImGui::EndChild();
     pressKeys(*shown);
   }
@@ -493,9 +496,16 @@ void UiWindow::draw(Engine &engine, float uiScale) {
 
 void UiWindow::drawToolbar(Engine &engine) {
   const std::vector<std::string> dirty = m_document.dirtyFiles();
-  ImGui::AlignTextToFramePadding();
-  ImGui::Text("%s%s", shortPath(m_document.asset()).c_str(), dirty.empty() ? "" : " *");
-  if (ImGui::IsItemHovered()) {
+  const std::string title = shortPath(m_document.asset()) + (dirty.empty() ? "" : " *");
+  ImGui::SetNextItemWidth(std::min(ImGui::CalcTextSize(title.c_str()).x + ImGui::GetFrameHeight() * 2.0f, ui(260.0f)));
+  if (ImGui::BeginCombo("##file", title.c_str(), ImGuiComboFlags_HeightLarge)) {
+    if (ImGui::IsWindowAppearing())
+      m_files = documents();
+    for (const std::string &file : m_files)
+      if (ImGui::Selectable(file.c_str(), file == m_document.asset()))
+        m_openNext = file;
+    ImGui::EndCombo();
+  } else if (ImGui::IsItemHovered()) {
     std::string files = m_document.asset() + (dirty.empty() ? "" : "\nNot saved:");
     for (const std::string &file : dirty)
       files += "\n  " + file;
@@ -542,8 +552,8 @@ void UiWindow::drawToolbar(Engine &engine) {
     if (std::find(screens.begin(), screens.end(), m_screen) == screens.end())
       m_screen = screens.front();
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(ui(110.0f));
-    if (ImGui::BeginCombo("##screen", m_screen.c_str())) {
+    ImGui::SetNextItemWidth(ui(150.0f));
+    if (ImGui::BeginCombo("##screen", ("Screen: " + m_screen).c_str())) {
       for (const std::string &screen : screens)
         if (ImGui::Selectable(screen.c_str(), screen == m_screen)) {
           m_screen = screen;
@@ -841,9 +851,8 @@ void UiWindow::addPicture(int parent, int index, const std::string &asset) {
     m_editor.setStatus("Only pictures go into a UI", true);
     return;
   }
-  const std::string from =
-      fs::u8path(asset).lexically_relative(fs::u8path(m_document.asset()).parent_path()).generic_u8string();
-  m_document.insert(parent, index, "<img src=\"" + uiSource::encoded(from.empty() ? asset : from) + "\"/>");
+  m_document.insert(parent, index,
+                    "<img src=\"" + uiSource::encoded(besideDocument(fs::path(asset).generic_u8string())) + "\"/>");
   m_reveal = true;
 }
 
@@ -969,6 +978,7 @@ void UiWindow::drawCanvas(UiPreview &shown) {
       if (!m_drag.moved) {
         m_document.select(m_drag.clicked);
         m_reveal = true;
+        m_typeText = m_drag.clicked >= 0 && io.MouseClickedLastCount[ImGuiMouseButton_Left] == 2;
       }
       m_drag.on = false;
     }
@@ -1080,7 +1090,7 @@ void UiWindow::pressKeys(const UiPreview &shown) {
 
 // --- The inspector --------------------------------------------------------------------------------------------------
 
-void UiWindow::drawInspector(UiPreview &shown) {
+void UiWindow::drawInspector(Engine &engine, UiPreview &shown) {
   const int selected = m_document.selected();
   if (selected < 0) {
     ImGui::TextWrapped("Click an element on the canvas or in the tree. Right-click the canvas to add one there.");
@@ -1089,10 +1099,11 @@ void UiWindow::drawInspector(UiPreview &shown) {
   if (m_placeOf != selected) { // another element: where its own things are
     m_placeOf = selected;
     m_place.reset();
+    m_typedClick = false;
   }
   ImGui::PushItemWidth(-ui(105.0f));
   const unsigned revision = m_document.revision();
-  drawElementFields(selected);
+  drawElementFields(engine.settings(), selected);
   // An edit up there may have made it match other rules: they are looked for in the next frame's preview
   if (revision == m_document.revision() && shown.element(selected)) {
     drawPlaces(shown, selected);
@@ -1102,29 +1113,30 @@ void UiWindow::drawInspector(UiPreview &shown) {
   ImGui::PopItemWidth();
 }
 
-void UiWindow::drawElementFields(int element) {
+void UiWindow::drawElementFields(PlayerSettings &settings, int element) {
   const uiSource::Element item = m_document.rml()[element]; // a copy: an edit reads the text again
   ImGui::SeparatorText(("<" + item.tag + ">").c_str());
-  const auto field = [&](const char *label, const char *attribute, const char *tip) {
-    std::string value = item.attribute(attribute);
-    if (ImGui::InputText(label, &value)) {
-      if (uiSource::trimmed(value).empty())
-        m_document.removeAttribute(element, attribute);
-      else
-        m_document.setAttribute(element, attribute, value);
-    }
-    if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("%s", tip);
-  };
-  field("Id", "id", "Its own name, for scripts (ui.text(\"score\", ...)) and for a rule about it alone (#score)");
-  field("Classes", "class", "Names it shares with others, separated by spaces, for the rules about them (.card)");
   if (m_document.rml().isText(element) && m_document.canHold(element)) {
     std::string text = m_document.rml().content(element);
+    if (std::exchange(m_typeText, false))
+      ImGui::SetKeyboardFocusHere();
     if (ImGui::InputTextMultiline("Text##content", &text, ImVec2(0.0f, ImGui::GetTextLineHeight() * 3.5f)))
       m_document.setContent(element, text);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("{{ name }} shows a value of the document's data model");
   }
+  m_typeText = false;
+  drawBehavior(settings, element);
+  std::string id = m_document.rml()[element].attribute("id");
+  if (ImGui::InputText("Id", &id)) {
+    if (uiSource::trimmed(id).empty())
+      m_document.removeAttribute(element, "id");
+    else
+      m_document.setAttribute(element, "id", id);
+  }
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Its own name, for scripts (ui.text(\"score\", ...)) and for a rule about it alone (#score)");
+  drawClasses(element);
 
   if (!ImGui::CollapsingHeader("Attributes and events"))
     return;

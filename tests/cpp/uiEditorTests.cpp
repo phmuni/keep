@@ -3,10 +3,13 @@
 // running game read again when its files are saved.
 
 #include "editor/editorUISystem.h"
+#include "editor/uiAction.h"
 #include "editorMouse.h"
 #include "editorWidgets.h"
 #include "engine/engine.h"
 #include "engine/gameUI.h"
+#include "engine/menu.h"
+#include "engine/playerSettings.h"
 #include "foundation/config.h"
 #include "foundation/developerTools.h"
 #include "systems/app/stateSystem.h"
@@ -567,4 +570,195 @@ TEST_CASE(ui_menus_are_read_again_when_saved) {
     game->ui().click("#home");
   });
   steps.step(2, [game] { CHECK(game->ui().isVisible("#go")); });
+}
+
+// What a button does, read from its data-event-click and written back
+TEST_CASE(ui_editor_reads_what_a_button_does) {
+  using Kind = UiAction::Kind;
+  const auto is = [](const char *text, Kind kind, const std::string &target = "", int step = 0) {
+    const UiAction action = UiAction::read(text);
+    CHECK(action.kind == kind);
+    CHECK_EQ(action.target, target);
+    CHECK_EQ(action.step, step);
+    if (kind == Kind::None || kind == Kind::Typed)
+      return;
+    const UiAction again = UiAction::read(action.written());
+    CHECK(again.kind == kind && again.target == target && again.step == step);
+  };
+  is("", Kind::None);
+  is("  ", Kind::None);
+  is("resume()", Kind::Close);
+  is(" close( ) ; ", Kind::Close);
+  is("back()", Kind::Back);
+  is("quit()", Kind::Quit);
+  is("resetControls()", Kind::ResetControls);
+  is("open('ui/options.rml')", Kind::OpenMenu, "ui/options.rml");
+  is("show( 'a (b), c' )", Kind::ShowScreen, "a (b), c");
+  is("toggle('fxaa')", Kind::ChangeOption, "fxaa");
+  is("step('msaa', 1)", Kind::ChangeOption, "msaa", 1);
+  is("step('msaa',-1)", Kind::ChangeOption, "msaa", -1);
+  is("action('')", Kind::Script);
+  // Not one of those: they stay as they are
+  for (const char *text : {"rebind(control.id)", "action(name)", "action('a'); close()", "action('a' + 'b')",
+                           "step('msaa', 2)", "set('msaa', 4)", "open(3)", "quit", "quit(", ")", "(", "show('a',)",
+                           "show('a", "show('a\\'b')", "close() + back()", "a = 1", "action('a')('b')"})
+    is(text, Kind::Typed);
+  CHECK_EQ((UiAction{Kind::Script, "it's", 0}.written()), std::string("action('its')"));
+
+  CHECK(uiModelOf("ui/shop.rml", "") == UiPageModel::None);
+  CHECK(uiModelOf("ui/shop.rml", "shop") == UiPageModel::Menu);
+  CHECK(uiModelOf("ui/shop.rml", "pause_menu") == UiPageModel::Menu);
+  CHECK(uiModelOf("ui/shop.rml", "score") == UiPageModel::Own);
+  CHECK_EQ(uiMenuModel("ui/shop.rml"), std::string("shop"));
+  CHECK_EQ(uiMenuModel("ui/pauseMenu.rml"), std::string("pause_menu"));
+  CHECK(uiActionScript("ui/shop.rml", "shop", "buy").find("menu == \"shop\" and name == \"buy\"") != std::string::npos);
+  CHECK(uiActionScript("ui/a.rml", "pause_menu", "buy").find("menu == \"pause\"") != std::string::npos);
+  CHECK_EQ(uiOptionTitle("masterVolume"), std::string("Master volume"));
+}
+
+// What the window writes for a checkbox and a button is what a menu of the game understands
+TEST_CASE(ui_editor_options_work_in_a_menu) {
+  Engine *game = &engine;
+  const std::string folder = testing::tempDir("ui_editor_menu"), asset = folder + "/shop.rml";
+  UiAction flip{UiAction::Kind::ChangeOption, "fxaa", 0}, buy{UiAction::Kind::Script, "buy", 0};
+  write(asset, "<rml><head><style>body, button { display: block; }</style></head><body data-model=\"" +
+                   uiMenuName(asset) + "\"><input id=\"check\" type=\"checkbox\" data-checked=\"settings.fxaa\"/>" +
+                   "<button id=\"flip\" data-event-click=\"" + flip.written() + "\">Flip</button>" +
+                   "<button id=\"buy\" data-event-click=\"" + buy.written() + "\">Buy</button></body></rml>");
+  auto heard = std::make_shared<std::string>();
+  auto before = std::make_shared<bool>();
+  const auto fxaa = [game] { return std::get<bool>(game->settings().get("fxaa")); };
+  steps.step(3, [game, asset, heard, before, fxaa] {
+    game->ui().onMenuAction([heard](const std::string &menu, const std::string &name) { *heard = menu + ":" + name; });
+    game->ui().menu(asset);
+    *before = fxaa();
+  });
+  const auto click = [&steps, game, asset](const char *id) {
+    steps.step(3, [game, id, asset] {
+      Rml::Context *context = game->uiContext();
+      for (int i = 0; context && i < context->GetNumDocuments(); ++i)
+        if (Rml::Element *found = context->GetDocument(i)->GetElementById(id))
+          found->Click();
+    });
+  };
+  click("check");
+  steps.step(1, [before, fxaa] { CHECK_EQ(fxaa(), !*before); });
+  click("flip");
+  steps.step(1, [before, fxaa] { CHECK_EQ(fxaa(), *before); });
+  click("buy");
+  steps.step(1, [heard] { CHECK_EQ(*heard, std::string("shop:buy")); });
+}
+
+// A page that is not a menu says so and becomes one; two clicks on a text type in it
+TEST_CASE(ui_editor_makes_a_menu_and_types_a_text_input) {
+  Engine *game = &engine;
+  const std::string asset = page("ui_editor_behavior");
+  write(asset, replaced(kPage, "<button id=\"one\">", "<button id=\"one\" data-event-click=\"quit()\">"));
+  openPage(engine, steps, asset);
+  const auto document = [game]() -> UiDocument & { return editorOf(*game).uiWindow().document(); };
+  steps.step(3, [document] { document().select(withId(document(), "one")); });
+  steps.step(3, [] { testing::widgets::press("##uiSide", {std::string("Make it a menu")}); });
+  steps.step(1, [document] {
+    CHECK_EQ(document().rml()[document().body()].attribute("data-model"), std::string("page"));
+    CHECK_EQ(document().selected(), withId(document(), "one"));
+  });
+  const auto at = [game] { return editorOf(*game).uiWindow().onScreen({112.0f, 61.0f}); }; // the word, in the box
+  steps.step(4, [at] { mouseEvent(at(), SDL_EVENT_MOUSE_MOTION); });
+  for (int press = 0; press < 2; ++press) {
+    steps.step(1, [at] { mouseEvent(at(), SDL_EVENT_MOUSE_BUTTON_DOWN); });
+    steps.step(1, [at] { mouseEvent(at(), SDL_EVENT_MOUSE_BUTTON_UP); });
+  }
+  steps.step(4, [] {});
+  steps.step(1, [document] {
+    const int selected = document().selected();
+    CHECK(document().rml().isText(selected));
+    CHECK(ImGui::GetIO().WantTextInput);
+  });
+}
+
+// The lists: an option for a slider, with its range, and what a button does
+TEST_CASE(ui_editor_chooses_from_lists) {
+  using testing::widgets::Path;
+  Engine *game = &engine;
+  const std::string asset = page("ui_editor_lists");
+  write(asset, replaced(kPage, "<button id=\"one\">",
+                        "<input id=\"slider\" type=\"range\" min=\"0\" max=\"5\" value=\"3\"/><button id=\"one\">"));
+  openPage(engine, steps, asset);
+  const auto document = [game]() -> UiDocument & { return editorOf(*game).uiWindow().document(); };
+  const auto choose = [&steps, document](const char *id, const char *in, const char *list, const char *item) {
+    steps.step(3, [document, id] { document().select(withId(document(), id)); });
+    steps.step(3, [in, list] {
+      testing::widgets::press("##uiSide", *in ? Path{std::string(in), std::string(list)} : Path{std::string(list)});
+    });
+    steps.step(3, [item] { testing::widgets::press("##Combo_00", {std::string(item)}); });
+  };
+  choose("slider", "option", "Option", "Render scale");
+  steps.step(1, [document] { CHECK(document().setAttribute(withId(document(), "slider"), "min", "0.75")); });
+  choose("slider", "option", "Option", "Render scale"); // again: what was set by hand stays
+  steps.step(1, [document] {
+    const int slider = withId(document(), "slider");
+    CHECK_EQ(document().rml()[slider].attribute("min"), std::string("0.75"));
+    CHECK(document().removeAttribute(slider, "data-value"));
+  });
+  choose("slider", "option", "Option", "Render scale");
+  steps.step(1, [game, document] {
+    const uiSource::Element &slider = document().rml()[withId(document(), "slider")];
+    const PlayerSettings::Range range = game->settings().range("renderScale");
+    CHECK_EQ(slider.attribute("data-value"), std::string("settings.renderScale"));
+    CHECK_EQ(std::stod(slider.attribute("min")), range.min);
+    CHECK_EQ(std::stod(slider.attribute("max")), range.max);
+    CHECK_EQ(std::stod(slider.attribute("step")), range.step);
+    CHECK(!slider.find("value"));
+  });
+  const auto clicks = [document] { return document().rml()[withId(document(), "one")].attribute("data-event-click"); };
+  choose("one", "click", "When clicked", "Quit the game");
+  steps.step(1, [clicks] { CHECK_EQ(clicks(), std::string("quit()")); });
+  choose("one", "click", "When clicked", "Show another screen");
+  choose("one", "click", "Screen##shown", "other");
+  steps.step(1, [clicks] { CHECK_EQ(clicks(), std::string("show('other')")); });
+  choose("one", "click", "When clicked", "Something else..."); // to go on by hand from there
+  steps.step(1, [clicks] { CHECK_EQ(clicks(), std::string("show('other')")); });
+  choose("one", "click", "When clicked", "Nothing");
+  steps.step(1, [clicks] { CHECK_EQ(clicks(), std::string()); });
+  choose("one", "", "Classes", "block");
+  steps.step(1, [document] {
+    CHECK_EQ(document().rml()[withId(document(), "one")].attribute("class"), std::string("block"));
+  });
+  // The screens: of an element of its own, and not of one inside another that is on a screen
+  choose("main", "", "On screen", "other");
+  steps.step(1, [document] {
+    CHECK_EQ(document().rml()[withId(document(), "main")].attribute("data-if"), std::string("screen == 'other'"));
+  });
+  choose("main", "", "On screen", "every one");
+  steps.step(1, [document] {
+    const int main = withId(document(), "main"), other = withId(document(), "other");
+    CHECK(!document().rml()[main].find("data-if"));
+    CHECK(document().move(main, other, 0));
+  });
+  steps.step(3, [document] { document().select(withId(document(), "main")); });
+  steps.step(3, [] { testing::widgets::press("##uiSide", {std::string("On screen")}); });
+  steps.step(1, [document] {
+    CHECK(!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel));
+    CHECK(!document().rml()[withId(document(), "main")].find("data-if"));
+  });
+}
+
+// What a person wrote by hand is shown and left as it is
+TEST_CASE(ui_editor_leaves_what_is_written_by_hand) {
+  Engine *game = &engine;
+  const std::string asset = page("ui_editor_by_hand");
+  const std::string text = replaced(
+      replaced(kPage, "<button id=\"one\">",
+               "<input id=\"both\" type=\"checkbox\" data-checked=\"hero.alive\" data-event-click=\"toggle('fxaa')\"/>"
+               "<button id=\"one\" data-event-click=\"a = 1; shoot( hero.id )\" data-if=\"hero.alive && x > 2\">"),
+      "<body>", "<body data-model=\"score\">");
+  write(asset, text);
+  openPage(engine, steps, asset);
+  const auto document = [game]() -> UiDocument & { return editorOf(*game).uiWindow().document(); };
+  for (const char *id : {"one", "both", "row", "word"})
+    steps.step(4, [document, id] { document().select(withId(document(), id)); });
+  steps.step(1, [document, asset, text] {
+    CHECK_EQ(document().texts().at(asset), text);
+    CHECK(!document().dirty());
+  });
 }

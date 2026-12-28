@@ -664,6 +664,10 @@ Menu &MenuSystem::menu(const std::string &path, MenuOptions options) {
 // A document asked for another one: the menu already made for it, else one that leaves the game's state to the menu it
 // was opened from (no pause, no cursor change)
 void MenuSystem::openDocument(const std::string &path) {
+  if (path.empty()) { // open(''): not the menu that has no document of its own yet
+    LOG_W("[Menu] open('') has no document to open");
+    return;
+  }
   for (const auto &menu : m_impl->menus)
     if (menu->m_impl->options.document == path) {
       menu->open();
