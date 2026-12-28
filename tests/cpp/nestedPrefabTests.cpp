@@ -729,7 +729,8 @@ TEST_CASE(nested_prefab_saved_over_its_own_file_is_applied) {
   // The file's entities, each with its parent and its place from it (where it was in the world does not matter)
   const auto outline = [](const std::string &path) {
     std::string text;
-    for (const json &entry : readJson(path)["entities"])
+    const json file = readJson(path); // by name: a loop over part of a temporary outlives it
+    for (const json &entry : file["entities"])
       text += entry.value("name", "?") + entry["components"].value("Parent", json()).dump() + "\n";
     return text;
   };

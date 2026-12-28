@@ -527,7 +527,7 @@ TEST_CASE(decal_fold_on_terrain) {
   };
   const auto start = std::chrono::steady_clock::now();
   const int huge = add(1e6f);
-  CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < 1.0);
+  CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < 1.0 * testing::kSlower);
   engine.removeDecal(huge);
   CHECK(add(3.0f) != 0);
   steps.step(1, [&engine] { CHECK_NEAR(paintedArea(engine, [](const glm::vec3 &) { return true; }), 9.0f, 0.02f); });

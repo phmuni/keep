@@ -432,12 +432,13 @@ TEST_CASE(lighting_bake_shows_in_the_editor) {
   const auto status = [&engine]() { return engine.getSystemManager().getSystem<EditorUISystem>().statusMessage(); };
   steps.step(0, [&engine]() { engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true); });
   auto others = std::make_shared<std::vector<Entity>>();
-  steps.step(3, [&engine, file, shown, others]() {
+  steps.step(3, [&engine]() { makeRoom(engine); });
+  // Once the room has been drawn: its first frame takes seconds with the GPU's work done in software
+  steps.step(10, [&engine, file, shown, others]() {
     CHECK(!shown());
-    makeRoom(engine);
-    // Far more points than a few frames can bake, even with the GPU's work done in software: two seconds each there
+    // Far more points than a few frames can bake, even so
     makeVolume(engine, file, 0.1f);
-    for (int i = 0; i < 7; ++i)
+    for (int i = 0; i < 15; ++i)
       others->push_back(makeVolume(engine, file + std::to_string(i), 0.1f));
     CHECK(engine.editing().startLightingBake());
   });

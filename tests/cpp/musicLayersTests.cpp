@@ -272,17 +272,24 @@ TEST_CASE(music_layers_of_other_lengths_start_over_together) {
                 {});
   ma_sound_start(&played.sound);
   size_t together = 0, alone = 0;
-  for (const float value : listener.hear(48000 * 5 + 4800)) {
-    together += std::fabs(value - 0.75f) < 0.001f ? 1 : 0;
-    alone += value > 0.001f && value < 0.749f ? 1 : 0;
-  }
-  CHECK(together >= 119 && together <= 120); // six times (the first frame of all may be lost to the start's fade)
+  const auto hear = [&](uint64_t frames) {
+    for (const float value : listener.hear(frames)) {
+      together += std::fabs(value - 0.75f) < 0.001f ? 1 : 0;
+      alone += value > 0.001f && value < 0.749f ? 1 : 0;
+    }
+  };
+  hear(48000 * 5 + 4800);
+  CHECK(together <= 120);                         // six times (the first frame of all may be lost to the start's fade)
+  for (int i = 0; i < 200 && together < 119; ++i) // all of them wait, silent, for a disk that is late
+    hear(4800);
+  CHECK(together >= 119 && together <= 120);
   CHECK(alone <= 1);
   // Past the end of the shorter one: it waits there for the rest
   ma_sound_seek_to_pcm_frame(&played.sound, 47700);
   together = 0;
-  for (const float value : listener.hear(24000))
-    together += std::fabs(value - 0.75f) < 0.001f ? 1 : 0;
+  hear(24000);
+  for (int i = 0; i < 200 && together < 20; ++i)
+    hear(4800);
   CHECK_EQ(together, size_t{20});
 }
 

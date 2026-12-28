@@ -315,7 +315,8 @@ TEST_CASE(nav_unstick_many_at_once) {
   auto frame = std::make_shared<int>(0);
   steps.until(
       [&engine, slow, frame] {
-        *slow += engine.getSystemManager().getSystem<NavigationSystem>().getAgentMilliseconds() > 8.0;
+        *slow +=
+            engine.getSystemManager().getSystem<NavigationSystem>().getAgentMilliseconds() > 8.0 * testing::kSlower;
         return ++*frame >= 300;
       },
       "five seconds", 400,

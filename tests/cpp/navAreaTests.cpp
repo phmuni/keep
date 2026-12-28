@@ -260,7 +260,8 @@ TEST_CASE(nav_area_a_road_on_a_big_map_makes_nothing_unreachable) {
       [&engine, all, slow, frame] {
         for (const GameEntity &agent : *all)
           CHECK_EQ(agent.agentState(), std::string("moving"));
-        *slow += engine.getSystemManager().getSystem<NavigationSystem>().getAgentMilliseconds() > 8.0;
+        *slow +=
+            engine.getSystemManager().getSystem<NavigationSystem>().getAgentMilliseconds() > 8.0 * testing::kSlower;
         return ++*frame >= 120;
       },
       "two seconds", 200, [slow] { CHECK(*slow < 5); }); // a frame now and then is the computer's (0.5 ms is usual)

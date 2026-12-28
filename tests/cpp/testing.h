@@ -20,6 +20,19 @@ class SaveData;
 
 namespace testing {
 
+// How many times longer a limit on real time is to be: the checks of a build with KEEP_SANITIZERS make it that slow
+#if defined(__SANITIZE_ADDRESS__)
+constexpr float kSlower = 10.0f;
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+constexpr float kSlower = 10.0f;
+#else
+constexpr float kSlower = 1.0f;
+#endif
+#else
+constexpr float kSlower = 1.0f;
+#endif
+
 // The failures of the test being run
 struct Context {
   std::vector<std::string> failures;
