@@ -114,6 +114,23 @@ void EditorUISystem::requestSceneLoad(Engine &engine, const std::string &asset) 
   requestScene(engine, SceneAction::Kind::Open, std::string(EngineConfig::ASSETS_PREFIX) + asset);
 }
 
+// The windows' own buttons for a new file: what Create does in Assets, in the folder open there
+void EditorUISystem::createWhereAsked(Engine &engine, SystemManager &systemManager) {
+  using Type = AssetBrowser::Event::Type;
+  using Kind = AssetBrowser::Kind;
+  const auto create = [&](Type type, Kind kind) {
+    handleAssetEvent(engine, systemManager, {type, m_assets.currentFolder(), kind});
+  };
+  if (m_shaderGraph.takeCreateRequest())
+    create(Type::CreateShaderGraph, Kind::Shader);
+  if (m_ui.takeCreateRequest())
+    create(Type::CreateUi, Kind::UI);
+  if (m_behavior.takeCreateRequest())
+    create(Type::CreateBehavior, Kind::Behavior);
+  if (m_cutscene.takeCreateRequest())
+    create(Type::CreateCutscene, Kind::Cutscene);
+}
+
 void EditorUISystem::handleAssetEvent(Engine &engine, SystemManager &systemManager, const AssetBrowser::Event &event) {
   using Kind = AssetBrowser::Kind;
   if (event.type == AssetBrowser::Event::Type::SelectInstances) {

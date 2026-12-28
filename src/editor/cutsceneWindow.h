@@ -14,6 +14,7 @@
 #include <glm/glm.hpp>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 class AssetHistory;
@@ -34,6 +35,8 @@ public:
   bool save();
   bool shown() const { return m_shown; }
   void draw(Engine &engine, float uiScale);
+  // Whether its button for a new file was pressed since the last time this was asked
+  bool takeCreateRequest() { return std::exchange(m_createRequested, false); }
   void releaseKeys() { m_keys = m_visible = false; } // not drawn this frame
   // The timeline has the keyboard (Delete, Space, Ctrl+C...): the editor's own shortcuts leave it alone
   bool ownsKeys() const { return m_keys; }
@@ -135,6 +138,7 @@ private:
   AssetHistory &m_history;
   CutsceneDocument m_document;
   bool m_shown = false;
+  bool m_createRequested = false;
   bool m_visible = false; // drawn in the last frame, not behind another tab
   bool m_focus = false;   // to the front on its next draw
   bool m_keys = false;

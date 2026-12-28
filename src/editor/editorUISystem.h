@@ -367,11 +367,15 @@ private:
   float m_appliedDensity = 0.0f;
   void applyUiScale();
   void registerSettings();
+  void placeTabs();
+  void createWhereAsked(Engine &engine, SystemManager &systemManager);
   // Layout, all from the window's size and the scale
   float panelWidth(float base) const;
   float ui(float size) const { return size * m_uiScale; }
   bool m_panelsHidden = false; // maximized: only the view, the toolbar and the gizmo, the editor stays on (Tab)
   bool m_resetLayout = false;  // build the default docked layout again, at the next frame
+  bool m_tabsPlaced = false;   // the windows that belong beside Assets were put there once (kept in imgui.ini)
+  bool m_tabsChecked = false;  // likewise, looked at since the layout was read
   bool m_maximizeOnPlay = false;
   bool m_maximizedByPlay = false; // Play maximized the view, so Stop restores it
   bool m_wasPlaying = false;      // the game was in play mode last frame, to see Play and Stop

@@ -123,18 +123,22 @@ void EditorUISystem::registerSettings() {
     static int entry;
     if (std::strcmp(name, "UI") != 0)
       return nullptr;
-    static_cast<EditorUISystem *>(handler->UserData)->m_scenes.recent().clear(); // the file's list replaces it
+    auto *editor = static_cast<EditorUISystem *>(handler->UserData);
+    editor->m_scenes.recent().clear(); // the file's list replaces it
+    editor->m_tabsPlaced = editor->m_tabsChecked = false;
     return &entry;
   };
   handler.ReadLineFn = [](ImGuiContext *, ImGuiSettingsHandler *handler, void *, const char *line) {
     float scale = 0.0f;
-    int maximizeOnPlay = 0;
+    int maximizeOnPlay = 0, tabsPlaced = 0;
     CameraSystem::ViewSettings view;
     auto *editor = static_cast<EditorUISystem *>(handler->UserData);
     if (std::sscanf(line, "Scale=%f", &scale) == 1)
       editor->m_uiScaleUser = scale > 0.0f ? std::clamp(scale, kMinUiScale, kMaxUiScale) : 0.0f;
     else if (std::sscanf(line, "MaximizeOnPlay=%d", &maximizeOnPlay) == 1)
       editor->m_maximizeOnPlay = maximizeOnPlay != 0;
+    else if (std::sscanf(line, "TabsPlaced=%d", &tabsPlaced) == 1)
+      editor->m_tabsPlaced = tabsPlaced != 0;
     else if (int markers = 1; std::sscanf(line, "Markers=%d", &markers) == 1)
       editor->m_showMarkers = markers != 0;
     else if (std::sscanf(line, "View=%f,%f,%f", &view.fov, &view.speed, &view.sensitivity) == 3) {
@@ -156,6 +160,7 @@ void EditorUISystem::registerSettings() {
     out->appendf("View=%.1f,%.2f,%.2f\n", view.fov, view.speed, view.sensitivity);
     out->appendf("Handles=%.3f,%.1f\n", editor->m_handles.step(), editor->m_handles.angle());
     out->appendf("Markers=%d\n", editor->m_showMarkers ? 1 : 0);
+    out->appendf("TabsPlaced=%d\n", editor->m_tabsPlaced ? 1 : 0);
     for (const std::string &scene : editor->m_scenes.recent())
       out->appendf("Recent=%s\n", scene.c_str());
     out->append("\n");
@@ -216,7 +221,32 @@ namespace {
 constexpr float kExplorerWidth = 260.0f, kPropertiesWidth = 340.0f; // the default layout's columns, at scale 1
 // Fixed, so the layout kept in imgui.ini finds its dock space again
 ImGuiID dockSpaceId() { return ImHashStr("KeepEditorDockSpace"); }
+
+// The wide, low windows. The UI Editor is not one of them: it shows a whole screen, and opens large on its own.
+constexpr const char *kTabsBesideAssets[] = {"Profiler", "Animator", "Shader Graph", "Behavior Tree", "Cutscene"};
+
+// Where a window is docked, or will be once it is opened; 0 for one that floats. `known`: the layout has it
+ImGuiID dockOf(const char *name, bool &known) {
+  const ImGuiWindow *window = ImGui::FindWindowByName(name);
+  const ImGuiWindowSettings *settings = ImGui::FindWindowSettingsByID(ImHashStr(name));
+  known = window || settings;
+  return window ? window->DockId : settings ? settings->DockId : 0;
+}
 } // namespace
+
+// A layout kept from before some of the windows existed has them floating. They become tabs beside Assets once; from
+// then on each stays where it is put, and only one the layout has never had is placed.
+void EditorUISystem::placeTabs() {
+  bool known = false;
+  const ImGuiID assets = dockOf("Assets", known);
+  if (!assets || !ImGui::DockBuilderGetNode(assets))
+    return; // Assets floats too: they are placed when a layout has it docked
+  for (const char *name : kTabsBesideAssets)
+    if (const ImGuiID dock = dockOf(name, known); !dock && (!known || !m_tabsPlaced))
+      ImGui::DockBuilderDockWindow(name, assets);
+  m_tabsPlaced = true;
+  ImGui::MarkIniSettingsDirty();
+}
 
 // The default layout, like the fixed panels it replaces: the Scene Explorer and Settings in a column at the left, the
 // Properties at the right, the Assets along the bottom, and the Game in the middle
@@ -236,11 +266,8 @@ void EditorUISystem::buildDefaultLayout(ImGuiID dockSpace, float width, float he
   ImGui::DockBuilderDockWindow("Terrain", settings); // a tab beside Settings, until it is opened
   ImGui::DockBuilderDockWindow("Properties", rightColumn);
   ImGui::DockBuilderDockWindow("Assets", bottom);
-  ImGui::DockBuilderDockWindow("Profiler", bottom); // a tab beside Assets, until it is opened
-  ImGui::DockBuilderDockWindow("Animator", bottom); // likewise
-  ImGui::DockBuilderDockWindow("Shader Graph", bottom);
-  ImGui::DockBuilderDockWindow("Behavior Tree", bottom);
-  ImGui::DockBuilderDockWindow("Cutscene", bottom);
+  for (const char *name : kTabsBesideAssets) // not seen until each is opened
+    ImGui::DockBuilderDockWindow(name, bottom);
   ImGui::DockBuilderDockWindow(kGamePanel, center);
   ImGui::DockBuilderFinish(dockSpace);
 }
@@ -278,6 +305,8 @@ void EditorUISystem::beginDockSpace(Engine &engine) {
     // The bar's height is taken off by hand: in the bar's first frame the work area does not have it yet
     buildDefaultLayout(dockSpace, viewport->Size.x, viewport->Size.y - ImGui::GetFrameHeight());
   m_resetLayout = false;
+  if (!std::exchange(m_tabsChecked, true))
+    placeTabs();
   // A passthru dock space leaves a hole in its background only while the central node is empty; with the Game panel
   // docked there it would paint WindowBg over the whole picture. The panels draw their own backgrounds, so the dock
   // space's is not needed at all.
@@ -437,7 +466,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     drawNavigation(engine, systemManager);
     drawNavLinks(engine, systemManager, componentManager, -1);
     drawNavAreas(systemManager, componentManager, -1);
-  } else if (selectedEntity != -1) {
+  } else if (selectedEntity != -1 && m_viewForEditor) {
     if (componentManager.has<NavLink>(selectedEntity))
       drawNavLinks(engine, systemManager, componentManager, selectedEntity);
     if (componentManager.has<NavArea>(selectedEntity))
@@ -452,7 +481,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   if (m_showAudioOcclusion) {
     drawAudioOcclusion(systemManager);
     drawReverbZones(systemManager, componentManager, -1);
-  } else if (selectedEntity != -1 && componentManager.has<ReverbZone>(selectedEntity)) {
+  } else if (selectedEntity != -1 && m_viewForEditor && componentManager.has<ReverbZone>(selectedEntity)) {
     drawReverbZones(systemManager, componentManager, selectedEntity);
   }
   if (m_showSpringBones)
@@ -492,13 +521,17 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     m_cutscene.draw(engine, m_uiScale);
   else
     m_cutscene.releaseKeys();
-  m_cutscene.drawPath(engine, toolView());
+  createWhereAsked(engine, systemManager);
+  if (m_viewForEditor)
+    m_cutscene.drawPath(engine, toolView());
   renderPlayToolbar(engine, systemManager);
   m_gizmo.newFrame();
   m_gizmo.updateBodyGrab(engine, m_viewForEditor);
   if (panels)
     renderPropertiesPanel(engine, systemManager, componentManager); // always there, so its dock slot is not empty
-  if (m_selectedSceneArea >= 0) {
+  if (!m_viewForEditor) {
+    m_gizmo.letGo(); // the game plays: its picture as the player sees it, until Alt or a pause
+  } else if (m_selectedSceneArea >= 0) {
     renderWorldAreaGizmo(engine, systemManager, componentManager); // the selected area takes the gizmo's place
   } else if (m_cutscene.editsInView(engine)) {
     drawSelectionBoxes(systemManager, componentManager);

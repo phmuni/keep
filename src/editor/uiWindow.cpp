@@ -5,6 +5,7 @@
 // right click adds. Tree: drag to reorder. A length keeps the unit it has.
 
 #include "editor/uiWindow.h"
+#include "editor/emptyDocument.h"
 
 #include "editor/assetBrowser.h"
 #include "editor/assetHistory.h"
@@ -445,8 +446,10 @@ void UiWindow::draw(Engine &engine, float uiScale) {
   m_keys = false;
   UiPreview *shown = preview(engine);
   if (!visible || !m_document.isOpen() || !shown) {
-    if (visible)
-      ImGui::TextDisabled(shown ? "Double-click a .rml in Assets, or Create > UI there." : "The UI is not available.");
+    if (visible && !shown)
+      ImGui::TextDisabled("The UI is not available.");
+    else if (visible && drawEmptyDocument("Double-click a .rml in Assets to open it here.", "New screen"))
+      m_createRequested = true;
     drawDialogs(engine);
     ImGui::End();
     return;

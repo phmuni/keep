@@ -358,6 +358,20 @@ void AssetBrowser::reveal(const std::string &relativePath) {
   m_scrollTo = relativePath;
 }
 
+// What can be made in a folder, wherever it is offered
+void AssetBrowser::createMenu(const std::string &folder, Event &event) {
+  if (ImGui::MenuItem("Material"))
+    event = {Event::Type::CreateMaterial, folder, Kind::Material};
+  if (ImGui::MenuItem("Shader Graph"))
+    event = {Event::Type::CreateShaderGraph, folder, Kind::Shader};
+  if (ImGui::MenuItem("UI"))
+    event = {Event::Type::CreateUi, folder, Kind::UI};
+  if (ImGui::MenuItem("Behavior Tree"))
+    event = {Event::Type::CreateBehavior, folder, Kind::Behavior};
+  if (ImGui::MenuItem("Cutscene"))
+    event = {Event::Type::CreateCutscene, folder, Kind::Cutscene};
+}
+
 AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
   Event event;
   // Listed again: asked for, focus came back (files may have changed meanwhile), or a while has passed (longer for
@@ -369,6 +383,15 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
     scan();
   readOpenModels();
 
+  if (ImGui::SmallButton("+ Create"))
+    ImGui::OpenPopup("##assetCreate");
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("A new file in the folder open below (also with the right button, on a folder or an empty spot)");
+  if (ImGui::BeginPopup("##assetCreate")) {
+    createMenu(m_folder, event);
+    ImGui::EndPopup();
+  }
+  ImGui::SameLine();
   if (ImGui::SmallButton("Refresh"))
     m_dirty = true;
   if (ImGui::IsItemHovered())
@@ -390,8 +413,13 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
                                          {"Animators", static_cast<int>(Kind::Animator)},
                                          {"Behaviors", static_cast<int>(Kind::Behavior)},
                                          {"Cutscenes", static_cast<int>(Kind::Cutscene)}};
+  const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+  const ImGuiStyle &style = ImGui::GetStyle();
   for (const FilterChoice &filter : filters) {
-    ImGui::SameLine();
+    // On the next line where the panel is too narrow for one more
+    const float width = ImGui::CalcTextSize(filter.label).x + style.FramePadding.x * 2.0f;
+    if (ImGui::GetItemRectMax().x + style.ItemSpacing.x + width <= right)
+      ImGui::SameLine();
     const bool active = m_filter == filter.kind;
     if (active)
       ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
@@ -486,16 +514,7 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
   if (!searching && ImGui::BeginPopupContextWindow("##assetEmptyMenu", ImGuiPopupFlags_MouseButtonRight |
                                                                            ImGuiPopupFlags_NoOpenOverItems)) {
     if (ImGui::BeginMenu("Create")) {
-      if (ImGui::MenuItem("Material"))
-        event = {Event::Type::CreateMaterial, m_folder, Kind::Material};
-      if (ImGui::MenuItem("Shader Graph"))
-        event = {Event::Type::CreateShaderGraph, m_folder, Kind::Shader};
-      if (ImGui::MenuItem("UI"))
-        event = {Event::Type::CreateUi, m_folder, Kind::UI};
-      if (ImGui::MenuItem("Behavior Tree"))
-        event = {Event::Type::CreateBehavior, m_folder, Kind::Behavior};
-      if (ImGui::MenuItem("Cutscene"))
-        event = {Event::Type::CreateCutscene, m_folder, Kind::Cutscene};
+      createMenu(m_folder, event);
       ImGui::EndMenu();
     }
     ImGui::EndPopup();
@@ -622,16 +641,7 @@ void AssetBrowser::drawRow(int index, Event &event) {
     if (entry.kind == Kind::Folder) {
       ImGui::Separator();
       if (ImGui::BeginMenu("Create")) {
-        if (ImGui::MenuItem("Material"))
-          event = {Event::Type::CreateMaterial, entry.path, Kind::Material};
-        if (ImGui::MenuItem("Shader Graph"))
-          event = {Event::Type::CreateShaderGraph, entry.path, Kind::Shader};
-        if (ImGui::MenuItem("UI"))
-          event = {Event::Type::CreateUi, entry.path, Kind::UI};
-        if (ImGui::MenuItem("Behavior Tree"))
-          event = {Event::Type::CreateBehavior, entry.path, Kind::Behavior};
-        if (ImGui::MenuItem("Cutscene"))
-          event = {Event::Type::CreateCutscene, entry.path, Kind::Cutscene};
+        createMenu(entry.path, event);
         ImGui::EndMenu();
       }
     }

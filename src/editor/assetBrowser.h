@@ -142,6 +142,7 @@ private:
   void rebuildRows();
   void readOpenModels();
   std::string pathOf(const Row &row) const;
+  static void createMenu(const std::string &folder, Event &event);
   void drawRow(int index, Event &event);
   void drawMaterialRow(const Entry &model, const MaterialName &material, Event &event);
   void drawArrow(const Entry &model);

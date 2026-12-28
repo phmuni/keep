@@ -31,6 +31,8 @@ public:
   // The canvas, before anything else of the frame is drawn
   void drawPreview(Engine &engine);
   void draw(Engine &engine, float uiScale);
+  // Whether its button for a new file was pressed since the last time this was asked
+  bool takeCreateRequest() { return std::exchange(m_createRequested, false); }
   // Shown, or hidden with a question to ask
   bool wantsDrawing() const { return m_shown || m_ask != Ask::None; }
   void releaseKeys() { m_keys = false; } // not drawn this frame
@@ -119,6 +121,7 @@ private:
   AssetHistory &m_history;
   UiDocument m_document;
   bool m_shown = false;
+  bool m_createRequested = false;
   bool m_focus = false; // to the front on its next draw
   bool m_keys = false;
   float m_uiScale = 1.0f; // as of the last draw

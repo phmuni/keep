@@ -2,6 +2,7 @@
 // cutsceneTimeline.cpp, the fields in cutsceneInspector.cpp, and what is drawn in the scene in cutsceneViewport.cpp.
 
 #include "editor/cutsceneWindow.h"
+#include "editor/emptyDocument.h"
 
 #include "editor/assetHistory.h"
 #include "editor/editorUISystem.h"
@@ -251,8 +252,8 @@ void CutsceneWindow::draw(Engine &engine, float uiScale) {
       close();
   }
   if (!visible || !m_document.isOpen()) {
-    if (visible)
-      ImGui::TextDisabled("Double-click a cutscene in Assets, or Create > Cutscene there.");
+    if (visible && drawEmptyDocument("Double-click a cutscene in Assets to open it here.", "New cutscene"))
+      m_createRequested = true;
     m_drag = Drag::None;
     drawDialogs();
     ImGui::End();

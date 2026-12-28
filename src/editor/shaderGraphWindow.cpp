@@ -9,6 +9,7 @@
 // right drag to pan, Delete to remove the selected node.
 
 #include "editor/shaderGraphWindow.h"
+#include "editor/emptyDocument.h"
 
 #include "components/model.h"
 #include "editor/assetBrowser.h"
@@ -345,8 +346,9 @@ void ShaderGraphWindow::draw(Engine &engine, SystemManager &systemManager, Compo
     sendPreview(engine, false);
   };
   if (!visible || !view.isOpen()) {
-    if (!view.isOpen() && visible)
-      ImGui::TextDisabled("Double-click a .shadergraph.json in Assets, or Create > Shader Graph there.");
+    if (!view.isOpen() && visible &&
+        drawEmptyDocument("Double-click a shader graph in Assets to open it here.", "New shader graph"))
+      m_createRequested = true;
     m_keys = false;
     compileAndSend();
     drawDialogs(engine);

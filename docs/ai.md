@@ -7,7 +7,7 @@ waiting); the blows and the rules of your game stay in the entity's script.
 
 ## A first one
 
-1. In Assets: **Create > Behavior Tree**. The new file already goes after the player when it sees them. Double-click opens
+1. In Assets: **+ Create > Behavior Tree**. The new file already goes after the player when it sees them. Double-click opens
    it in the [editor](#the-editor).
 2. Drag the file onto the character, in the view or in the Scene Explorer: it gets a `Behavior` component. To walk, the
    character needs a `NavAgent` and the scene a navigation map (see [Navigation](navigation.md)).

@@ -180,7 +180,7 @@ connected keeps the material's value. About 45 nodes: inputs (UV, time, world po
 UV operations, Fresnel and noise. Parameter and Texture nodes become the shader's parameters, edited
 per part or material like any other.
 
-In the asset browser, **Create > Shader Graph** makes one and a double-click opens it in the Shader Graph window; a part's
+In the asset browser, **+ Create > Shader Graph** makes one and a double-click opens it in the Shader Graph window; a part's
 inspector has **Edit graph**. Edits show in the scene as you make them, and Save, Revert, Ctrl+Z and **Export GLSL**
 (the generated text as a `.glsl` file) are in the window. A graph with an error still saves, and the parts draw with
 the standard shader until it compiles. Renaming a Parameter drops the values materials saved for it.

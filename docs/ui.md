@@ -85,7 +85,7 @@ The table's top-level names are the variables a document may use (declare every 
 
 ## The UI Editor
 
-Screens can be put together in the editor. **Double-click a `.rml` in Assets** (or right-click there, **Create > UI**, for
+Screens can be put together in the editor. **Double-click a `.rml` in Assets** (or press **+ Create > UI** there, for
 a new one) and it opens in the UI Editor, also in **View > UI Editor**. It edits the `.rml` and `.rcss` files themselves:
 what you do not touch stays as it was written, comments and spacing included, so the same file can go back and forth
 between the window and a text editor (**Open as text**).

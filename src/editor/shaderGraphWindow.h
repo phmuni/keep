@@ -6,6 +6,7 @@
 #include "editor/shaderGraphView.h"
 #include "foundation/ecs/entityManager.h"
 #include <string>
+#include <utility>
 
 class AssetBrowser;
 class AssetHistory;
@@ -25,6 +26,8 @@ public:
   bool save(Engine &engine);
   bool shown() const { return m_shown; }
   void draw(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager, float uiScale);
+  // Whether its button for a new file was pressed since the last time this was asked
+  bool takeCreateRequest() { return std::exchange(m_createRequested, false); }
   // Shown, or hidden with a question to ask
   bool wantsDrawing() const { return m_shown || m_view.ask != ShaderGraphView::Ask::None; }
   void releaseKeys() { m_keys = false; } // not drawn this frame
@@ -54,6 +57,7 @@ private:
   AssetBrowser &m_assets;
   ShaderGraphView m_view;
   bool m_shown = false;
+  bool m_createRequested = false;
   bool m_focus = false; // to the front on its next draw
   bool m_keys = false;
   float m_uiScale = 1.0f; // as of the last draw

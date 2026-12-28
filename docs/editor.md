@@ -36,10 +36,12 @@ offers Pause, and says that changes are kept. Entity
 handles taken before Play are valid again after Stop; state an app keeps in its own members can be reset in
 `App::onPlayStopped`.
 
-**The editor's layout.** The editor's panels are docked around a **Game** window, where the game is drawn.
+**The editor's layout.** The editor's panels are docked around a **Game** window, where the game is drawn. The Animator,
+Shader Graph, Behavior Tree, Cutscene and Profiler windows open as tabs beside **Assets**, and the UI Editor on its own;
+drag a tab out, or a window onto a tab bar, and it stays there. **Settings > Reset layout** puts all back.
 `Tab` or `Shift` + `Space` maximizes it (hides the panels) and brings them back, and **Maximize on Play** hides them
 for Play and brings them back on Stop. While the game runs a click in the Game window is the game's (`Alt` + click
-selects); editing or paused, it selects. With the editor open, `mousePosition`, `screenRay` and `pickModel` are relative to the Game window.
+selects); editing or paused, it selects. The outline and the gizmo of what is selected show only then too (`Alt` held, editing or paused), so the running game is seen as the player sees it. With the editor open, `mousePosition`, `screenRay` and `pickModel` are relative to the Game window.
 
 **The editor's view.** While editing, the picture is seen through the scene's active camera until the view is moved: by the
 right mouse button, `F` on an entity, or a double click in the Explorer. From then on the editor looks from a view of its
@@ -201,6 +203,7 @@ by how long a listing takes); nothing is read while it is closed or the editor i
 | Drag a material onto a model in the view (`Shift`: every part), or onto a part's Material field | The part under the cursor uses it. One from inside a model becomes a file beside that model first, with its textures (see [Material files](materials.md#material-files)) |
 | Drag a scene into the view, or double-click it | It loads; with unsaved edits it asks first (Save and load, Load without saving, Cancel) |
 | Double-click a model or a prefab | It is placed in front of the camera |
+| Press **+ Create** (or right-click a folder or an empty spot, **Create**) | A new material, shader graph, UI, behavior tree or cutscene in that folder |
 | Double-click a script | It opens in the system's editor for `.lua` files |
 | Double-click a `.rml`, or **Create > UI** | It opens in the [UI Editor](ui.md#the-ui-editor) |
 | Double-click a `.behavior.json`, or **Create > Behavior Tree** | It opens in the [Behavior Tree](ai.md#the-editor) window |

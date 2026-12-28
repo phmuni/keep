@@ -5,6 +5,7 @@
 // middle or right drag pans. Delete removes, the arrows walk through the tree, Ctrl+Up and Ctrl+Down reorder, F fits.
 
 #include "editor/behaviorWindow.h"
+#include "editor/emptyDocument.h"
 
 #include "components/animationStateMachine.h"
 #include "components/behavior.h"
@@ -377,10 +378,11 @@ void BehaviorWindow::draw(Engine &engine, float uiScale) {
       close(engine);
   }
   if (!visible || !m_document.isOpen()) {
-    if (visible)
-      ImGui::TextDisabled("Double-click a .behavior.json in Assets, or Create > Behavior Tree there.");
-    else if (m_document.isOpen())
+    if (!visible && m_document.isOpen())
       send(engine); // an undo changes it behind another tab too
+    else if (visible &&
+             drawEmptyDocument("Double-click a behavior tree in Assets to open it here.", "New behavior tree"))
+      m_createRequested = true;
     drawDialogs(engine);
     ImGui::End();
     return;

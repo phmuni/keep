@@ -121,7 +121,7 @@ that starts a line of dialogue.
 
 ![The Cutscene window, with a gate that opens on a guardian](images/cutscene-window.png)
 
-**Create > Cutscene** in Assets makes a file, and a double click opens a `.cutscene.json`, or any `.json` in a
+**+ Create > Cutscene** in Assets, or **New cutscene** in the empty window, makes a file, and a double click opens a `.cutscene.json`, or any `.json` in a
 `cutscenes/` folder, in the Cutscene window (**View > Cutscene**). Open the scene it happens in too.
 
 **To film a shot**, fly to where the camera is to be (right button and WASD) and press **+ Shot**. Fly on and press

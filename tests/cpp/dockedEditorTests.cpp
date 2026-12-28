@@ -20,6 +20,7 @@
 #include "editorWidgets.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
+#include "picture.h"
 #include "rendering/renderer.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/app/inputSystem.h"
@@ -34,6 +35,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -41,6 +43,7 @@
 #include <memory>
 #include <optional>
 #include <random>
+#include <sstream>
 
 using namespace testing::mouse;
 using namespace testing::ui;
@@ -218,6 +221,98 @@ TEST_CASE(docked_editor_mouse_position_is_measured_from_the_panel) {
   steps.step(2, [&engine]() { CHECK_NEAR(engine.input().mousePosition(), glm::vec2(30.0f, 20.0f), 0.5f); });
 }
 
+// A layout from before those windows were tabs has them floating: they go beside Assets once. One dragged out after
+// that stays out, and one the layout never had is placed all the same.
+TEST_CASE(docked_editor_old_layout_gets_its_tabs_once) {
+  showEditor(engine, true);
+  const auto dockOf = [](const char *name) {
+    const ImGuiWindowSettings *settings = ImGui::FindWindowSettingsByID(ImHashStr(name));
+    return settings ? settings->DockId : 0;
+  };
+  // The layout in effect, with some windows floating or not there at all, as a file would have it
+  const auto load = [](bool placed, const std::vector<std::string> &floating, const std::string &missing) {
+    std::istringstream saved(ImGui::SaveIniSettingsToMemory());
+    std::string text, line, section;
+    while (std::getline(saved, line)) {
+      if (!line.empty() && line[0] == '[')
+        section = line;
+      if (section == "[Window][" + missing + "]" || line.rfind("TabsPlaced=", 0) == 0)
+        continue;
+      if (line.rfind("DockId=", 0) == 0 &&
+          std::any_of(floating.begin(), floating.end(),
+                      [&section](const std::string &name) { return section == "[Window][" + name + "]"; }))
+        continue;
+      text += line + "\n";
+      if (placed && line == "[KeepEditor][UI]")
+        text += "TabsPlaced=1\n";
+    }
+    ImGui::ClearIniSettings();
+    ImGui::LoadIniSettingsFromMemory(text.c_str(), text.size());
+  };
+  steps.step(4, [=] {
+    CHECK(dockOf("Assets") != 0);
+    CHECK_EQ(dockOf("Cutscene"), dockOf("Assets")); // the default
+    CHECK_EQ(dockOf("UI Editor"), ImGuiID(0));
+    load(false, {"Cutscene", "Shader Graph"}, "Behavior Tree");
+    CHECK_EQ(dockOf("Cutscene"), ImGuiID(0));
+  });
+  steps.step(3, [=] {
+    for (const char *name : {"Cutscene", "Shader Graph", "Behavior Tree", "Animator", "Profiler"})
+      CHECK_EQ(dockOf(name), dockOf("Assets"));
+    CHECK(std::strstr(ImGui::SaveIniSettingsToMemory(), "TabsPlaced=1") != nullptr);
+    load(true, {"Cutscene"}, "Behavior Tree");
+  });
+  steps.step(3, [=] {
+    CHECK_EQ(dockOf("Cutscene"), ImGuiID(0)); // dragged out since
+    CHECK_EQ(dockOf("Behavior Tree"), dockOf("Assets"));
+    load(false, {"Assets", "Cutscene"}, "");
+  });
+  steps.step(3, [=] { // nothing to be beside of: left for a layout that has Assets docked
+    CHECK_EQ(dockOf("Cutscene"), ImGuiID(0));
+    CHECK(std::strstr(ImGui::SaveIniSettingsToMemory(), "TabsPlaced=0") != nullptr);
+  });
+}
+
+// The button of a window with no file open makes one in the folder open in Assets and opens it
+TEST_CASE(docked_editor_empty_windows_make_a_new_file) {
+  Engine *game = &engine;
+  const std::string folder = testing::tempDir("empty_windows");
+  const auto filesIn = [](const std::string &path) {
+    int files = 0;
+    for ([[maybe_unused]] const auto &file : std::filesystem::directory_iterator(path))
+      ++files;
+    return files;
+  };
+  engine.setWindowSize(1600, 1000);
+  showEditor(engine, true);
+  steps.step(3, [=] {
+    editorOf(*game).assets().reveal(folder + "/none");
+    editorOf(*game).cutsceneWindow().toggle();
+  });
+  steps.step(6, [] { testing::widgets::press("Cutscene", {std::string("New cutscene")}); });
+  steps.step(4, [=] {
+    CHECK(std::filesystem::exists(folder + "/New Cutscene.cutscene.json"));
+    CHECK(editorOf(*game).cutsceneWindow().shown());
+    editorOf(*game).behaviorWindow().toggle(*game);
+  });
+  steps.step(6, [] { testing::widgets::press("Behavior Tree", {std::string("New behavior tree")}); });
+  steps.step(4, [=] {
+    CHECK_EQ(filesIn(folder), 2);
+    editorOf(*game).uiWindow().toggle(*game);
+  });
+  steps.step(6, [] { testing::widgets::press("UI Editor", {std::string("New screen")}); });
+  steps.step(4, [=] { CHECK(filesIn(folder) > 2); }); // the document, and its style
+  // The same from the button above the list
+  auto before = std::make_shared<int>(0);
+  steps.step(1, [] { ImGui::SetWindowFocus("Assets"); });
+  steps.step(4, [=] {
+    *before = filesIn(folder);
+    testing::widgets::press("Assets", {std::string("+ Create")});
+  });
+  steps.step(3, [] { testing::widgets::press("##Popup", {std::string("Material")}); });
+  steps.step(4, [=] { CHECK_EQ(filesIn(folder), *before + 1); });
+}
+
 TEST_CASE(docked_editor_reset_layout_rebuilds_the_default) {
   showEditor(engine, true);
   auto first = std::make_shared<glm::vec4>(0.0f);
@@ -336,6 +431,43 @@ TEST_CASE(docked_editor_click_is_the_games_while_playing_input) {
   clickTheBox(engine, steps, false, false, false, true);
 }
 TEST_CASE(docked_editor_alt_click_selects_while_playing_input) { clickTheBox(engine, steps, false, true, true, false); }
+
+// While the game plays its picture has nothing of the selection over it (the outline, the gizmo): it is as the player
+// sees it. Alt held or a pause, which give the view's clicks to the editor, bring them back.
+TEST_CASE(docked_editor_selection_is_not_drawn_over_the_playing_game_input) {
+  Engine *game = &engine;
+  GameEntity target = engine.create("Target", Desc("box").at(0, 2, 0));
+  const std::string folder = testing::tempDir("selection_marks");
+  engine.setWindowSize(1300, 800); // room for the box between the panels
+  showEditor(engine, true);
+  const auto outlined = [folder](const char *name) { // pixels of the outline's yellow, inside the Game panel
+    const Picture picture = readPicture(folder + "/" + name);
+    int count = 0;
+    for (int y = picture.height / 8; y < picture.height * 5 / 8; ++y)
+      for (int x = picture.width * 3 / 10; x < picture.width * 7 / 10; ++x) {
+        const glm::vec3 color =
+            picture.pixels[static_cast<size_t>(y) * static_cast<size_t>(picture.width) + static_cast<size_t>(x)];
+        count += color.r > 200.0f && color.g > 150.0f && color.b < 110.0f ? 1 : 0;
+      }
+    return count;
+  };
+  const auto take = [game, folder](const char *name) { game->captureScreenshot(folder + "/" + name); };
+  steps.step(3, [=] { editorOf(*game).setSelection({target.id()}); });
+  steps.step(3, [=] { take("playing.bmp"); });
+  steps.step(3, [=] {
+    CHECK_EQ(outlined("playing.bmp"), 0);
+    CHECK_EQ(editorOf(*game).selectedEntity, target.id()); // still selected
+    altKey(true);
+  });
+  steps.step(3, [=] { take("alt.bmp"); });
+  steps.step(3, [=] {
+    CHECK(outlined("alt.bmp") > 50);
+    altKey(false);
+    game->time().setPaused(true);
+  });
+  steps.step(3, [=] { take("paused.bmp"); });
+  steps.step(3, [=] { CHECK(outlined("paused.bmp") > 50); });
+}
 
 // The gizmo takes the mouse over the Game panel (ImGuizmo only does over its draw list's window, or one it is told of)
 TEST_CASE(docked_editor_gizmo_is_grabbable_input) {
