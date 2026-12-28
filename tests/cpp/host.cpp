@@ -7,6 +7,7 @@
 #include "testing.h"
 #include <SDL3/SDL.h>
 #include <exception>
+#include <imgui/imgui.h>
 
 void TestHost::setup(Engine &engine) {
   // Not waiting for the screen: vsync would make a 600-frame test last ten seconds
@@ -18,6 +19,9 @@ void TestHost::setup(Engine &engine) {
       SDL_SetWindowSize(windows[i], 320, 180);
     SDL_free(windows);
   }
+  // Tests that run at the same time take the focus from each other, and ImGui drops what is typed as it goes
+  if (ImGui::GetCurrentContext())
+    ImGui::GetIO().ConfigDebugIgnoreFocusLoss = true;
   engine.setToggle(Toggle::FreeCamera, false); // the free camera would fight the game's, as the Lua runner knows
   engine.input().setMouseCaptured(false);
   engine.createCameraEntity("TestCamera", glm::vec3(0.0f, 2.0f, 8.0f));

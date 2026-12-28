@@ -445,7 +445,10 @@ TEST_CASE(animator_sidebar_edits_are_followed_by_the_fields_drawn_after_them) {
   // A parameter renamed by typing
   steps.step(4, [=] { select(AnimatorView::Selection::Param, "pace", "base"); });
   steps.step(2, [] { press("animator-params", {std::string("Name##param")}); });
-  steps.step(2, [] { ImGui::GetIO().AddInputCharactersUTF8("rate"); });
+  steps.step(2, [] {
+    ImGui::GetIO().AddInputCharactersUTF8("rate");
+    ImGui::GetIO().AddFocusEvent(false); // the window of another test opens: nothing to these (see TestHost::setup)
+  });
   steps.step(2, [] { ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true); });
   steps.step(1, [] { ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false); });
   steps.step(3, [&editor, folder] {
