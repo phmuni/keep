@@ -8,7 +8,7 @@
 #include "screenRay.glsl"
 
 layout(location = 0) out vec4 outColor;          // the light reflected, and how sure it is
-layout(location = 1) out vec2 outDepthRoughness; // how far the pixel is and its roughness, for ssrUpsample.frag
+layout(location = 1) out vec2 outDepthRoughness; // how far the pixel is and its roughness, for surface.frag
 
 struct SsrData {
   mat4 projection;

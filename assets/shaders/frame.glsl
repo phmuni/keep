@@ -159,6 +159,7 @@ struct FrameData {
   // What the screen has before this pass
   Texture ambientOcclusion; // none: unoccluded
   Texture reflections;      // none: no screen-space ones
+  Texture reflectionDepths; // how far each of their pixels is, and its roughness
   Texture opaqueColor;      // for transparent surfaces: what is behind them; none: nothing reflects or refracts it
   Texture opaqueDepth;
   float textureBias; // below 0 for sharper textures, which the temporal antialiasing smooths

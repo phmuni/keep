@@ -80,6 +80,38 @@ float screenOcclusion() {
   return dot(found, weights) / dot(weights, vec4(1.0));
 }
 
+// The screen-space reflection of a surface, blurred more the rougher it is: of four of those that were traced, each
+// counts by how close its depth is
+vec4 screenReflection(float roughness) {
+  if (frame.reflections.id == 0u || roughness >= frame.reflectionRoughest)
+    return vec4(0.0);
+  const ivec2 last = textureSize(sampler2DOf(frame.reflections), 0) - 1;
+  const vec2 at = gl_FragCoord.xy * frame.pixel * vec2(last + 1) - 0.5;
+  const vec2 corner = floor(at + 1e-3), part = clamp(at - corner, 0.0, 1.0);
+  const ivec2 base = ivec2(corner);
+  const float rough = clamp(roughness / frame.reflectionRoughest, 0.0, 1.0);
+  const int stride = rough > 0.35 ? 2 : 1;
+  const vec2 across = mix(vec2(1.0 - part.x, part.x), vec2(0.5), rough * 0.85);
+  const vec2 up = mix(vec2(1.0 - part.y, part.y), vec2(0.5), rough * 0.85);
+  const float depth = 1.0 / gl_FragCoord.w, tolerance = 0.04 * depth + 0.04;
+  vec4 sum = vec4(0.0); // the colors by how sure they are, and how sure
+  float weights = 0.0;
+#define TAP(x, y)                                                                                                      \
+  {                                                                                                                    \
+    const ivec2 tap = clamp(base + ivec2(x, y) * stride, ivec2(0), last);                                              \
+    const vec4 found = texelFetch(sampler2DOf(frame.reflections), tap, 0);                                             \
+    const float apart = (texelFetch(sampler2DOf(frame.reflectionDepths), tap, 0).r - depth) / tolerance;               \
+    const float weight = across[x] * up[y] / (1.0 + apart * apart);                                                    \
+    sum += vec4(found.rgb * found.a, found.a) * weight;                                                                \
+    weights += weight;                                                                                                 \
+  }
+  TAP(0, 0) TAP(1, 0) TAP(0, 1) TAP(1, 1)
+#undef TAP
+  if (sum.a <= 1e-5 || weights <= 1e-5)
+    return vec4(0.0);
+  return vec4(sum.rgb / sum.a, clamp(sum.a / weights, 0.0, 1.0));
+}
+
 // Lights per pixel: blue (1) through green and yellow to red (16 or more), gray where there is none
 vec3 heatOf(uint lights) {
   const float t = 4.0 * clamp(float(lights) / 16.0, 0.0, 1.0);
@@ -121,8 +153,7 @@ vec3 lit(Look look, vec3 toEye, out vec3 specular) {
   if (frame.opaqueColor.id != 0u && (draw.material.data.flags & NO_SCREEN_REFLECTIONS) == 0u)
     reflection = traceReflection(look.at, look.normal, look.roughness);
 #elif !defined(DECAL)
-  if (frame.reflections.id != 0u)
-    reflection = textureLod(sampler2DOf(frame.reflections), gl_FragCoord.xy * frame.pixel, 0.0);
+  reflection = screenReflection(look.roughness);
 #endif
 #if defined(TERRAIN)
   const uint probes = 0xffffffffu;

@@ -85,7 +85,7 @@ struct SsrSceneSettings {
 // All of them: the scene's, and what is the player's, as it depends on the machine and not on the level
 struct SsrSettings : SsrSceneSettings {
   SsrQuality quality = SsrQuality::Medium;
-  bool halfResolution = true; // traced at half the render size, then brought up to it with a depth-aware upsample
+  bool halfResolution = true; // traced at half the render size, then brought up to it by each surface
 
   // The part a scene keeps
   const SsrSceneSettings &scene() const { return *this; }

@@ -12,6 +12,7 @@
 #include "engine/engine.h"
 #include "engine/playerSettings.h"
 #include "picture.h"
+#include "rendering/fullscreen.h"
 #include "rendering/resources/material.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/render/renderSystem.h"
@@ -287,8 +288,7 @@ TEST_CASE(ssr_leaves_rough_surfaces_alone) {
   const std::string dir = testing::tempDir("ssr_rough");
   steps.step(0, [&engine]() {
     buildMirrorBoxScene(engine, 0.9f, 1.0f);
-    engine.graphics().setSsao(
-        false); // with SSR it is found from a depth of another size, which is not what this looks at
+    engine.graphics().setSsao(false); // not what this looks at
   });
   steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/off.bmp"); });
   steps.step(1, [&engine]() { setSceneSsr(engine, true); });
@@ -1167,5 +1167,68 @@ TEST_CASE(ssr_a_round_thing_is_not_drawn_out) {
     CHECK(ball > 2000);
     CHECK(reflected > ball / 4);
     CHECK(reflected < ball * 5 / 4);
+  });
+}
+
+// The depth drawn before the scene is no larger than what reads it, and the reflections stay as its size changes
+TEST_CASE(ssr_prepass_is_as_large_as_its_readers) {
+  const std::string dir = testing::tempDir("ssr_prepass");
+  auto glass = std::make_shared<GameEntity>();
+  auto whole = std::make_shared<glm::ivec2>();
+  const auto depthSize = [&engine]() { return sizeOf(renderOf(engine).depthPrepass().depth()); };
+  const auto wants = [&engine](bool wholeAo, bool wholeSsr) {
+    SsaoSettings ao = engine.graphics().ssaoSettings();
+    ao.halfResolution = !wholeAo;
+    engine.graphics().setSsaoSettings(ao);
+    SsrSettings ssr = engine.graphics().ssrSettings();
+    ssr.halfResolution = !wholeSsr;
+    engine.graphics().setSsrSettings(ssr);
+  };
+  const auto reflects = [dir](const char *name) {
+    CHECK(floorReflectionRedness(readPicture(dir + "/" + name + ".bmp")) > 60.0f);
+  };
+  steps.step(0, [&engine, wants]() {
+    buildMirrorBoxScene(engine, 0.05f, 1.0f);
+    engine.setWindowSize(641, 361); // odd: half of it is rounded
+    setSceneSsr(engine, true);
+    wants(true, true);
+  });
+  steps.step(6, [&engine, whole, depthSize, wants, dir]() {
+    *whole = depthSize();
+    CHECK(whole->x > 600);
+    engine.captureScreenshot(dir + "/whole.bmp");
+    wants(false, false);
+  });
+  steps.step(3, [&engine, whole, depthSize, wants, dir]() {
+    CHECK(depthSize() == *whole / 2);
+    engine.captureScreenshot(dir + "/half.bmp");
+    wants(true, false);
+  });
+  steps.step(3, [&engine, whole, depthSize, wants, dir]() {
+    CHECK(depthSize() == *whole);
+    engine.captureScreenshot(dir + "/ao.bmp");
+    wants(false, true);
+  });
+  steps.step(3, [&engine, whole, depthSize, wants, glass, dir]() {
+    CHECK(depthSize() == *whole);
+    engine.captureScreenshot(dir + "/ssr.bmp");
+    wants(false, false);
+    // Glass that reflects, away from what is looked at below
+    *glass = engine.create("Glass", Desc("box").at(-2.5f, 0.5f, 0).size(0.5f, 0.5f, 0.1f));
+    glass->setRoughness(0.05f);
+    engine.get<Model>(glass->id()).opacity = 0.5f;
+  });
+  steps.step(3, [&engine, whole, depthSize, glass, dir]() {
+    CHECK(depthSize() == *whole);
+    engine.captureScreenshot(dir + "/glass.bmp");
+    glass->destroy();
+  });
+  steps.step(3, [&engine, whole, depthSize, dir]() {
+    CHECK(depthSize() == *whole / 2);
+    engine.captureScreenshot(dir + "/gone.bmp");
+  });
+  steps.step(1, [reflects]() {
+    for (const char *name : {"whole", "half", "ao", "ssr", "glass", "gone"})
+      reflects(name);
   });
 }

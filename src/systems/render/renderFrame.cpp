@@ -216,20 +216,30 @@ void RenderSystem::Frame::prepareDepth(shaders::FrameData &data) {
   }
   prepassRan = true;
   const uint64_t pass = gpu::allocateValue(data);
+  // Only as large as what reads it: half the size, unless one of them was asked for whole or a transparent surface that
+  // reflects or refracts does
+  glm::ivec2 target(1);
+  if (opaqueCopyWanted)
+    target = size;
+  if (aoWanted)
+    target = glm::max(target, Ssao::sizeFor(size, ssao));
+  if (ssrWanted)
+    target = glm::max(target, Ssr::sizeFor(size, ssr));
   if (aoWanted) {
     PROFILE_GPU("ssao");
-    // Only as large as the AO, unless reflections or refraction read it too
-    drawPrepass(ssrWanted || refractionWanted ? size : Ssao::sizeFor(size, ssao), pass);
+    drawPrepass(target, pass);
     PROFILE_GPU("ao");
     system.m_ssao.compute(system.m_depthPrepass.depth(), size, projection, ssao, taa ? system.m_taa.frame() : 0);
     data.ambientOcclusion = system.m_ssao.texture();
     aoActive = static_cast<bool>(data.ambientOcclusion);
   } else {
-    drawPrepass(size, pass);
+    drawPrepass(target, pass);
   }
   if (ssrWanted) {
     traceReflections();
     data.reflections = system.m_ssr.texture();
+    data.reflectionDepths = system.m_ssr.depths();
+    data.reflectionRoughest = ssr.maxRoughness;
     ssrActive = static_cast<bool>(data.reflections);
   }
 }
@@ -253,6 +263,7 @@ void RenderSystem::Frame::drawPrepass(glm::ivec2 target, uint64_t pass) {
 void RenderSystem::Frame::traceReflections() {
   const PostProcess &post = renderer.postProcess();
   Ssr::Inputs inputs;
+  inputs.size = size;
   inputs.depth = system.m_depthPrepass.depth();
   inputs.surface = system.m_depthPrepass.surface();
   inputs.previousColor = post.previousSceneColor();

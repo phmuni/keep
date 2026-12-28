@@ -144,6 +144,7 @@ struct FrameData {
 
   gpu::Texture ambientOcclusion;
   gpu::Texture reflections;
+  gpu::Texture reflectionDepths;
   gpu::Texture opaqueColor;
   gpu::Texture opaqueDepth;
   float textureBias = 0.0f;
@@ -414,14 +415,6 @@ struct SsrData { // ssr.frag, by address
 struct ShadowTilesPush {
   gpu::Texture kept;
   int layer = 0;
-};
-struct SsrUpsamplePush {
-  gpu::Texture reflections;
-  gpu::Texture depthRoughness;
-  gpu::Texture depth;
-  glm::vec2 depthInfo{0.0f};
-  int depthScale = 1;
-  float roughest = 0.0f;
 };
 struct TaaPush {
   glm::mat4 reproject{1.0f};

@@ -1,6 +1,6 @@
 #pragma once
 // The depth of what the camera sees, drawn before the scene for what needs it then: ambient occlusion, screen-space
-// reflections and refraction. Single-sampled, at the render size, or at the AO's (see ssao.h) when only that reads it.
+// reflections and refraction. Single-sampled, only as large as what reads it (RenderSystem::Frame::prepareDepth).
 // Reflections also need the surfaces: normals in view space (octahedral), roughness (above 1: unlit, no reflections).
 
 #include "gpu/owned.h"

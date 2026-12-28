@@ -220,10 +220,12 @@ refraction, no extra pass or texture is allocated and the rendered image is iden
 holding octahedral-encoded view-space normals, roughness, and a lit-surface mask. Before the lit passes run,
 [`ssr.frag`](../assets/shaders/ssr.frag) marches each glossy pixel's reflection ray in screen space (perspective-correct
 linear depth, 5 binary refinement steps) and samples the previous frame's resolved HDR color (or TAA's gathered
-picture) reprojected by the camera's motion. [`ssrUpsample.frag`](../assets/shaders/ssrUpsample.frag) then brings the
-result to the render size with a depth-aware upsample whose blur widens with roughness. In the lit shader
-(`environmentLight`), the SSR radiance replaces the probe reflection by its confidence, so Fresnel, the BRDF table,
-roughness, and specular occlusion all still apply.
+picture) reprojected by the camera's motion. Each surface then takes the
+reflections traced at its own depth, over a wider blur the rougher it is (`screenReflection` in
+[`surface.frag`](../assets/shaders/surface.frag)). The prepass is only as large as what reads it: half the render size
+in each direction, unless water or glass that reflects or refracts is in view or a `halfResolution` is off. In the lit
+shader (`environmentLight`), the SSR radiance replaces the probe reflection by its confidence, so Fresnel, the BRDF
+table, roughness, and specular occlusion all still apply.
 
 A ray that passes behind something near (a lamp post before a wall) cannot see what it meets there, as the screen does
 not have it: the closest visible place of what is farther stands for it, so the near thing leaves no outline of sky in
@@ -252,7 +254,7 @@ shaders [`water.glsl`](../examples/assets/shaders/examples/water.glsl) and
 | `thickness` | 0.3 | how thick everything is taken to be, in world units (0.01 to 5), as the screen does not tell. Too much stretches the reflections of thin things (a lantern, a branch): 0.1 suits them; too little leaves gaps in those of thick ones |
 | `maxRoughness` | 0.5 | rougher surfaces get no SSR (full strength up to 0.6 of this, faded to 0 at it; 0 to 1) |
 | `intensity` | 1 | how much SSR replaces probes on a hit (0 to 1) |
-| `halfResolution` | `true` | trace at half the render size then upsample with a depth-aware filter |
+| `halfResolution` | `true` | trace at half the render size; each surface takes those at its own depth |
 
 ```cpp
 engine.graphics().setSsr(true);                          // engine.graphics().ssr()

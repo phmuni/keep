@@ -1,4 +1,4 @@
-// Screen-space reflections pass and depth-aware upsample (see ssr.h).
+// Screen-space reflections pass (see ssr.h).
 
 #include "rendering/ssr.h"
 #include "foundation/profiler.h"
@@ -10,7 +10,10 @@ void Ssr::ensureShaders() {
   if (m_trace.isValid())
     return;
   m_trace = fullscreenShader("ssr.frag", {gpu::Format::RGBA16F, gpu::Format::RG16F});
-  m_upsample = fullscreenShader("ssrUpsample.frag", {gpu::Format::RGBA16F});
+}
+
+glm::ivec2 Ssr::sizeFor(glm::ivec2 renderSize, const SsrSettings &settings) {
+  return glm::max(renderSize / (settings.halfResolution ? 2 : 1), 1);
 }
 
 void Ssr::compute(const Inputs &inputs, const SsrSettings &requested) {
@@ -18,16 +21,12 @@ void Ssr::compute(const Inputs &inputs, const SsrSettings &requested) {
     return;
   ensureShaders();
   const SsrSettings settings = requested.clamped();
-  const glm::ivec2 size = sizeOf(inputs.depth);
   // The last frame's picture may be of another size (dynamic resolution): it is read by where on the screen
   const bool historyValid = m_hasHistory && inputs.previousColor && inputs.camera == m_camera;
-  if (!m_final || sizeOf(m_final) != size)
-    m_final = makeTarget("reflections", gpu::Format::RGBA16F, size);
-  const int scale = settings.halfResolution ? 2 : 1;
-  const glm::ivec2 rawSize = glm::max(size / scale, 1);
-  if (!m_raw || sizeOf(m_raw) != rawSize) {
-    m_raw = makeTarget("reflections traced", gpu::Format::RGBA16F, rawSize);
-    m_rawDepth = makeTarget("reflections' depth", gpu::Format::RG16F, rawSize);
+  const glm::ivec2 size = sizeFor(inputs.size, settings);
+  if (!m_traced || sizeOf(m_traced) != size) {
+    m_traced = makeTarget("reflections traced", gpu::Format::RGBA16F, size);
+    m_depths = makeTarget("reflections' depth", gpu::Format::RG16F, size);
   }
 
   {
@@ -41,7 +40,7 @@ void Ssr::compute(const Inputs &inputs, const SsrSettings &requested) {
     }
     data.depth = inputs.depth;
     data.surface = inputs.surface;
-    data.depthScale = scale;
+    data.depthScale = sizeOf(inputs.depth).x > size.x ? 2 : 1; // pixels of the depth to one of the reflections
     data.steps = ssrStepCount(settings.quality);
     data.reach = settings.maxDistance;
     data.thickness = settings.thickness;
@@ -49,33 +48,21 @@ void Ssr::compute(const Inputs &inputs, const SsrSettings &requested) {
     data.intensity = settings.intensity;
     data.near = std::max(inputs.nearPlane, 0.01f);
     data.frame = inputs.frame;
-    gpu::Target color{m_raw}, depth{m_rawDepth};
+    gpu::Target color{m_traced}, depth{m_depths};
     color.load = depth.load = gpu::Load::Discard;
     gpu::beginPass({{color, depth}, {}, "ssr"});
     drawFullscreen(m_trace, gpu::allocateValue(data));
     gpu::endPass();
   }
-  {
-    PROFILE_GPU("ssr upsample");
-    shaders::SsrUpsamplePush push;
-    push.reflections = m_raw;
-    push.depthRoughness = m_rawDepth;
-    push.depth = inputs.depth;
-    push.depthInfo = glm::vec2(inputs.projection[2][2], inputs.projection[3][2]);
-    push.depthScale = scale;
-    push.roughest = settings.maxRoughness;
-    fullscreenPass("ssr upsample", m_final, m_upsample, push);
-  }
-
   m_prevViewProjection = inputs.unjitteredProjection * inputs.view;
   m_camera = inputs.camera;
   m_hasHistory = true;
 }
 
 void Ssr::drawDebug() {
-  if (!m_final)
+  if (!m_traced)
     return;
   if (!m_debug.isValid())
     m_debug = fullscreenShader("ssrDebug.frag", {gpu::Format::Screen});
-  drawFullscreen(m_debug, shaders::TexturePush{m_final});
+  drawFullscreen(m_debug, shaders::TexturePush{m_traced});
 }
