@@ -221,8 +221,9 @@ struct MeshData {
   std::vector<LodVertex> lodVertices;
   int lodLevels = 0; // how many levels were asked for (Mesh::lodLevels) when they were made
   std::vector<MtlMaterialData> materials;
-  std::vector<DecodedImage> images;                             // embedded images
-  std::unordered_map<std::string, DecodedImage> externalImages; // texture files, by baseDir + relative path
+  std::vector<DecodedImage> images; // embedded images
+  std::unordered_map<std::string, DecodedImage>
+      externalImages; // texture files, by textureKey() of baseDir + relative path
   std::string baseDir;
   glm::vec3 boundsCenter{0.0f};
   float boundsRadius = 0.0f;

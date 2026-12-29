@@ -128,9 +128,9 @@ std::array<SourceTexture, 5> texturesOf(const MtlMaterialData &m) {
   return {{{"diffuse", TextureKind::Color, m.diffuseImage, &m.diffuseTexPath, m.diffuseTextureId},
            {"normal", TextureKind::Normal, m.normalImage, &m.normalTexPath, m.normalTextureId},
            {"emission", TextureKind::Color, m.emissionImage, &m.emissionTexPath, m.emissionTextureId},
-           {"metallicRoughness", TextureKind::Data, m.metallicRoughnessImage, &m.metallicRoughnessTexPath,
+           {"metallicRoughness", TextureKind::MetalRough, m.metallicRoughnessImage, &m.metallicRoughnessTexPath,
             m.metallicRoughnessTextureId},
-           {"occlusion", TextureKind::Data, m.occlusionImage, &m.occlusionTexPath, m.occlusionTextureId}}};
+           {"occlusion", TextureKind::Occlusion, m.occlusionImage, &m.occlusionTexPath, m.occlusionTextureId}}};
 }
 
 // One model being extracted. The file of every material and image is decided up front, over the whole model, so taking
@@ -166,6 +166,8 @@ public:
   std::optional<std::string> writeImage(int index) {
     if (!m_hasGltf)
       return std::nullopt;
+    if (index >= 0)
+      index = gltfImages::sourceImage(*m_gltf.get(), index); // the occlusion of a shared image is a copy of it
     const auto file = m_imageFiles.find(index);
     if (file == m_imageFiles.end())
       return std::string();
@@ -305,14 +307,14 @@ private:
       if (!m_hasGltf)
         continue;
       for (const SourceTexture &texture : texturesOf(source)) {
-        if (texture.image < 0 || texture.image >= static_cast<int>(m_gltf.get()->images_count) ||
-            m_imageFiles.count(texture.image) > 0)
+        const int index = texture.image < 0 ? -1 : gltfImages::sourceImage(*m_gltf.get(), texture.image);
+        if (index < 0 || m_imageFiles.count(index) > 0)
           continue;
-        const tg3_image &image = m_gltf.get()->images[texture.image];
+        const tg3_image &image = m_gltf.get()->images[index];
         const std::string own = gltfImages::toStdString(image.name);
         const std::string file = claimUniqueStem(imageNames, !own.empty() ? own : name + "_" + texture.slot) +
                                  (isJpeg(imageType(image)) ? ".jpg" : ".png");
-        m_imageFiles[texture.image] =
+        m_imageFiles[index] =
             PathUtils::normalizeSeparators((model.parent_path() / (stem + "_textures") / file).string());
       }
     }

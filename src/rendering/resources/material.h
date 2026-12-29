@@ -28,7 +28,7 @@ public:
   static gpu::Texture loadTexture(const std::filesystem::path &path, TextureKind kind = TextureKind::Color);
   // loadTexture in two steps: decoding is thread-safe, uploading is for the main thread.
   // Decoding also builds mipmaps and converts to BC1/BC3, or BC5 for normal maps (cached; see TextureProcessing);
-  // TextureKind::Data (metallic-roughness, occlusion) stays uncompressed, so its channels keep their values.
+  // TextureKind::Data stays uncompressed, so its channels keep their values.
   // Uploading returns at once; large textures finish over the next frames (TextureUploader).
   // An empty color image uploads as a 1x1 magenta texture, so missing textures stand out; an empty normal map
   // uploads as none.

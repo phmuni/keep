@@ -1,8 +1,8 @@
 #pragma once
 // Turns decoded images into what the GPU uses directly: a full mip chain, compressed to BC1 (RGB) or BC3 (RGBA) color
-// and BC5 (two channels) normal maps where the GPU has them, RGBA otherwise. Compressed results are cached in
-// bin/cache/textures, so the first run converts each texture and later runs only read it back, skipping the PNG/JPEG
-// decode too.
+// BC5 (two channels) normal maps and roughness with metal, and BC4 (one channel) occlusion where the GPU has them,
+// uncompressed otherwise. Compressed results are cached in bin/cache/textures, so the first run converts each texture
+// and later runs only read it back, skipping the PNG/JPEG decode too.
 //
 // Everything here runs on any thread.
 

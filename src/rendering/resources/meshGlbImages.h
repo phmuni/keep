@@ -1,6 +1,7 @@
 #pragma once
 // Shared tinygltf3 image extraction helpers used by meshGlb.cpp and modelExtract.cpp.
 
+#include <array>
 #include <cctype>
 #include <cstdint>
 #include <string>
@@ -112,6 +113,55 @@ inline std::vector<uint8_t> extractImageBytes(const tg3_model &model, const tg3_
   }
 
   return {};
+}
+
+// MeshData::images has the file's images, each read as the first thing that a material uses it for (color, normals,
+// metal and roughness, occlusion), then one more for each other use of the same image: every use keeps other channels.
+struct ImageUse {
+  int32_t source; // the file's own image
+  TextureKind kind;
+};
+
+inline std::vector<ImageUse> imageUses(const tg3_model &gltf) {
+  constexpr std::array<TextureKind, 4> kKinds{TextureKind::Color, TextureKind::Normal, TextureKind::MetalRough,
+                                              TextureKind::Occlusion};
+  std::vector<std::array<bool, kKinds.size()>> used(gltf.images_count);
+  const auto use = [&](int32_t texture, size_t kind) {
+    if (texture < 0 || texture >= static_cast<int32_t>(gltf.textures_count))
+      return;
+    const int32_t image = gltf.textures[texture].source;
+    if (image >= 0 && image < static_cast<int32_t>(gltf.images_count))
+      used[static_cast<size_t>(image)][kind] = true;
+  };
+  for (uint32_t i = 0; i < gltf.materials_count; ++i) {
+    const tg3_material &material = gltf.materials[i];
+    use(material.pbr_metallic_roughness.base_color_texture.index, 0);
+    use(material.emissive_texture.index, 0);
+    use(material.normal_texture.index, 1);
+    use(material.pbr_metallic_roughness.metallic_roughness_texture.index, 2);
+    use(material.occlusion_texture.index, 3);
+  }
+  std::vector<ImageUse> uses, others;
+  for (size_t i = 0; i < used.size(); ++i) {
+    bool first = true;
+    for (size_t kind = 0; kind < kKinds.size(); ++kind)
+      if (used[i][kind]) {
+        (first ? uses : others).push_back({static_cast<int32_t>(i), kKinds[kind]});
+        first = false;
+      }
+    if (first) // no material has it
+      uses.push_back({static_cast<int32_t>(i), TextureKind::Color});
+  }
+  uses.insert(uses.end(), others.begin(), others.end());
+  return uses;
+}
+
+// The file's own image that `image` of MeshData::images is made from, or -1
+inline int sourceImage(const tg3_model &gltf, int image) {
+  if (image < static_cast<int>(gltf.images_count))
+    return image;
+  const std::vector<ImageUse> uses = imageUses(gltf);
+  return static_cast<size_t>(image) < uses.size() ? uses[static_cast<size_t>(image)].source : -1;
 }
 
 } // namespace gltfImages

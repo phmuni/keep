@@ -114,7 +114,7 @@ DecodedImage decodeFile(const std::string &foundPath, TextureKind kind) {
   int wanted = (sourceChannels == 2 || sourceChannels == 4) ? 4 : 3;
   if (kind == TextureKind::Normal)
     wanted = sourceChannels < 3 ? 1 : 3;
-  else if (kind == TextureKind::Data)
+  else if (kind != TextureKind::Color)
     wanted = 3;
 
   int channels = 0;

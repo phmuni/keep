@@ -126,7 +126,8 @@ TEST_CASE(scene_needs_are_found_in_its_file) {
           .dump());
   Json a = thing("A", {0, 0, 0}, {1, 2, 1}, "mesh"), b = thing("B", {0, 0, 0}, {1, 1, 1}, "mesh", "dynamic");
   a["components"]["Model"]["parts"] = part("material", material);
-  b["components"]["Model"]["parts"] = part("textures", {{"occlusion", "three.png"}, {"diffuse", ""}});
+  b["components"]["Model"]["parts"] =
+      part("textures", {{"occlusion", "three.png"}, {"metallicRoughness", "three.png"}, {"diffuse", ""}});
   Json c = a, broken = thing("Broken", {0, 0, 0}, "big", "mesh");
   c["components"]["RigidBody"]["shape"] = "box";
   const Json map = {{"name", "Map"}, {"components", {{"Lightmap", {{"bakedPath", "lighting/x.lightmap"}}}}}};
@@ -150,7 +151,7 @@ TEST_CASE(scene_needs_are_found_in_its_file) {
     CHECK_EQ(needs.materials[0].second[0].first, EngineConfig::resolveAsset("one.png"));
     CHECK(needs.materials[0].second[1].second == TextureKind::Normal);
   }
-  CHECK_EQ(needs.textures.size(), size_t(1));
+  CHECK_EQ(needs.textures.size(), size_t(2)); // one file, read once as each
   CHECK_EQ(needs.shapes.size(), size_t(2));
   if (needs.shapes.size() == 2) {
     CHECK(needs.shapes[0].shape == BodyShape::Mesh);

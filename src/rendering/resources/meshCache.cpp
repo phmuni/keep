@@ -12,9 +12,10 @@ namespace fs = std::filesystem;
 
 constexpr char kMagic[8] = {'M', 'E', 'S', 'H', 'C', 'A', 'C', 'H'};
 // Bump when the layout below or what a loader produces changes, so old entries are parsed again
-// 9: the levels' own vertices; 8: how many levels of detail were asked for; 5: levels of detail after the materials; 4:
-// PBR materials (metallic, roughness, occlusion) instead of specular and shininess
-constexpr uint32_t kVersion = 10;
+// 11: an image with several uses is there once for each; 9: the levels' own vertices; 8: how many levels of
+// detail were asked for; 5: levels of detail after the materials; 4: PBR materials (metallic, roughness, occlusion)
+// instead of specular and shininess
+constexpr uint32_t kVersion = 11;
 // The cache is binary-identical only for this layout of Vertex
 constexpr uint32_t kVertexSize = sizeof(Vertex);
 

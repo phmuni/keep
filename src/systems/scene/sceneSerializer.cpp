@@ -2117,8 +2117,9 @@ SceneSerializer::Needs SceneSerializer::needsOf(const json &scene) {
         if (path == own->end() || !path->is_string() || path->get_ref<const std::string &>().empty())
           continue;
         std::string resolved = EngineConfig::resolveAsset(path->get<std::string>());
-        if (textures.insert(resolved).second)
-          needs.textures.emplace_back(std::move(resolved), ResourceSystem::textureKindOf(slot));
+        const TextureKind kind = ResourceSystem::textureKindOf(slot);
+        if (textures.insert(textureKey(resolved, kind)).second)
+          needs.textures.emplace_back(std::move(resolved), kind);
       }
   };
   for (const json &entry : scene["entities"]) {

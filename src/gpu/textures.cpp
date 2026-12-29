@@ -39,6 +39,8 @@ FormatInfo infoOf(Format format) {
     return {VK_FORMAT_BC1_RGB_UNORM_BLOCK, 8, true};
   case Format::BC3:
     return {VK_FORMAT_BC3_UNORM_BLOCK, 16, true};
+  case Format::BC4:
+    return {VK_FORMAT_BC4_UNORM_BLOCK, 8, true};
   case Format::BC5:
     return {VK_FORMAT_BC5_UNORM_BLOCK, 16, true};
   case Format::Depth:
@@ -114,6 +116,12 @@ VkImageView createView(const TextureEntry &entry, VkImageViewType type, int leve
   info.image = entry.image;
   info.viewType = type;
   info.format = entry.format;
+  if (entry.desc.channels == Channels::GreenBlue)
+    info.components = {VK_COMPONENT_SWIZZLE_ONE, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_G,
+                       VK_COMPONENT_SWIZZLE_ONE};
+  else if (entry.desc.channels == Channels::Gray)
+    info.components = {VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R,
+                       VK_COMPONENT_SWIZZLE_ONE};
   info.subresourceRange = {aspectOf(entry), static_cast<uint32_t>(level), static_cast<uint32_t>(levels),
                            static_cast<uint32_t>(layer), static_cast<uint32_t>(layers)};
   VkImageView view = VK_NULL_HANDLE;

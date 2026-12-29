@@ -18,8 +18,8 @@ namespace {
 
 constexpr char kMagic[8] = {'T', 'E', 'X', 'C', 'A', 'C', 'H', 'E'};
 // Bump when the encoder, mip filter or layout changes, so textures are converted again
-// 4: the smaller copies of cut-outs keep as much of them
-constexpr uint32_t kVersion = 4;
+// 4: the smaller copies of cut-outs keep as much of them; 5: BC4 is among the formats
+constexpr uint32_t kVersion = 5;
 
 // Halves an 8-bit image with a 2x2 box filter (a 1-pixel side stays 1). With `cutOut` a color counts as much as there
 // is of it: what is painted where nothing shows does not bleed into the edges.
@@ -94,12 +94,14 @@ void keepCoverage(std::vector<uint8_t> &rgba, double coverage) {
     rgba[i] = static_cast<uint8_t>(std::min(rgba[i] * kCutoff / lowest + (rgba[i] * kCutoff % lowest != 0), 255));
 }
 
-// One level to BC1 (RGB, 8 bytes per 4x4 block), BC3 (RGBA, 16 bytes) or BC5 (the red and green channels, 16 bytes);
-// edge blocks repeat the last row/column. Rows of blocks are split across threads: an 8K texture is 4 million blocks.
+// One level to BC1 (RGB, 8 bytes per 4x4 block), BC3 (RGBA, 16 bytes), BC4 (the red channel, 8 bytes) or BC5 (the red
+// and green channels, 16 bytes); edge blocks repeat the last row/column. Rows of blocks are split across threads: an 8K
+// texture is 4 million blocks.
 std::vector<uint8_t> compressLevel(const std::vector<uint8_t> &pixels, int width, int height, int channels,
                                    gpu::Format format) {
   const bool alpha = format == gpu::Format::BC3;
   const bool twoChannels = format == gpu::Format::BC5;
+  const bool oneChannel = format == gpu::Format::BC4;
   const int blocksX = (width + 3) / 4, blocksY = (height + 3) / 4;
   std::vector<uint8_t> output(gpu::bytesOf(format, width, height));
   const size_t blockBytes = output.size() / (static_cast<size_t>(blocksX) * blocksY);
@@ -108,7 +110,7 @@ std::vector<uint8_t> compressLevel(const std::vector<uint8_t> &pixels, int width
     unsigned char block[64];
     for (int by = firstRow; by < lastRow; ++by) {
       for (int bx = 0; bx < blocksX; ++bx) {
-        const int stride = twoChannels ? 2 : 4;
+        const int stride = oneChannel ? 1 : twoChannels ? 2 : 4;
         for (int py = 0; py < 4; ++py) {
           const int y = std::min(by * 4 + py, height - 1);
           for (int px = 0; px < 4; ++px) {
@@ -116,15 +118,18 @@ std::vector<uint8_t> compressLevel(const std::vector<uint8_t> &pixels, int width
             const uint8_t *source = &pixels[(static_cast<size_t>(y) * width + x) * channels];
             unsigned char *target = &block[(py * 4 + px) * stride];
             target[0] = source[0];
-            target[1] = source[1];
-            if (!twoChannels) {
+            if (!oneChannel)
+              target[1] = source[1];
+            if (!oneChannel && !twoChannels) {
               target[2] = source[2];
               target[3] = alpha ? source[3] : 255;
             }
           }
         }
         unsigned char *destination = &output[(static_cast<size_t>(by) * blocksX + bx) * blockBytes];
-        if (twoChannels)
+        if (oneChannel)
+          stb_compress_bc4_block(destination, block);
+        else if (twoChannels)
           stb_compress_bc5_block(destination, block);
         else
           stb_compress_dxt_block(destination, block, alpha ? 1 : 0, STB_DXT_NORMAL);
@@ -218,8 +223,10 @@ gpu::Format compressedFormatFor(const DecodedImage &image) {
   // Data textures keep every channel exact: BC1/BC3 quantize each block's colors and mix the channels
   if (!EngineConfig::COMPRESS_TEXTURES || !gpu::limits().compressedTextures || image.kind == TextureKind::Data)
     return gpu::Format::None;
-  if (image.kind == TextureKind::Normal)
+  if (image.kind == TextureKind::Normal || image.kind == TextureKind::MetalRough)
     return gpu::Format::BC5;
+  if (image.kind == TextureKind::Occlusion)
+    return gpu::Format::BC4;
   return image.channels == 4 ? gpu::Format::BC3 : gpu::Format::BC1;
 }
 
@@ -238,17 +245,50 @@ std::vector<uint8_t> widened(const std::vector<uint8_t> &source, int channels) {
   return rgba;
 }
 
+// `count` channels of each pixel, from the channel `first` on (the last one again where there are fewer)
+std::vector<uint8_t> onlyChannels(const std::vector<uint8_t> &source, int channels, int first, int count) {
+  const size_t pixels = source.size() / static_cast<size_t>(channels);
+  std::vector<uint8_t> result(pixels * static_cast<size_t>(count));
+  for (size_t i = 0; i < pixels; ++i)
+    for (int c = 0; c < count; ++c)
+      result[i * static_cast<size_t>(count) + static_cast<size_t>(c)] =
+          source[i * static_cast<size_t>(channels) + static_cast<size_t>(std::min(first + c, channels - 1))];
+  return result;
+}
+
 std::string cacheKey(const std::string &key, TextureKind kind) {
-  return kind == TextureKind::Normal ? key + "#normal" : kind == TextureKind::Data ? key + "#data" : key;
+  switch (kind) {
+  case TextureKind::Color:
+    break;
+  case TextureKind::Normal:
+    return key + "#normal";
+  case TextureKind::Data:
+    return key + "#data";
+  case TextureKind::MetalRough:
+    return key + "#metalrough";
+  case TextureKind::Occlusion:
+    return key + "#occlusion";
+  }
+  return key;
 }
 } // namespace
 
 void prepare(DecodedImage &image) {
-  if (image.empty() || image.compressed() || image.channels < 1 || image.channels > 4)
+  if (image.empty() || image.compressed() || image.prepared || image.channels < 1 || image.channels > 4)
     return;
+  image.prepared = true;
   const gpu::Format format = compressedFormatFor(image);
-  // (RGB is compressed as it is: an alpha would take it to BC3)
-  if (image.channels < 3 || (image.channels == 3 && format == gpu::Format::None)) {
+  if (image.kind == TextureKind::MetalRough || image.kind == TextureKind::Occlusion) {
+    const bool occlusion = image.kind == TextureKind::Occlusion;
+    if (image.channels < 3) { // gray, perhaps with an alpha
+      image.pixels = widened(image.pixels, image.channels);
+      image.channels = 4;
+    }
+    image.pixels = onlyChannels(image.pixels, image.channels, occlusion ? 0 : 1, occlusion ? 1 : 2);
+    image.channels = occlusion ? 1 : 2;
+  } else if (image.channels < 3 ||
+             // (RGB is compressed as it is: an alpha would take it to BC3)
+             (image.channels == 3 && format == gpu::Format::None)) {
     image.pixels = widened(image.pixels, image.channels);
     image.channels = 4;
   }

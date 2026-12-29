@@ -657,8 +657,8 @@ std::string createMaterialFromTextureSet(ResourceSystem &resources, const std::s
   loadSlot(TextureSlot::Diffuse, prep.diffuse, TextureKind::Color);
   loadSlot(TextureSlot::Normal, prep.normal, TextureKind::Normal);
   loadSlot(TextureSlot::Emission, prep.emission, TextureKind::Color);
-  loadSlot(TextureSlot::MetallicRoughness, prep.metallicRoughness, TextureKind::Data);
-  loadSlot(TextureSlot::Occlusion, prep.occlusion, TextureKind::Data);
+  loadSlot(TextureSlot::MetallicRoughness, prep.metallicRoughness, TextureKind::MetalRough);
+  loadSlot(TextureSlot::Occlusion, prep.occlusion, TextureKind::Occlusion);
   loadSlot(TextureSlot::Height, prep.height, TextureKind::Data);
   Material &mat = resources.getMaterial(handle);
   if (prep.roughnessFactor)

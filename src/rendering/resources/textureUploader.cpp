@@ -69,13 +69,17 @@ gpu::Texture magentaTexture() {
 namespace TextureUploader {
 
 gpu::Texture upload(DecodedImage image, const std::string &file) {
-  if (!image.compressed() && image.mipmaps.empty())
-    TextureProcessing::prepare(image);
-  if (image.empty() || image.width <= 0 || image.height <= 0 || (!image.compressed() && image.channels != 4))
+  if (image.mipmaps.empty())
+    TextureProcessing::prepare(image); // (nothing, when it is done already)
+  const bool few = image.kind == TextureKind::MetalRough || image.kind == TextureKind::Occlusion; // one channel, or two
+  if (image.empty() || image.width <= 0 || image.height <= 0 || (!image.compressed() && !few && image.channels != 4))
     return magentaTexture();
 
   Job job;
-  job.format = image.compressed() ? image.compressedFormat : gpu::Format::RGBA8;
+  job.format = image.compressed()                      ? image.compressedFormat
+               : image.kind == TextureKind::MetalRough ? gpu::Format::RG8
+               : image.kind == TextureKind::Occlusion  ? gpu::Format::R8
+                                                       : gpu::Format::RGBA8;
   int width = image.width, height = image.height;
   auto addLevel = [&](std::vector<uint8_t> &&data) {
     job.levels.push_back(Level{width, height, std::move(data)});
@@ -120,6 +124,9 @@ gpu::Texture upload(DecodedImage image, const std::string &file) {
   desc.width = job.levels[0].width;
   desc.height = job.levels[0].height;
   desc.levels = static_cast<int>(job.levels.size());
+  desc.channels = image.kind == TextureKind::MetalRough  ? gpu::Channels::GreenBlue
+                  : image.kind == TextureKind::Occlusion ? gpu::Channels::Gray
+                                                         : gpu::Channels::InOrder;
   const std::string name = file.empty() ? "image" : "image: " + file;
   desc.name = name.c_str();
   job.texture = gpu::createTexture(desc);

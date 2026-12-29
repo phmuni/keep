@@ -69,13 +69,20 @@ enum class Format : uint8_t {
   RGBA32F,
   BC1,     // opaque color
   BC3,     // color and alpha
-  BC5,     // two channels: normal maps
+  BC4,     // one channel
+  BC5,     // two channels: normal maps, roughness and metal
   Depth,   // 32-bit float, 0 near and 1 far
   Depth16, // the same in 65536 steps and half the memory: shadow maps
   Screen   // whatever the window's images are
 };
 
 enum class TextureKind : uint8_t { Flat, Array, Cube, CubeArray, Volume };
+// Where shaders find the channels of a texture that has fewer than four
+enum class Channels : uint8_t {
+  InOrder,   // red first; what is missing is 0, and 1 for the alpha
+  GreenBlue, // two of them, read as green and blue; red and alpha are 1
+  Gray       // one, read as red, green and blue
+};
 enum class Filter : uint8_t { Nearest, Linear };
 enum class Wrap : uint8_t { Repeat, Clamp, White }; // White: past the edge reads 1 (a shadow map's far plane)
 
@@ -95,8 +102,9 @@ struct TextureDesc {
   int layers = 1; // Array: its layers; CubeArray: its cubes; Volume: its depth
   int levels = 1;
   int samples = 1;
-  bool target = false;  // passes draw into it
-  bool storage = false; // compute shaders write it: the first layer, or the whole of a volume
+  bool target = false;                   // passes draw into it
+  bool storage = false;                  // compute shaders write it: the first layer, or the whole of a volume
+  Channels channels = Channels::InOrder; // (not for a texture that is drawn into or written)
   Sampling sampling;
   const char *name = ""; // for error messages and captures
 };

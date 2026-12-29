@@ -572,32 +572,17 @@ std::shared_ptr<MeshAnimation> Mesh::parseAnimation(std::string filename) {
 namespace {
 // Decodes the images embedded in the file
 void readImages(const tg3_model *gltf, const std::string &normalized, MeshData &data) {
-  // Images used as normal maps are processed as normals (BC5); metallic-roughness and occlusion images hold values,
-  // not colors (Data: never compressed); the rest are colors
-  std::vector<TextureKind> imageKinds(gltf->images_count, TextureKind::Color);
-  auto markImage = [&](int32_t textureIndex, TextureKind kind) {
-    if (textureIndex < 0 || textureIndex >= static_cast<int32_t>(gltf->textures_count))
-      return;
-    const int32_t source = gltf->textures[textureIndex].source;
-    if (source >= 0 && source < static_cast<int32_t>(gltf->images_count))
-      imageKinds[static_cast<size_t>(source)] = kind;
-  };
-  for (uint32_t i = 0; i < gltf->materials_count; ++i) {
-    markImage(gltf->materials[i].pbr_metallic_roughness.metallic_roughness_texture.index, TextureKind::Data);
-    markImage(gltf->materials[i].occlusion_texture.index, TextureKind::Data);
-  }
-  for (uint32_t i = 0; i < gltf->materials_count; ++i)
-    markImage(gltf->materials[i].normal_texture.index, TextureKind::Normal);
+  const std::vector<gltfImages::ImageUse> uses = gltfImages::imageUses(*gltf);
 
   // Each image is decoded (or read from the texture cache) on its own thread
   std::vector<std::future<DecodedImage>> decoding;
-  for (uint32_t i = 0; i < gltf->images_count; ++i)
+  for (size_t i = 0; i < uses.size(); ++i)
     decoding.push_back(std::async(std::launch::async, [&, i] {
-      return TextureProcessing::load(Mesh::embeddedImageKey(normalized, i), normalized, imageKinds[i],
-                                     [&] { return decodeImage(*gltf, gltf->images[i]); });
+      return TextureProcessing::load(Mesh::embeddedImageKey(normalized, i), normalized, uses[i].kind,
+                                     [&] { return decodeImage(*gltf, gltf->images[uses[i].source]); });
     }));
-  data.images.resize(gltf->images_count);
-  for (uint32_t i = 0; i < gltf->images_count; ++i)
+  data.images.resize(uses.size());
+  for (size_t i = 0; i < uses.size(); ++i)
     data.images[i] = decoding[i].get();
 }
 
@@ -633,21 +618,27 @@ MtlMaterialData readMaterial(const tg3_model *gltf, const tg3_material &source,
   material.doubleSided = source.double_sided != 0;
   material.unlit = findExtension(source.ext, "KHR_materials_unlit") != nullptr;
   // A texture is an embedded image of the file or, when there is none, a file next to it
-  auto bind = [&](int32_t textureIndex, int &image, std::string &path) {
+  const std::vector<gltfImages::ImageUse> uses = gltfImages::imageUses(*gltf);
+  auto bind = [&](int32_t textureIndex, TextureKind kind, int &image, std::string &path) {
     if (textureIndex < 0 || textureIndex >= static_cast<int32_t>(gltf->textures_count))
       return;
-    const tg3_texture &texture = gltf->textures[textureIndex];
-    if (texture.source >= 0 && texture.source < static_cast<int32_t>(images.size()) && !images[texture.source].empty())
-      image = texture.source;
+    const int32_t source = gltf->textures[textureIndex].source;
+    const auto use = std::find_if(uses.begin(), uses.end(), [&](const gltfImages::ImageUse &each) {
+      return each.source == source && each.kind == kind;
+    });
+    const size_t found = static_cast<size_t>(use - uses.begin());
+    if (found < images.size() && !images[found].empty())
+      image = static_cast<int>(found);
     else
       path = textureFileUri(*gltf, textureIndex);
   };
-  bind(source.pbr_metallic_roughness.base_color_texture.index, material.diffuseImage, material.diffuseTexPath);
-  bind(source.normal_texture.index, material.normalImage, material.normalTexPath);
-  bind(source.emissive_texture.index, material.emissionImage, material.emissionTexPath);
-  bind(source.pbr_metallic_roughness.metallic_roughness_texture.index, material.metallicRoughnessImage,
-       material.metallicRoughnessTexPath);
-  bind(source.occlusion_texture.index, material.occlusionImage, material.occlusionTexPath);
+  bind(source.pbr_metallic_roughness.base_color_texture.index, TextureKind::Color, material.diffuseImage,
+       material.diffuseTexPath);
+  bind(source.normal_texture.index, TextureKind::Normal, material.normalImage, material.normalTexPath);
+  bind(source.emissive_texture.index, TextureKind::Color, material.emissionImage, material.emissionTexPath);
+  bind(source.pbr_metallic_roughness.metallic_roughness_texture.index, TextureKind::MetalRough,
+       material.metallicRoughnessImage, material.metallicRoughnessTexPath);
+  bind(source.occlusion_texture.index, TextureKind::Occlusion, material.occlusionImage, material.occlusionTexPath);
   return material;
 }
 

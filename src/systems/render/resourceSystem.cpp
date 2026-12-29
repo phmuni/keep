@@ -39,11 +39,12 @@ void ResourceSystem::preloadTextures(const std::vector<TextureRequest> &textures
   auto jobs = std::make_shared<std::vector<Job>>();
   for (const TextureRequest &texture : textures) {
     std::string normalized = PathUtils::normalizeSeparators(texture.path);
-    if (m_textures.count(normalized) || m_pendingTextures.count(normalized))
+    std::string key = textureKey(normalized, texture.kind);
+    if (m_textures.count(key) || m_pendingTextures.count(key))
       continue;
     Job &job = jobs->emplace_back();
-    job.request = {normalized, texture.kind};
-    m_pendingTextures.emplace(std::move(normalized), PendingTexture{texture.kind, job.image.get_future()});
+    job.request = {std::move(normalized), texture.kind};
+    m_pendingTextures.emplace(std::move(key), PendingTexture{texture.kind, job.image.get_future()});
   }
   if (jobs->empty())
     return;
@@ -68,9 +69,15 @@ void ResourceSystem::preloadTextures(const std::vector<TextureRequest> &textures
 }
 
 bool ResourceSystem::isTexturePending(std::string_view path) const {
-  const auto pending = m_pendingTextures.find(PathUtils::normalizeSeparators(std::string(path)));
-  return pending != m_pendingTextures.end() &&
-         pending->second.image.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+  const std::string file = PathUtils::normalizeSeparators(std::string(path));
+  for (const TextureKind kind :
+       {TextureKind::Color, TextureKind::MetalRough, TextureKind::Occlusion}) { // it may be read as each
+    const auto pending = m_pendingTextures.find(textureKey(file, kind));
+    if (pending != m_pendingTextures.end() &&
+        pending->second.image.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+      return true;
+  }
+  return false;
 }
 
 void ResourceSystem::dropPreloadedTextures() {
@@ -147,7 +154,7 @@ uint32_t ResourceSystem::storeMesh(const std::string &path, MeshData &data, uint
 
   for (auto &[texturePath, image] : data.externalImages)
     if (m_textures.find(texturePath) == m_textures.end())
-      m_textures.emplace(texturePath, Material::uploadTexture(std::move(image), texturePath));
+      m_textures.emplace(texturePath, Material::uploadTexture(std::move(image), textureFile(texturePath)));
 
   if (mesh->isLoaded())
     LOG_I("[Resources] Loaded %s in %.1f ms%s%s", path.c_str(), static_cast<double>(SDL_GetTicksNS() - startNs) / 1e6,
@@ -242,12 +249,12 @@ ModelLoadResult ResourceSystem::loadModel(std::string_view path) {
     if (mtl.metallicRoughnessTextureId)
       mat.setMetallicRoughnessTexture(mtl.metallicRoughnessTextureId);
     else if (!mtl.metallicRoughnessTexPath.empty())
-      mat.setMetallicRoughnessTexture(loadTexture(resolve(mtl.metallicRoughnessTexPath), TextureKind::Data));
+      mat.setMetallicRoughnessTexture(loadTexture(resolve(mtl.metallicRoughnessTexPath), TextureKind::MetalRough));
 
     if (mtl.occlusionTextureId)
       mat.setOcclusionTexture(mtl.occlusionTextureId);
     else if (!mtl.occlusionTexPath.empty())
-      mat.setOcclusionTexture(loadTexture(resolve(mtl.occlusionTexPath), TextureKind::Data));
+      mat.setOcclusionTexture(loadTexture(resolve(mtl.occlusionTexPath), TextureKind::Occlusion));
 
     mat.setMetallic(mtl.metallic);
     mat.setRoughness(mtl.roughness);
@@ -288,19 +295,19 @@ const std::vector<uint32_t> *ResourceSystem::getModelMaterials(uint32_t meshHand
 std::string ResourceSystem::getTexturePath(gpu::Texture texture) const {
   for (const auto &[path, cached] : m_textures)
     if (cached == texture)
-      return path;
+      return textureFile(path);
   return {};
 }
 
 // Cached by the full path: "rock.png" and "rock.jpg" are different textures
 gpu::Texture ResourceSystem::loadTexture(std::string_view path, TextureKind kind) {
   std::string normalized = PathUtils::normalizeSeparators(std::string(path));
-  auto it = m_textures.find(normalized);
+  std::string key = textureKey(normalized, kind);
+  auto it = m_textures.find(key);
   if (it != m_textures.end())
     return it->second;
   gpu::Texture tex;
-  if (auto pending = m_pendingTextures.find(normalized);
-      pending != m_pendingTextures.end() && pending->second.kind == kind) {
+  if (auto pending = m_pendingTextures.find(key); pending != m_pendingTextures.end() && pending->second.kind == kind) {
     DecodedImage image = pending->second.image.get(); // waits only if the read has not finished yet
     m_pendingTextures.erase(pending);
     tex = Material::uploadTexture(std::move(image), normalized);
@@ -310,7 +317,7 @@ gpu::Texture ResourceSystem::loadTexture(std::string_view path, TextureKind kind
     tex = Material::loadTexture(normalized, kind);
   }
   if (tex)
-    m_textures[std::move(normalized)] = tex;
+    m_textures[std::move(key)] = tex;
   return tex;
 }
 

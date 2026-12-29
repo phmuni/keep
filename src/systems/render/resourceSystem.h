@@ -140,9 +140,11 @@ public:
   static TextureKind textureKindOf(TextureSlot slot) {
     if (slot == TextureSlot::Normal)
       return TextureKind::Normal;
-    const bool data =
-        slot == TextureSlot::MetallicRoughness || slot == TextureSlot::Occlusion || slot == TextureSlot::Height;
-    return data ? TextureKind::Data : TextureKind::Color;
+    if (slot == TextureSlot::MetallicRoughness)
+      return TextureKind::MetalRough;
+    if (slot == TextureSlot::Occlusion)
+      return TextureKind::Occlusion;
+    return slot == TextureSlot::Height ? TextureKind::Data : TextureKind::Color;
   }
   // Whether a preloadTextures read of this path is still going on
   bool isTexturePending(std::string_view path) const;
@@ -297,7 +299,7 @@ public:
   void removeMaterialTexture(uint32_t &handle, TextureSlot slot);
 
   // Texture
-  // Normal maps load as TextureKind::Normal, metallic-roughness and occlusion maps as TextureKind::Data; one that
+  // How the texture of a slot loads: textureKindOf(); one that
   // cannot be used (missing, or a grayscale height map) gives 0
   gpu::Texture loadTexture(std::string_view path, TextureKind kind = TextureKind::Color);
   // Path a texture was loaded from ("solid_r_g_b" for solid colors), empty if unknown

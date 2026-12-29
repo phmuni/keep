@@ -30,5 +30,12 @@ TexturePicture readPicture(gpu::Texture texture, int maxSize) {
   TexturePicture picture{desc.width, desc.height, {}};
   picture.pixels.resize(bytes.size() / sizeof(glm::u8vec4));
   std::memcpy(picture.pixels.data(), bytes.data(), picture.pixels.size() * sizeof(glm::u8vec4));
+  // A copy takes the channels as they are stored: here they go where a shader reads them
+  for (glm::u8vec4 &pixel : picture.pixels) {
+    if (source.channels == gpu::Channels::GreenBlue)
+      pixel = {255, pixel.r, pixel.g, 255};
+    else if (source.channels == gpu::Channels::Gray)
+      pixel = {pixel.r, pixel.r, pixel.r, 255};
+  }
   return picture;
 }

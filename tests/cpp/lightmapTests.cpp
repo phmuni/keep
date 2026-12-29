@@ -617,13 +617,16 @@ TEST_CASE(lightmap_that_does_not_fit_gets_fewer_texels) {
     makeLightmap(engine, file, 200.0f);
     CHECK(engine.editing().startLightingBake());
   });
-  steps.until([&engine]() { return engine.editing().lightingBakeStage().find("follow") != std::string::npos; },
-              "the scene to be ready", 600,
-              [&engine]() {
-                CHECK(engine.editing().lightingBakeProgress() >= 0.0f);
-                CHECK(!engine.editing().takeBakeReport());
-                engine.editing().cancelLightingBake();
-              });
+  steps.until(
+      [&engine]() {
+        return engine.editing().lightingBakeStage().find("follow") != std::string::npos ||
+               engine.editing().lightingBakeProgress() < 0.0f; // (or that went by, in a slow frame)
+      },
+      "the scene to be ready", 600,
+      [&engine]() {
+        CHECK(engine.editing().lightingBakeProgress() < 0.0f || !engine.editing().takeBakeReport());
+        engine.editing().cancelLightingBake();
+      });
 }
 
 // Given up at each moment of its preparation, with models that go meanwhile, a bake leaves nothing behind

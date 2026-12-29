@@ -152,30 +152,34 @@ MeshData Mesh::parseFile(std::string filename) {
     data.boundsRadius *= 1.5f; // animation reaches past the rest pose: culled a little later
 
   // Texture files are decoded here too, so the main thread only uploads them; several at once when there are several
-  std::vector<std::pair<std::string, TextureKind>> textures;
+  struct File {
+    std::string path, key; // key: textureKey()
+    TextureKind kind;
+  };
+  std::vector<File> textures;
   auto collect = [&](const std::string &relativePath, int embeddedImage, TextureKind kind) {
     if (relativePath.empty() || embeddedImage >= 0)
       return;
     std::string path = PathUtils::normalizeSeparators(data.baseDir + relativePath);
-    if (std::none_of(textures.begin(), textures.end(), [&](const auto &texture) { return texture.first == path; }))
-      textures.emplace_back(std::move(path), kind);
+    std::string key = textureKey(path, kind);
+    if (std::none_of(textures.begin(), textures.end(), [&](const File &file) { return file.key == key; }))
+      textures.push_back({std::move(path), std::move(key), kind});
   };
   for (const auto &material : data.materials) {
     collect(material.diffuseTexPath, material.diffuseImage, TextureKind::Color);
     collect(material.normalTexPath, material.normalImage, TextureKind::Normal);
     collect(material.emissionTexPath, material.emissionImage, TextureKind::Color);
-    collect(material.metallicRoughnessTexPath, material.metallicRoughnessImage, TextureKind::Data);
-    collect(material.occlusionTexPath, material.occlusionImage, TextureKind::Data);
+    collect(material.metallicRoughnessTexPath, material.metallicRoughnessImage, TextureKind::MetalRough);
+    collect(material.occlusionTexPath, material.occlusionImage, TextureKind::Occlusion);
   }
   std::vector<std::future<DecodedImage>> decoding;
   for (size_t i = 1; i < textures.size(); ++i)
-    decoding.push_back(std::async(std::launch::async, [&texture = textures[i]] {
-      return Material::decodeTexture(texture.first, texture.second);
-    }));
+    decoding.push_back(std::async(
+        std::launch::async, [&texture = textures[i]] { return Material::decodeTexture(texture.path, texture.kind); }));
   if (!textures.empty())
-    data.externalImages.emplace(textures[0].first, Material::decodeTexture(textures[0].first, textures[0].second));
+    data.externalImages.emplace(textures[0].key, Material::decodeTexture(textures[0].path, textures[0].kind));
   for (size_t i = 1; i < textures.size(); ++i)
-    data.externalImages.emplace(textures[i].first, decoding[i - 1].get());
+    data.externalImages.emplace(textures[i].key, decoding[i - 1].get());
 
   data.loaded = true;
   return data;
