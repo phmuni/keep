@@ -61,7 +61,7 @@ float sunShaded(vec3 ray, float perDepth) {
     const vec3 place = cascadePlace(cascade, frame.eye + ray * at);                                                    \
     z[k] = place.z;                                                                                                    \
     lit[k] = textureLod(sampler2DArrayShadowOf(frame.sunShadows),                                                      \
-                        vec4(place.xy, float(cascade), place.z - frame.cascades[cascade].bias), 0.0);                                         \
+                        vec4(place.xy, float(frame.cascades[cascade].layer), place.z - frame.cascades[cascade].bias), 0.0);                                         \
   }
     LOOK(0) LOOK(1) LOOK(2) LOOK(3)
 #undef LOOK

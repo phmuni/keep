@@ -21,6 +21,7 @@
 #include "rendering/sphericalHarmonics.h"
 #include <array>
 #include <cstdint>
+#include <future>
 #include <string>
 #include <vector>
 
@@ -60,6 +61,13 @@ public:
   // Makes the cube maps match the sky: `imagePath` is the panorama's file (empty: no image, the maps are freed), and
   // `gammaCorrect` how the scene is lit (it decides how an 8-bit image is read). Cheap when nothing changed.
   void update(const std::string &imagePath, bool gammaCorrect);
+  // Starts decoding an image on another thread, for the update() that is about to ask for it
+  void preload(const std::string &imagePath);
+  bool isPreloading() const;
+  void forgetPreloaded() {
+    m_ahead = {};
+    m_abandoned.clear();
+  }
   // Whether there are maps made from an image
   bool hasMaps() const { return m_maps.ok(); }
   const Maps &maps() const { return m_maps; }
@@ -98,6 +106,10 @@ private:
   double m_decodeMs = 0.0;
   double m_gpuMs = 0.0;
   Shader m_equirectShader, m_irradianceShader, m_prefilterShader, m_brdfShader;
+
+  std::string m_aheadPath; // what m_ahead decodes
+  std::future<DecodedImage> m_ahead;
+  std::vector<std::future<DecodedImage>> m_abandoned;
 
   bool generate(const std::string &imagePath, bool gammaCorrect);
 };

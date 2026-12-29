@@ -10,6 +10,7 @@
 #include "rendering/shaderTypes.h"
 #include <cstdint>
 #include <functional>
+#include <future>
 #include <glm/glm.hpp>
 #include <string>
 #include <unordered_map>
@@ -42,6 +43,11 @@ public:
   int squaresDrawn() const { return m_squares; }       // by the last draw
   int cutSquaresDrawn() const { return m_cutSquares; } // those of them that have holes
 
+  // Starts reading a layer's image (its whole path) on another thread, for the terrain that is about to need it
+  void preload(const std::string &path);
+  bool isPreloading() const;
+  void forgetPreloaded() { m_ahead.clear(); }
+
   void shutdown();
 
 private:
@@ -67,5 +73,15 @@ private:
   int m_squares = 0, m_cutSquares = 0;
 
   static void uploadData(Ground &ground, const Terrain &terrain);
-  static void uploadLayers(Ground &ground, const Terrain &terrain);
+  void uploadLayers(Ground &ground, const Terrain &terrain);
+
+  // A layer's image, no more than twice as large as it is drawn
+  struct Image {
+    int width = 0, height = 0;
+    std::vector<uint8_t> pixels; // RGBA; none when it could not be read
+    std::string error;
+  };
+  std::unordered_map<std::string, std::shared_future<Image>> m_ahead; // by path
+  static Image readImage(const std::string &path);
+  Image imageOf(const std::string &path) const;
 };

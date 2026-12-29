@@ -53,6 +53,13 @@ void ShadowTiles::forget() {
     tile.version = 0;
 }
 
+void ShadowTiles::forget(const TileRect &rect) {
+  for (int y = rect.from.y; y < rect.to.y; ++y)
+    for (int x = rect.from.x; x < rect.to.x; ++x)
+      if (Tile &tile = m_tiles[slotOf({x, y})]; tile.at == glm::ivec2(x, y))
+        tile.version = 0;
+}
+
 void ShadowTiles::begin(const TileRect &area, const Content &everywhere) {
   m_area = area;
   for (int y = area.from.y; y < area.to.y; ++y)

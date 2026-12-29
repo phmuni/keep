@@ -3,11 +3,14 @@
 #include "components/terrain.h"
 #include "components/transform.h"
 #include "foundation/config.h"
+#include "foundation/guarded.h"
 #include "foundation/logger.h"
 #include "rendering/renderer.h"
 #include "rendering/resources/textureProcessing.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <memory>
 #include <optional>
 #include <stb_image/stb_image.h>
 
@@ -126,6 +129,45 @@ void TerrainRenderer::uploadData(Ground &ground, const Terrain &terrain) {
   }
 }
 
+// On any thread
+TerrainRenderer::Image TerrainRenderer::readImage(const std::string &path) {
+  Image image;
+  int channels = 0;
+  stbi_set_flip_vertically_on_load_thread(1);
+  const std::unique_ptr<stbi_uc, void (*)(void *)> pixels(
+      stbi_load(path.c_str(), &image.width, &image.height, &channels, 4), stbi_image_free);
+  if (!pixels) {
+    image.error = stbi_failure_reason();
+    return image;
+  }
+  // Halved to less than twice the size, and the GPU does the rest
+  image.pixels = TextureProcessing::shrunkToFit(pixels.get(), image.width, image.height, 4, 2 * kLayerSize - 1);
+  if (image.pixels.empty())
+    image.pixels.assign(pixels.get(), pixels.get() + static_cast<size_t>(image.width) * image.height * 4);
+  return image;
+}
+
+void TerrainRenderer::preload(const std::string &path) {
+  std::shared_future<Image> &ahead = m_ahead[path];
+  if (ahead.valid() && ahead.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+    return; // (one that is done is read again: its file may have changed)
+  ahead = std::async(std::launch::async, [path] {
+    return Guarded::read("the terrain's texture " + path, [&] { return readImage(path); }, Image());
+  });
+}
+
+bool TerrainRenderer::isPreloading() const {
+  return std::any_of(m_ahead.begin(), m_ahead.end(), [](const auto &ahead) {
+    return ahead.second.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+  });
+}
+
+// (kept: two layers can show the same image)
+TerrainRenderer::Image TerrainRenderer::imageOf(const std::string &path) const {
+  const auto ahead = m_ahead.find(path);
+  return ahead == m_ahead.end() ? readImage(path) : ahead->second.get();
+}
+
 // The layers' images, one per layer of a texture array, all made kLayerSize across
 void TerrainRenderer::uploadLayers(Ground &ground, const Terrain &terrain) {
   std::string key;
@@ -155,22 +197,17 @@ void TerrainRenderer::uploadLayers(Ground &ground, const Terrain &terrain) {
       const std::string path = pathOf(terrain.layers[static_cast<size_t>(i)]);
       if (path.empty())
         continue;
-      gpu::TextureDesc image;
-      image.name = "terrain layer";
-      int channels = 0;
-      stbi_set_flip_vertically_on_load_thread(1);
-      stbi_uc *pixels = stbi_load(EngineConfig::resolveAsset(path).c_str(), &image.width, &image.height, &channels, 4);
-      if (!pixels) {
-        LOG_W("[Terrain] Cannot read the texture %s: %s", path.c_str(), stbi_failure_reason());
+      const Image read = imageOf(EngineConfig::resolveAsset(path));
+      if (read.pixels.empty()) {
+        LOG_W("[Terrain] Cannot read the texture %s: %s", path.c_str(), read.error.c_str());
         continue;
       }
-      // Halved to less than twice the size, and the GPU does the rest
-      const std::vector<uint8_t> smaller =
-          TextureProcessing::shrunkToFit(pixels, image.width, image.height, 4, 2 * kLayerSize - 1);
+      gpu::TextureDesc image;
+      image.name = "terrain layer";
+      image.width = read.width;
+      image.height = read.height;
       const gpu::OwnedTexture source = gpu::createTexture(image);
-      gpu::upload(source, smaller.empty() ? pixels : smaller.data(),
-                  static_cast<size_t>(image.width) * image.height * 4);
-      stbi_image_free(pixels);
+      gpu::upload(source, read.pixels.data(), read.pixels.size());
       gpu::copy(source, *texture, gpu::Filter::Linear, i);
     }
     gpu::generateMipmaps(*texture);
@@ -315,6 +352,7 @@ uint64_t TerrainRenderer::shadowHash(ComponentManager &componentManager, const g
 }
 
 void TerrainRenderer::shutdown() {
+  m_ahead.clear();
   m_terrains.clear();
   m_indices.reset();
   m_edges.reset();

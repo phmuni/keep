@@ -90,6 +90,7 @@ private:
     bool loose = false;    // its shader can take it out of its sphere
     bool moving = false;   // or has just been: see tellWhatMoves
     bool inParts = false;  // some parts are hidden or have a shader of their own
+    int picked = -1;       // for Casting::Picked: the level of detail it is drawn at, -1 when it is not
     uint64_t place = 0;    // where it is, and its pose; and all that its shadow depends on (hashShadowCasters)
     uint64_t hash = 0;
   };
@@ -108,15 +109,18 @@ private:
   // The sun's, in renderFrameSun.cpp
   struct SunCascade;
   void drawSunShadow(float aspect);
-  void wantSunTiles(SunCascade &cascade);
+  TileRect wantSunTiles(SunCascade &cascade);
   void drawSunTiles(SunCascade &cascade, const std::vector<TileRect> &rects);
   void drawMovingShadows(SunCascade &cascade);
   void drawWholeCascade(SunCascade &cascade);
+  void followSun(const glm::vec3 &light, bool (&follows)[EngineConfig::SHADOW_CASCADES]);
+  void drawTurnedCasters(const SunCascade &seen, float reach);
   static bool castsInto(const Frustum &seen, const ShadowCaster &caster);
   void drawPointShadows(const std::vector<PointShadowCaster> &lamps);
   void lampSignatures(const PointShadowCaster &lamp, const Frustum (&faces)[6], LampShadowFace (&wanted)[6]) const;
   gpu::Texture lampShadows; // which of the two sets is seen
-  enum class Casting { All, Still, Moving };
+  // Picked: those marked so, and the ground or not
+  enum class Casting { All, Still, Moving, Picked, PickedAndGround };
   void drawCasters(const glm::mat4 &viewProjection, const Frustum &seen, const glm::vec3 &from,
                    const std::function<float(const ShadowCaster &)> &texelAt, Casting which = Casting::All,
                    const Frustum *whole = nullptr);

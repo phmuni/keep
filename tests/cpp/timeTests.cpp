@@ -295,3 +295,18 @@ TEST_CASE(time_frame_limit) {
   time.setFrameLimit(-5);
   CHECK_EQ(time.frameLimit(), 0);
 }
+
+// The first frames of a scene take long: the game's clock does not leap by what they take
+TEST_CASE(time_does_not_leap_in_the_first_frames_of_a_scene) {
+  constexpr uint64_t kSecond = 1'000'000'000ull;
+  TimeSystem time;
+  uint64_t now = kSecond;
+  time.update(now);
+  time.settle(2);
+  time.update(now += kSecond / 5);
+  CHECK_NEAR(time.getDeltaTime(), 1.0f / 60.0f, 1e-6f);
+  time.update(now += kSecond / 200); // a short one is as long as it is
+  CHECK_NEAR(time.getDeltaTime(), 1.0f / 200.0f, 1e-6f);
+  time.update(now += kSecond / 5);
+  CHECK_NEAR(time.getDeltaTime(), 1.0f / 5.0f, 1e-6f);
+}

@@ -13,6 +13,7 @@ private:
   uint64_t m_lastFrameNs = 0;
   int m_frameLimit = 0;
   uint64_t m_nextFrameNs = 0; // when the frame limit lets the next one start
+  int m_settling = 0;         // for how many more frames the time that passes is kept short
   float m_fixedStep = 0.0f;   // when set, every frame lasts exactly this long, whatever the clock says
 
 public:
@@ -23,6 +24,10 @@ public:
   void update();
   // The same at a given time of the clock, in nanoseconds
   void update(uint64_t nowNs);
+
+  // The frames that come take long for what is made in them (a scene that has just opened): each counts for a sixtieth
+  // of a second at most, so that nothing leaps in them
+  void settle(int frames) { m_settling = frames; }
 
   // Simulation time (particles, game logic)
   float getDeltaTime() const;

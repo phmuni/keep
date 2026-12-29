@@ -403,9 +403,12 @@ void Engine::updateScenes() {
   updateStartupHold(); // startup/Play waiting for the focus's areas ends when they are in
   // The loading screen follows what that left pending (a scene load, or a teleport/startup hold's areas)
   const bool loadingScene = isLoadingScene();
-  m_systemManager.getSystem<LoadingScreen>().update(timeSystem.getUnscaledDeltaTime(),
-                                                    loadingScene || (isHoldingForAreas() && !m_editing.isFrozen()),
-                                                    loadingScene ? sceneLoadProgress() : teleportProgress());
+  auto &loadingScreen = m_systemManager.getSystem<LoadingScreen>();
+  const bool settling = m_settling > 0 && loadingScreen.isShown(); // (it does not come up for this)
+  m_settling = std::max(m_settling - 1, 0);
+  loadingScreen.update(timeSystem.getUnscaledDeltaTime(),
+                       loadingScene || settling || (isHoldingForAreas() && !m_editing.isFrozen()),
+                       loadingScene ? sceneLoadProgress() : teleportProgress());
 }
 
 void Engine::updateBodies() {

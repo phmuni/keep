@@ -140,6 +140,10 @@ ReflectedComponent &Engine::addReflectedComponent(ReflectedComponent component) 
 // How long a frame during play may take opening the material files of an area on its way. The requests behind it wait
 constexpr double MATERIAL_FILES_BUDGET_MS = 1.0;
 
+// The first frames of a scene make what it is drawn with (shadows, pictures of what is far): the loading screen stays
+// over them, and the game's clock does not count how long they take
+constexpr int SETTLING_FRAMES = 4;
+
 // What a worker thread does for a scene that is asked for: read the file, parse and check it
 struct SceneRead {
   std::optional<SceneSerializer::json> scene;
@@ -210,6 +214,9 @@ void Engine::preparePendingScenes() {
     request.lightmaps = needs.lightmaps;
     for (const std::string &lightmap : request.lightmaps)
       m_systemManager.getSystem<RenderSystem>().lightmaps().preload(lightmap);
+    // (one opened on top of another is lit by the sky there is)
+    m_systemManager.getSystem<RenderSystem>().preloadScenery(
+        request.kind == PendingScene::Kind::Replace ? needs.sky : std::string(), needs.ground);
   }
 }
 
@@ -360,6 +367,8 @@ void Engine::releaseClosedScenes() {
   auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
   auto &particles = m_systemManager.getSystem<ParticleSystem>();
   particles.forgetUnusedPictures(resources);
+  if (m_pendingScenes.empty())
+    renderSystem.releaseUnusedScenery();
   const auto held = [&](const std::function<void(gpu::Texture)> &use) {
     renderSystem.forEachHeldTexture(use);
     particles.forEachTexture(use);
@@ -430,6 +439,8 @@ bool Engine::isReady(PendingScene &request) {
     for (const std::string &lightmap : request.lightmaps)
       if (lightmaps.isPreloading(lightmap))
         return false;
+    if (m_systemManager.getSystem<RenderSystem>().isPreloadingScenery())
+      return false;
   }
   // A few material files per frame, so the frame that creates the entities does not also make their textures
   if (request.streamed && !m_deterministic && !isLoadingScene() && !isHoldingForAreas() &&
@@ -571,6 +582,8 @@ void Engine::openPending(PendingScene request) {
   if (!additive) {
     m_streaming.syncSceneWorld();
     beginStartupHold();
+    m_settling = SETTLING_FRAMES;
+    m_systemManager.getSystem<TimeSystem>().settle(SETTLING_FRAMES);
   }
   m_systemManager.getSystem<RenderSystem>().prepareSceneShaders(m_componentManager, resources);
   resources.logShaderCompileStats();

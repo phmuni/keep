@@ -130,7 +130,19 @@ TEST_CASE(scene_needs_are_found_in_its_file) {
   Json c = a, broken = thing("Broken", {0, 0, 0}, "big", "mesh");
   c["components"]["RigidBody"]["shape"] = "box";
   const Json map = {{"name", "Map"}, {"components", {{"Lightmap", {{"bakedPath", "lighting/x.lightmap"}}}}}};
-  const auto needs = SceneSerializer::needsOf({{"entities", {a, b, c, broken, map, 5}}});
+  const Json sky = {{"name", "Sky"}, {"components", {{"Skybox", {{"path", "sky.hdr"}}}}}};
+  const Json ground = {
+      {"name", "Ground"},
+      {"components",
+       {{"Terrain",
+         {{"layers", {{{"texture", "g.png"}, {"normalMap", ""}}, {{"texture", 4}, {"normalMap", "n.png"}}, 5}}}}}}};
+  const auto needs = SceneSerializer::needsOf({{"entities", {a, b, c, broken, map, sky, ground, 5}}});
+  CHECK_EQ(needs.sky, EngineConfig::resolveAsset("sky.hdr"));
+  CHECK_EQ(needs.ground.size(), size_t(2));
+  if (needs.ground.size() == 2) {
+    CHECK_EQ(needs.ground[0], EngineConfig::resolveAsset("g.png"));
+    CHECK_EQ(needs.ground[1], EngineConfig::resolveAsset("n.png"));
+  }
   CHECK_EQ(needs.models.size(), size_t(1));
   CHECK_EQ(needs.materials.size(), size_t(1));
   if (needs.materials.size() == 1) {
@@ -147,6 +159,9 @@ TEST_CASE(scene_needs_are_found_in_its_file) {
   }
   CHECK_EQ(needs.lightmaps.size(), size_t(1));
   CHECK(SceneSerializer::needsOf(Json::array()).models.empty());
+  const Json bad = {{"name", "Bad"}, {"components", {{"Skybox", {{"path", 3}}}, {"Terrain", {{"layers", "x"}}}}}};
+  const auto none = SceneSerializer::needsOf({{"entities", {bad, bad}}});
+  CHECK(none.sky.empty() && none.ground.empty());
 }
 
 TEST_CASE(scene_collision_shapes_are_built_before_its_bodies) {

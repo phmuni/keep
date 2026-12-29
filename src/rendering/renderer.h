@@ -63,10 +63,10 @@ public:
 
   // --- Shadow maps ---
 
-  // Each opens a pass that draws depth alone: one of the sun's cascades, or a face (0-5: +X, -X, +Y, -Y, +Z, -Z) of a
+  // Each opens a pass that draws depth alone: a layer of the sun's maps, or a face (0-5: +X, -X, +Y, -Y, +Z, -Z) of a
   // point shadow slot. gpu::endPass() ends it.
   // `moving`: into those of what moves. `keep`: over what is there, rather than nothing.
-  void beginSunShadow(int cascade, bool moving, bool keep);
+  void beginSunShadow(int layer, bool moving, bool keep);
   // The second set of the sun's maps, for what moves over the kept ones: made the first time. False without the memory.
   bool reserveMovingSunShadows();
   // The same for the lamps', as many as there are of the kept ones
@@ -78,7 +78,7 @@ public:
   void beginPointShadow(int slot, int face);
   // Into the other set: begins with what the kept one has there
   void beginMovingPointShadow(int slot, int face);
-  // An array of EngineConfig::SHADOW_CASCADES layers
+  // Arrays with a layer for each cascade; the kept ones have one more, to spare
   gpu::Texture sunShadows() const { return m_sunShadows; }
   gpu::Texture movingSunShadows() const { return m_movingSunShadows; }
   gpu::Texture movingPointShadows() const { return m_movingPointShadows; }

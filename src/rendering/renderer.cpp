@@ -43,8 +43,8 @@ void Renderer::init() {
 
 void Renderer::makeSunShadows() {
   m_sunShadows = makeShadowMaps("sun shadows", gpu::TextureKind::Array, sunShadowMapSize(m_shadowQuality),
-                                EngineConfig::SHADOW_CASCADES);
-  m_movingSunShadows.reset(); // made when something moves
+                                EngineConfig::SHADOW_CASCADES + 1); // one to spare, see renderFrameSun.cpp
+  m_movingSunShadows.reset();                                       // made when something moves
   m_noMovingSunShadows = false;
 }
 
@@ -126,8 +126,8 @@ void Renderer::drawMesh(const Mesh &mesh, uint32_t firstIndex, uint32_t indexCou
   countDraw(instances, static_cast<int>(indexCount / 3) * instances);
 }
 
-void Renderer::beginSunShadow(int cascade, bool moving, bool keep) {
-  gpu::Target target{moving ? m_movingSunShadows : m_sunShadows, cascade};
+void Renderer::beginSunShadow(int layer, bool moving, bool keep) {
+  gpu::Target target{moving ? m_movingSunShadows : m_sunShadows, layer};
   target.load = keep ? gpu::Load::Keep : gpu::Load::Clear;
   target.clear.x = 1.0f;
   gpu::beginPass({{}, target, "sun shadow"});

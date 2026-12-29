@@ -143,9 +143,9 @@ Options, `"graphics": { "shadowQuality": "low" }` in `project.json`.
 
 | | Sun, each of 3 maps | Lamp, each of 6 faces | Video memory, with lamps |
 | --- | --- | --- | --- |
-| Low | 1024 x 1024 | 256 x 256 | 27 MB |
-| Medium | 2048 x 2048 | 512 x 512 | 109 MB |
-| High | 4096 x 4096 | 1024 x 1024 | 435 MB |
+| Low | 1024 x 1024 | 256 x 256 | 32 MB |
+| Medium | 2048 x 2048 | 512 x 512 | 129 MB |
+| High | 4096 x 4096 | 1024 x 1024 | 516 MB |
 
 Up to 16 lamps cast shadows at a time, the most important to the view; the others light without them. The memory above is
 for up to eight: with more the lamps' part doubles. Once something moves in the sun, or near a lamp, its maps take as
@@ -154,8 +154,15 @@ much again.
 The maps are kept from frame to frame, so that walking costs about as much as standing still. The sun's lie on a grid
 that does not move with the camera: walking or turning, only the tiles that come into view are drawn. What moves (a
 character, a door) is drawn each frame over a copy of the tiles it is in, and the scenery around it is not. For a lamp
-it is the same, by the faces of its cube. All of the sun's maps are drawn each frame while its direction or the camera's
-field of view changes. Models are as detailed as a map's pixels can show, and when only that changes they wait their
+it is the same, by the faces of its cube. All of the sun's maps are drawn each frame while the camera's
+field of view changes.
+
+The sun can turn, for a day that goes by. Up to about a degree a second (a day of six minutes) its shadows follow at a
+small and even cost: one map at a time is drawn again, a part of it each frame, in one kept to spare, and is seen when it
+is whole. The shadows are a few frames behind the light, which shows only as very small steps in long shadows. Faster
+than that, all the maps are drawn each frame.
+
+Models are as detailed as a map's pixels can show, and when only that changes they wait their
 turn, a few tiles and one face a frame. What is small and there is a lot of (cups, nails, pebbles) can be left out of
 the shadows, which makes them cheaper: **Cast shadows** in the Model section, `entity:setCastShadows(false)`, or
 `"castShadows": false` in a scene. Baked light does not go by it.

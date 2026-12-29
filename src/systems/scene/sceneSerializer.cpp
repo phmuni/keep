@@ -2135,6 +2135,17 @@ SceneSerializer::Needs SceneSerializer::needsOf(const json &scene) {
         if (textures.insert(resolved).second)
           needs.textures.emplace_back(std::move(resolved), TextureKind::Color);
       }
+    if (const auto sky = components.find("Skybox"); sky != components.end() && sky->is_object() && needs.sky.empty())
+      if (const auto file = sky->find("path");
+          file != sky->end() && file->is_string() && !file->get_ref<const std::string &>().empty())
+        needs.sky = EngineConfig::resolveAsset(file->get<std::string>());
+    if (const auto terrain = components.find("Terrain"); terrain != components.end() && terrain->is_object())
+      if (const auto layers = terrain->find("layers"); layers != terrain->end() && layers->is_array())
+        for (const json &layer : *layers)
+          for (const char *image : {"texture", "normalMap"})
+            if (layer.is_object() && layer.contains(image) && layer[image].is_string() &&
+                !layer[image].get_ref<const std::string &>().empty())
+              needs.ground.push_back(EngineConfig::resolveAsset(layer[image].get<std::string>()));
     const auto model = components.find("Model");
     if (model == components.end() || !model->is_object() || !model->contains("path") || !(*model)["path"].is_string())
       continue;

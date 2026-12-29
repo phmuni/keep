@@ -267,8 +267,9 @@ void RenderSystem::Frame::drawCasters(const glm::mat4 &viewProjection, const Fru
   DrawList &list = system.m_casters;
   list.clear();
   for (const ShadowCaster &caster : casters) {
+    const bool picked = which == Casting::Picked || which == Casting::PickedAndGround;
     if ((which == Casting::Still && caster.moving) || (which == Casting::Moving && !caster.moving) ||
-        !castsInto(caster.loose && whole ? *whole : seen, caster))
+        (picked && caster.picked < 0) || !castsInto(caster.loose && whole ? *whole : seen, caster))
       continue;
     shaders::Instance instance;
     instance.model = caster.placed->matrix;
@@ -277,7 +278,7 @@ void RenderSystem::Frame::drawCasters(const glm::mat4 &viewProjection, const Fru
     DrawPart part;
     part.mesh = caster.placed->model->meshHandle;
     part.instance = list.addInstance(instance);
-    forEachCastingRange(caster, shadowLevel(caster, texelAt(caster)),
+    forEachCastingRange(caster, picked ? caster.picked : shadowLevel(caster, texelAt(caster)),
                         [&](uint32_t start, uint32_t count, uint32_t surface, uint32_t material) {
                           part.firstIndex = start;
                           part.indexCount = count;
@@ -292,7 +293,7 @@ void RenderSystem::Frame::drawCasters(const glm::mat4 &viewProjection, const Fru
   style.surface = style.cutting = style.cutOut = SurfacePass::Depth;
   style.frontOnly = true;
   drawRuns(runs, 0, runs.size(), pass, style);
-  if (which != Casting::Moving && !system.m_terrains.empty())
+  if (which != Casting::Moving && which != Casting::Picked && !system.m_terrains.empty())
     drawTerrains(pass, SceneShader::TerrainDepth, from, seen, false);
 }
 

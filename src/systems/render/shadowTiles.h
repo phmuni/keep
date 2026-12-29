@@ -55,6 +55,7 @@ public:
   };
 
   void forget();
+  void forget(const TileRect &rect); // these alone
   // Begins a frame that may draw the tiles of `area` (kStored across, at most)
   void begin(const TileRect &area, const Content &everywhere);
   void add(const TileRect &covered, const Content &caster);

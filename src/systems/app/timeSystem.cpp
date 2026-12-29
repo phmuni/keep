@@ -5,7 +5,7 @@
 #include <algorithm>
 
 namespace {
-constexpr float kMaxDeltaTime = 0.25f;
+constexpr float kMaxDeltaTime = 0.25f, kSettlingDeltaTime = 1.0f / 60.0f;
 } // namespace
 
 void TimeSystem::begin() {
@@ -20,7 +20,9 @@ void TimeSystem::update(uint64_t nowNs) {
   const float passed =
       nowNs > m_lastFrameNs ? static_cast<float>(static_cast<double>(nowNs - m_lastFrameNs) / 1e9) : 0.0f;
   // A long stall (loading, a debugger, the window held still) is not game time: capped, so nothing jumps afterwards
-  m_unscaledDeltaTime = m_fixedStep > 0.0f ? m_fixedStep : std::min(passed, kMaxDeltaTime);
+  m_unscaledDeltaTime =
+      m_fixedStep > 0.0f ? m_fixedStep : std::min(passed, m_settling > 0 ? kSettlingDeltaTime : kMaxDeltaTime);
+  m_settling = std::max(m_settling - 1, 0);
   m_deltaTime = m_paused ? 0.0f : m_unscaledDeltaTime * m_timeScale;
   m_lastFrameNs = nowNs;
 }

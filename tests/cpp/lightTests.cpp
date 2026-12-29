@@ -739,6 +739,126 @@ TEST_CASE(light_sun_shadows_are_kept_while_nothing_moves) {
   steps.step(1, [&render]() { CHECK(render.getSunShadowUpdates() > 0); });
 }
 
+// While the sun turns slowly one cascade at a time is drawn again, a part of it a frame, and they end up where they
+// would be if all were drawn each frame; when it turns fast they are
+TEST_CASE(light_sun_shadows_follow_a_sun_that_turns) {
+  const std::string dir = testing::tempDir("turning_sun");
+  auto &render = engine.getSystemManager().getSystem<RenderSystem>();
+  const auto turn = [&engine](float angle) {
+    engine.get<Light>(engine.find("Sun").id()).direction = glm::vec3(std::sin(angle), -std::cos(angle), 0.0f);
+  };
+  steps.step(0, [&engine, &render, turn]() {
+    engine.setWindowSize(640, 360);
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 8.0f, 8.0f), glm::vec3(0.0f));
+    engine.entities()
+        .create("Sun")
+        .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
+        .withLight(Light::directional(glm::vec3(-0.6f, -1.0f, 0.0f)))
+        .build();
+    engine.create("Ground", Desc("models/box/box.obj").at(0, -0.5f, 0).size(40, 1, 40));
+    engine.create("Pillar", Desc("models/box/box.obj").at(0, 2, 0).size(1, 4, 1));
+    turn(0.5f);
+    render.setLazyShadows(true);
+  });
+  steps.step(24, [&engine, dir]() { engine.captureScreenshot(dir + "/before.bmp"); });
+  static constexpr int kFrames = 400;
+  static constexpr float kSlow = 0.0002f, kFast = 0.002f;
+  auto drawn = std::make_shared<int>(0);
+  for (int i = 1; i <= kFrames; ++i)
+    steps.step(1, [&render, turn, drawn, i]() {
+      if (i > 1) {
+        CHECK(render.getSunShadowUpdates() <= 1);
+        *drawn += render.getSunShadowUpdates();
+      }
+      turn(0.5f + kSlow * static_cast<float>(i));
+    });
+  steps.step(40, [&engine, &render, drawn, dir]() { // it stands still again: so do they
+    CHECK(*drawn > 10);
+    CHECK_EQ(render.getSunShadowUpdates(), 0);
+    engine.captureScreenshot(dir + "/turned.bmp");
+  });
+  steps.step(1, [&engine, &render, dir]() {
+    render.setLazyShadows(false);
+    engine.captureScreenshot(dir + "/exact.bmp");
+  });
+  steps.step(1, [&engine, &render, turn, dir]() {
+    const Shot before = readShot(engine, dir + "/before.bmp"), turned = readShot(engine, dir + "/turned.bmp"),
+               exact = readShot(engine, dir + "/exact.bmp");
+    const auto differ = [&exact](const Shot &shot) {
+      int count = 0;
+      for (size_t i = 0; i < exact.pixels.size(); ++i)
+        count += std::abs(brightness(shot.pixels[i]) - brightness(exact.pixels[i])) > 60.0f ? 1 : 0;
+      return count;
+    };
+    CHECK(!exact.pixels.empty() && before.pixels.size() == exact.pixels.size() &&
+          turned.pixels.size() == exact.pixels.size());
+    if (turned.pixels.size() == exact.pixels.size() && before.pixels.size() == exact.pixels.size()) {
+      CHECK(differ(before) > 50);
+      CHECK(differ(turned) * 20 < differ(before));
+    }
+    render.setLazyShadows(true);
+    turn(0.6f);
+  });
+  for (int i = 1; i <= 12; ++i)
+    steps.step(1, [&render, turn, i]() {
+      if (i > 3)
+        CHECK_EQ(render.getSunShadowUpdates(), EngineConfig::SHADOW_CASCADES);
+      turn(0.6f + kFast * static_cast<float>(i));
+    });
+  steps.step(1, [&render]() { render.setLazyShadows(false); });
+}
+
+// What comes, goes, or goes and comes back while a cascade is being drawn for the sun as it is now neither leaves a
+// shadow nor loses it, whichever moment of the work it falls in
+TEST_CASE(light_sun_shadows_of_what_changes_while_the_sun_turns) {
+  const std::string dir = testing::tempDir("turning_sun_changes");
+  auto &render = engine.getSystemManager().getSystem<RenderSystem>();
+  static constexpr int kPosts = 24, kRounds = 28; // (the work takes a frame for each post, and a few more)
+  const auto turn = [&engine](float angle) {
+    engine.get<Light>(engine.find("Sun").id()).direction = glm::vec3(std::sin(angle), -std::cos(angle), 0.0f);
+  };
+  steps.step(0, [&engine, &render, turn]() {
+    engine.setWindowSize(640, 360);
+    // Near enough for the ground looked at to be in the first cascade, the one whose work the rounds go through
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0, 4.5f, 4.5f), glm::vec3(0, 0, 1));
+    engine.entities()
+        .create("Sun")
+        .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
+        .withLight(Light::directional(glm::vec3(-0.6f, -1.0f, 0.0f)))
+        .build();
+    engine.create("Ground", Desc("models/box/box.obj").at(0, -0.5f, 0).size(40, 1, 40));
+    for (int i = 0; i < kPosts; ++i)
+      engine.create("Post",
+                    Desc("models/box/box.obj").at(-6.0f + static_cast<float>(i) * 0.5f, 0.5f, -4).size(0.2f, 1, 0.2f));
+    engine.create("Pillar", Desc("models/box/box.obj").at(-3, 1, 1).size(0.6f, 2, 0.6f));
+    turn(0.5f);
+    render.setLazyShadows(true);
+    render.setSunTurnTriangles(1); // a model a frame
+  });
+  steps.step(24, []() {});
+  for (int round = 0; round < kRounds; ++round) {
+    const std::string shot = dir + "/" + std::to_string(round) + ".bmp";
+    steps.step(1, [turn, round]() { turn(0.5f + 0.004f * static_cast<float>(round + 1)); });
+    steps.step(round + 1, [&engine]() {
+      engine.create("Guest", Desc("models/box/box.obj").at(2, 1, 1).size(0.6f, 2, 0.6f));
+      engine.get<Transform>(engine.find("Pillar").id()).position.y = 30.0f;
+    });
+    steps.step(1, [&engine]() {
+      engine.find("Guest").destroy();
+      engine.get<Transform>(engine.find("Pillar").id()).position.y = 1.0f;
+    });
+    steps.step(100, [&engine, shot]() { engine.captureScreenshot(shot); });
+    steps.step(1, [&engine, shot]() {
+      const Shot kept = readShot(engine, shot);
+      const float lit = brightness(kept.at({0.5f, 0.0f, 1.0f}));
+      CHECK(lit > 0.0f);
+      CHECK_NEAR(brightness(kept.at({2.7f, 0.0f, 1.0f})), lit, lit * 0.1f); // where the guest's shadow was
+      CHECK(brightness(kept.at({-2.3f, 0.0f, 1.0f})) < lit * 0.8f);         // where the pillar's is
+    });
+  }
+  steps.step(1, [&render]() { render.setLazyShadows(false); });
+}
+
 // The kept shadows are told apart by what casts them and where, together: two different things that change places are
 // the same things at the same places, but not the same shadow
 TEST_CASE(light_sun_shadows_follow_models_that_change_places) {

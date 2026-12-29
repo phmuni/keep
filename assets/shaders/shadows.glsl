@@ -55,7 +55,7 @@ float bakedShadow(int mask, Lightmap map) {
 float cascadeLit(int cascade, vec3 place) {
   return place.z > 1.0 ? 1.0
                        : texture(sampler2DArrayShadowOf(frame.sunShadows),
-                                 vec4(place.xy, float(cascade), place.z - frame.cascades[cascade].bias));
+                                 vec4(place.xy, float(frame.cascades[cascade].layer), place.z - frame.cascades[cascade].bias));
 }
 
 vec3 cascadePlace(int cascade, vec3 at) {
@@ -75,7 +75,7 @@ float cascadeShadow(int cascade, vec3 at, vec3 normal) {
   const float off = 1.5 * frame.sunShadowTexel;
 #define TAP(x, y)                                                                                                      \
   texture(sampler2DArrayShadowOf(frame.sunShadows),                                                                    \
-          vec4(place.xy + vec2(x, y) * off, float(cascade), place.z - frame.cascades[cascade].bias))
+          vec4(place.xy + vec2(x, y) * off, float(frame.cascades[cascade].layer), place.z - frame.cascades[cascade].bias))
   const float lit = TAP(-1, -1) + TAP(-1, 0) + TAP(-1, 1) + TAP(0, -1) + TAP(0, 0) + TAP(0, 1) + TAP(1, -1) +
                     TAP(1, 0) + TAP(1, 1);
 #undef TAP

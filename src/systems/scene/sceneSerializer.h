@@ -221,6 +221,8 @@ public:
     };
     std::vector<Shape> shapes;
     std::vector<std::string> lightmaps; // as Lightmap::bakedPath
+    std::vector<std::string> ground;    // the images of the terrains' layers: resolved paths
+    std::string sky;                    // the image that lights the scene: resolved, empty without one
   };
   static Needs needsOf(const json &scene);
 

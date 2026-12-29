@@ -24,6 +24,7 @@ struct CascadeData {
   float end;   // how far from the camera it reaches, along the view
   float texel; // of its map, in the world
   float bias;  // in its map's depth, so that a surface does not shade itself
+  int layer;   // of the maps
 };
 
 // A sky as the light from everywhere (see ibl.h)

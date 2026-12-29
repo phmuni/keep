@@ -599,6 +599,7 @@ private:
   // A teleport (see teleport): the entity moved, waiting for its areas (-1: none); finished in updateTeleport, each
   // frame after streaming, or at once when there is nothing to wait for
   Entity m_teleportEntity = -1;
+  int m_settling = 0;              // for how many more frames the scene that opened is in its first ones
   bool m_sceneCame = false;        // this frame
   bool m_lastLoadStreamed = false; // the last scene that came is an area loaded by distance during play
   bool m_holdingStartup = false;   // scene startup or editor Play waiting for focus's areas to load

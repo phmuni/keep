@@ -357,7 +357,9 @@ It appears when a load has lasted `delay` seconds (a load that is over sooner ne
 it is the share of the scene's models that are read (`engine.sceneLoadProgress()` in Lua and C++ gives the same
 number). The scene's own entities are made in one step at the end and textures upload as they are first drawn, and
 neither is counted, so a scene with one or two models jumps from 0 to 1. That is why the shipped `loading.rml` also
-pulses on its own with an RCSS animation: it looks alive whatever the progress does. Scenes whose models are all loaded
+pulses on its own with an RCSS animation: it looks alive whatever the progress does. Once shown it also covers the scene's first four
+frames, which take longer than the others for the shadows and pictures made in them; the game's clock counts each of
+those as a sixtieth of a second at most, so nothing leaps. Scenes whose models are all loaded
 already switch in the frame they are asked for and never show it.
 
 The example game of a new project uses all of this: `game.lua` shows the main menu on start, Play starts a round that

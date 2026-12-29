@@ -29,6 +29,7 @@
 #include "systems/render/sceneShaders.h"
 #include "systems/render/shadowTiles.h"
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <future>
 #include <glm/glm.hpp>
@@ -119,6 +120,21 @@ public:
   void setAreaEnvironment(const ResolvedAreaEnvironment &env) { m_areaEnv = env; }
   const ResolvedAreaEnvironment &areaEnvironment() const { return m_areaEnv; }
   void setEntityManager(const EntityManager *entityManager) { m_entityManager = entityManager; }
+  // Reads what a scene that is about to open lights and covers its ground with, on other threads (whole paths)
+  void preloadScenery(const std::string &sky, const std::vector<std::string> &ground) {
+    m_ibl.preload(sky);
+    for (const std::string &image : ground)
+      m_terrains.preload(image);
+    m_sceneryKept = 0;
+  }
+  // Every frame no scene is on its way: lets go of what nothing has asked for in the frames since the last one opened
+  void releaseUnusedScenery() {
+    if (m_sceneryKept < kSceneryFrames && ++m_sceneryKept == kSceneryFrames) {
+      m_ibl.forgetPreloaded();
+      m_terrains.forgetPreloaded();
+    }
+  }
+  bool isPreloadingScenery() const { return m_ibl.isPreloading() || m_terrains.isPreloading(); }
   // The seconds the shaders see as `time`, by which decals fade too: the game clock (the engine sets it every frame)
   void setShaderTime(float seconds) { m_shaderTime = seconds; }
   float shaderTime() const { return m_shaderTime; }
@@ -127,6 +143,7 @@ public:
     std::fill(std::begin(m_lampShadowMaps), std::end(m_lampShadowMaps), LampShadowMap());
     for (SunShadowMap &map : m_sunShadowMaps)
       map.forget();
+    m_sunTurn.cascade = -1;
     m_casterMotions.clear();
   }
   // The player's: how detailed the shadows are, and how bright the finished picture is shown (see GameGraphics)
@@ -170,6 +187,9 @@ public:
   // Shadows whose models only changed level of detail wait their turn, and the sun's are drawn a little ahead of where
   // the camera goes. Off in deterministic runs.
   void setLazyShadows(bool enabled) { m_lazyShadows = enabled; }
+  // While the sun turns slowly, how many triangles of its shadows are drawn again a frame, at least, and those of the
+  // model that goes past it (renderFrameSun.cpp)
+  void setSunTurnTriangles(int triangles) { m_sunTurnTriangles = triangles; }
   // Cut-out materials (leaves) are drawn depth first, then lit where they are seen: they overlap a lot, and what is
   // hidden costs as much as what shows. Looks the same; off only to compare.
   void setCutOutDepthFirst(bool enabled) { m_cutOutDepthFirst = enabled; }
@@ -501,6 +521,7 @@ private:
   // What each of the sun's cascades shows (renderFrameSun.cpp). The renderer has two maps for each: one is kept, with
   // what stands still; when something moves, the other is what is seen, with that and those that move.
   struct SunShadowMap {
+    int layer = 0; // of the kept ones
     ShadowGrid grid;
     TileRect needed; // by the last frame
     ShadowTiles tiles;
@@ -517,7 +538,31 @@ private:
       forgetShown();
     }
   };
-  SunShadowMap m_sunShadowMaps[EngineConfig::SHADOW_CASCADES];
+  std::array<SunShadowMap, EngineConfig::SHADOW_CASCADES> m_sunShadowMaps = [] {
+    std::array<SunShadowMap, EngineConfig::SHADOW_CASCADES> maps;
+    for (size_t i = 0; i < maps.size(); ++i)
+      maps[i].layer = static_cast<int>(i);
+    return maps;
+  }();
+  // The sun as it turns, and the cascade that is being drawn as it is now, in the layer to spare
+  struct SunTurn {
+    glm::vec3 light{0.0f}; // where its light went the last frame
+    float step = 0.0f;     // and how far it had turned
+    int fast = 0;          // for how many more frames it is taken to turn fast
+    int cascade = -1;      // none
+    bool done = false;     // all of it is drawn
+    TileRect area;         // that is
+    // Its casters that are not drawn yet, by their hash: where their shadow is, and their level of detail
+    struct Waiting {
+      TileRect covered;
+      int level = 0;
+    };
+    std::unordered_map<uint64_t, Waiting> waiting;
+    SunShadowMap map;
+    SunTurn() { map.layer = EngineConfig::SHADOW_CASCADES; }
+  };
+  SunTurn m_sunTurn;
+  int m_sunTurnTriangles = 600000;
   // By entity: where it was, and for how many more frames it counts as moving
   struct CasterMotion {
     uint64_t place = 0;
@@ -529,6 +574,8 @@ private:
   int m_patientCascade = 0; // whose turn it is to have what can wait drawn
   Shader m_shadowTilesShader;
   int m_sunShadowUpdates = 0;
+  static constexpr int kSceneryFrames = 120;
+  int m_sceneryKept = kSceneryFrames;
   // Per-area sky IBL cache: decoded off the main thread, one GPU build per frame, LRU evicted past kMaxAreaSkyEntries.
   // A Decoding entry without a future waits for a free decode (at most kMaxAreaSkyDecodes run at once, each image
   // ~100 MB at 4K); a Ready entry with a future is being rebuilt (gamma changed) and keeps its maps until then.

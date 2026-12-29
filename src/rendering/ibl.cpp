@@ -112,6 +112,19 @@ void Ibl::update(const std::string &imagePath, bool gammaCorrect) {
     m_maps = {};
 }
 
+void Ibl::preload(const std::string &imagePath) {
+  if (imagePath.empty() || (isPreloading() && imagePath == m_aheadPath) || (imagePath == m_image && hasMaps()))
+    return;           // (one that is done is read again: its file may have changed)
+  if (isPreloading()) // of a scene that is not coming: to let go of it here would wait for it
+    m_abandoned.push_back(std::move(m_ahead));
+  m_aheadPath = imagePath;
+  m_ahead = std::async(std::launch::async, decode, imagePath, gpu::limits().maxTextureSize);
+}
+
+bool Ibl::isPreloading() const {
+  return m_ahead.valid() && m_ahead.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+}
+
 Ibl::DecodedImage Ibl::decode(const std::string &imagePath, int maxSize) {
   DecodedImage failed;
   failed.error = "it could not be read";
@@ -201,8 +214,9 @@ Ibl::Maps Ibl::buildMaps(const DecodedImage &image, bool gammaCorrect) {
 }
 
 bool Ibl::generate(const std::string &imagePath, bool gammaCorrect) {
-  // Decoded here and now rather than streamed in: the maps need all of it at once
-  const DecodedImage decoded = decode(imagePath, gpu::limits().maxTextureSize);
+  // Decoded here and now, unless it was before, rather than streamed in: the maps need all of it at once
+  const bool ahead = m_ahead.valid() && m_aheadPath == imagePath;
+  const DecodedImage decoded = ahead ? m_ahead.get() : decode(imagePath, gpu::limits().maxTextureSize);
   if (!decoded.ok()) {
     LOG_W("[Ibl] Cannot read the sky image %s: %s", imagePath.c_str(), decoded.error.c_str());
     return false;

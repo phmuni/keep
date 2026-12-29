@@ -47,6 +47,7 @@ struct CascadeData {
   float end = 0.0f;
   float texel = 0.0f;
   float bias = 0.0f;
+  int layer = 0;
 };
 
 struct SkyLightData {
