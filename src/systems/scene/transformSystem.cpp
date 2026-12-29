@@ -162,25 +162,41 @@ void TransformSystem::syncChild(ComponentManager &componentManager, Entity entit
 }
 
 void TransformSystem::updateHierarchy(ComponentManager &componentManager) {
-  // Parents first: a child reads its parent's Transform after the parent was placed this frame
-  std::vector<std::pair<int, Entity>> children;
   std::vector<Entity> orphans;
+  size_t count = 0;
+  uint64_t links = 0; // of who hangs from whom, in any order
   componentManager.forEachComponent<Parent>([&](Entity entity, Parent &parent) {
     if (!componentManager.has<Transform>(parent.entity) || !componentManager.has<Transform>(entity)) {
       orphans.push_back(entity); // the parent is gone (or never was): the child stays where it is
       return;
     }
-    const int depth = depthOf(componentManager, entity);
-    if (depth < 0) {
-      LOG_W("[TransformSystem] Entity %d is its own ancestor; it no longer follows %d", entity, parent.entity);
-      orphans.push_back(entity);
-      return;
-    }
-    children.emplace_back(depth, entity);
+    ++count;
+    uint64_t link = static_cast<uint64_t>(static_cast<uint32_t>(entity)) << 32 | static_cast<uint32_t>(parent.entity);
+    link = (link ^ link >> 30) * 0xbf58476d1ce4e5b9ull;
+    link = (link ^ link >> 27) * 0x94d049bb133111ebull;
+    links += link ^ link >> 31;
   });
+  // Parents first: a child reads its parent's Transform after the parent was placed this frame. The order is kept while
+  // the links are the same, for a scene can have thousands that never move.
+  std::vector<std::pair<int, Entity>> &children = m_childrenInOrder;
+  if (count != children.size() || links != m_childrenLinks) {
+    children.clear();
+    componentManager.forEachComponent<Parent>([&](Entity entity, Parent &parent) {
+      if (!componentManager.has<Transform>(parent.entity) || !componentManager.has<Transform>(entity))
+        return;
+      const int depth = depthOf(componentManager, entity);
+      if (depth < 0) {
+        LOG_W("[TransformSystem] Entity %d is its own ancestor; it no longer follows %d", entity, parent.entity);
+        orphans.push_back(entity);
+        return;
+      }
+      children.emplace_back(depth, entity);
+    });
+    std::sort(children.begin(), children.end());
+    m_childrenLinks = links;
+  }
   for (Entity entity : orphans)
     componentManager.removeComponent<Parent>(entity);
-  std::sort(children.begin(), children.end());
 
   for (const auto &[depth, entity] : children)
     syncChild(componentManager, entity);

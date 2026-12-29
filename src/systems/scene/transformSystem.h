@@ -6,9 +6,11 @@
 #include "foundation/ecs/componentManager.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
+#include <cstdint>
 #include <glm/gtc/quaternion.hpp>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 class AnimationSystem;
@@ -71,4 +73,7 @@ private:
   ResourceSystem *m_resourceSystem = nullptr;
   AnimationSystem *m_animationSystem = nullptr;
   std::vector<std::pair<int, Entity>> m_attachedScratch;
+  // Those that have a parent, by how many are above them, and the links they were found by (updateHierarchy)
+  std::vector<std::pair<int, Entity>> m_childrenInOrder;
+  uint64_t m_childrenLinks = 0;
 };

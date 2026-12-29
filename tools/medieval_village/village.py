@@ -3,6 +3,8 @@ grass and the light. The same seed makes the same village."""
 import json
 import math
 import struct
+from collections import Counter
+from contextlib import contextmanager
 
 import numpy as np
 
@@ -103,16 +105,38 @@ class Village:
         self.ground = Ground()
         self.spots = {path.stem: json.loads(path.read_text()) for path in (OUT / "spots").glob("*.json")}
         self.entities, self.lights, self.taken, self.houses = [], [], [], []
+        self.within = None  # the entity that the next ones hang from, see inside
+        self.buildings, self.plaza_things, self.roadside, self.plants, self.streets = (
+            self.group(name) for name in ("Buildings", "Plaza", "Roadside", "Vegetation", "Streets"))
 
     # ------------------------------------------------------------------------------------------------ placing
 
-    def put(self, name, x, z, turn=0.0, size=1.0, y=None, up=0.0, tilt=(0, 0), **model):
+    def add(self, name, transform, **components):
+        entity = {"name": name, "components": {"Transform": transform, **components}, "within": self.within}
+        self.entities.append(entity)
+        return entity
+
+    def group(self, name):
+        """An empty entity, where what it hangs from is, to keep others together"""
+        return self.add(name, dict(self.within["components"]["Transform"]) if self.within else {"position": [0, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1]})
+
+    @contextmanager
+    def inside(self, entity):
+        """What is put meanwhile hangs from this one; a name makes a new group"""
+        before = self.within
+        self.within = self.group(entity) if isinstance(entity, str) else entity
+        try:
+            yield self.within
+        finally:
+            self.within = before
+
+    def put(self, name, x, z, turn=0.0, size=1.0, y=None, up=0.0, tilt=(0, 0), called=None, **model):
         y = float(self.ground.at(x, z)) if y is None else y
         scale = [round(float(v), 3) for v in (size if isinstance(size, (list, tuple)) else [size] * 3)]
-        self.entities.append({"name": name.replace("_", " ").title(), "components": {
-            "Transform": {"position": [round(float(x), 3), round(y + up, 3), round(float(z), 3)],
-                          "rotation": [round(tilt[0], 2), round(math.degrees(turn), 2), round(tilt[1], 2)], "scale": scale},
-            "Model": {"path": f"{GAME}/models/{name}.glb", "static": True, **model}}})
+        return self.add(called or name.removesuffix("_far").replace("_", " ").title(), {
+            "position": [round(float(x), 3), round(y + up, 3), round(float(z), 3)],
+            "rotation": [round(tilt[0], 2), round(math.degrees(turn), 2), round(tilt[1], 2)], "scale": scale},
+            Model={"path": f"{GAME}/models/{name}.glb", "static": True, **model})
 
     def corners(self, x, z, turn, wide, deep, more=0.0):
         c, s, w, d = math.cos(turn), math.sin(turn), wide / 2 + more, deep / 2 + more
@@ -196,42 +220,50 @@ class Village:
     # ------------------------------------------------------------------------------------------------ what fills it
 
     def lamp(self, x, y, z, turn, shadows=False):
-        self.put("lantern", x, z, turn, y=y, size=1.25)
-        self.lights.append((x, y + 0.27, z, shadows))
+        lantern = self.put("lantern", x, z, turn, y=y, size=1.25)
+        lantern["components"]["Light"] = light((1.0, 0.62, 0.28), 1, 11, shadows, (0, 0.27, 0))  # as bright as the scene says
+        self.lights.append(lantern)
 
     def furnish(self):
+        self.homes = []  # the houses' entities
         for house in self.houses:
-            kind, x, y, z, turn, wide, deep = house
-            self.put(kind, x, z, turn, y=y)
-            if (OUT / f"models/core_{kind}.glb").exists():
-                self.put(f"core_{kind}", x, z, turn, y=y, occluder="always", impostor=False)
-            spots, rng = self.spots[kind], self.rng
-            for place, way in spots.get("lantern", []):
-                if kind in ("church", "inn", "hall", "manor") or rng.random() < 0.5:
-                    a, b, c, face = self.spot(house, place, way)
-                    self.put("bracket", a, c, face, y=b)
-                    self.lamp(a, b - 0.17, c, face, kind in ("inn", "hall"))
-            for place, way in spots.get("great_door", []):
+            with self.inside(self.buildings):
+                self.homes.append(self.put(house[0], house[1], house[3], house[4], y=house[2]))
+            with self.inside(self.homes[-1]):
+                self.furnish_one(house)
+
+    def furnish_one(self, house):
+        kind, x, y, z, turn, wide, deep = house
+        if (OUT / f"models/core_{kind}.glb").exists():
+            self.put(f"core_{kind}", x, z, turn, y=y, called="Occluder", occluder="always", impostor=False)
+        spots, rng = self.spots[kind], self.rng
+        for place, way in spots.get("lantern", []):
+            if kind in ("church", "inn", "hall", "manor") or rng.random() < 0.5:
                 a, b, c, face = self.spot(house, place, way)
-                self.put("great_door", a, c, face, y=b)
-            for place, _ in spots.get("smoke", []):
-                if rng.random() < 0.62:
-                    a, b, c, _ = self.spot(house, place, UP)
-                    self.smoke(a, b, c)
-            for place, _ in spots.get("fire", []):
+                with self.inside(self.put("bracket", a, c, face, y=b)):
+                    self.lamp(a, b - 0.17, c, face, kind in ("inn", "hall"))
+        for place, way in spots.get("great_door", []):
+            a, b, c, face = self.spot(house, place, way)
+            self.put("great_door", a, c, face, y=b)
+        for place, _ in spots.get("smoke", []):
+            if rng.random() < 0.62:
                 a, b, c, _ = self.spot(house, place, UP)
-                self.entities.append(light("Forge", (a, b, c), (1, 0.42, 0.12), 14, 11, True))
-            # Along the walls: barrels, crates, wood, and what grows there
-            doors = [self.spot(house, place, way) for place, way in spots.get("door", [])]
-            clear = lambda a, c, far: all(math.hypot(a - d[0], c - d[2]) > far for d in doors)
-            if kind != "church":
-                for _ in range(int(rng.integers(2, 6))):
-                    side, along = int(rng.integers(0, 4)), rng.uniform(-0.42, 0.42)
-                    front = side < 2
-                    lx, lz = (along * wide, deep / 2 + 0.42) if front else ((wide / 2 + 0.45) * (1 if side == 2 else -1), along * deep)
-                    a, _, c, face = self.spot(house, (lx, 0, lz), (0, 0, 1) if front else (np.sign(lx), 0, 0))
-                    if clear(a, c, 1.5):
-                        self.pile(a, c, face)
+                self.smoke(a, b, c)
+        for place, _ in spots.get("fire", []):
+            a, b, c, _ = self.spot(house, place, UP)
+            self.add("Forge", {"position": [round(float(v), 3) for v in (a, b, c)]}, Light=light((1, 0.42, 0.12), 14, 11, True))
+        # Along the walls: barrels, crates, wood, and what grows there
+        doors = [self.spot(house, place, way) for place, way in spots.get("door", [])]
+        clear = lambda a, c, far: all(math.hypot(a - d[0], c - d[2]) > far for d in doors)
+        if kind != "church":
+            for _ in range(int(rng.integers(2, 6))):
+                side, along = int(rng.integers(0, 4)), rng.uniform(-0.42, 0.42)
+                front = side < 2
+                lx, lz = (along * wide, deep / 2 + 0.42) if front else ((wide / 2 + 0.45) * (1 if side == 2 else -1), along * deep)
+                a, _, c, face = self.spot(house, (lx, 0, lz), (0, 0, 1) if front else (np.sign(lx), 0, 0))
+                if clear(a, c, 1.5):
+                    self.pile(a, c, face)
+        with self.inside("Plants"):
             for _ in range(int((wide + deep) * (0.8 if kind != "church" else 1.6))):
                 side, along = int(rng.integers(0, 4)), rng.uniform(-0.5, 0.5)
                 out = rng.uniform(0.2, 0.75)
@@ -269,32 +301,37 @@ class Village:
             self.put("spinning_wheel", x, z, face + 1.3)
 
     def smoke(self, x, y, z):
-        self.entities.append({"name": "Smoke", "components": {"Transform": {"position": [round(x, 3), round(y, 3), round(z, 3)]}, "ParticleEmitter": {
+        self.add("Smoke", {"position": [round(x, 3), round(y, 3), round(z, 3)]}, ParticleEmitter={
             "emitRate": 8, "particleLifetime": 7, "speed": 0.8, "speedVariance": 0.2, "spread": 0.10, "size": 0.42, "sizeDecay": -0.34,
             "gravity": [0.10, 0.02, 0.05], "startColor": [0.66, 0.66, 0.67, 0.30], "endColor": [0.62, 0.62, 0.63, 0], "additiveBlending": False,
             "maxParticles": 80, "lit": True, "texture": "textures/particles/smoke.png", "columns": 4, "rows": 1, "randomFrame": True,
-            "angleVariance": 180, "spinVariance": 14, "softness": 0.5, "sphereRadius": 0.1}}})
+            "angleVariance": 180, "spinVariance": 14, "softness": 0.5, "sphereRadius": 0.1})
 
     def plaza(self):
         rng = self.rng
-        self.put("well", 1.5, -1.0, 0.5)
-        self.taken.append(self.corners(1.5, -1.0, 0, 2.6, 2.6))
-        for k, (x, z, turn) in enumerate(((-7.0, 5.2, 2.5), (-3.4, 8.2, 2.9), (7.4, 5.0, -2.2), (8.6, -3.5, -1.4), (-8.6, -4.4, 1.1))):
-            self.put(f"stall_{'ab'[k % 2]}", x, z, turn)
-            self.taken.append(self.corners(x, z, turn, 3.4, 2.6))
-            c, s, y = math.cos(turn), math.sin(turn), float(self.ground.at(x, z))
-            goods = ["apple", "onion", "potato"]
-            for n in range(5):  # baskets on the counter, filled
-                a, d = -1.15 + n * 0.57, 0.38
-                px, pz = x + a * c + d * s, z - a * s + d * c
-                self.put("basket", px, pz, turn + rng.normal(0, 0.1), y=y + 0.84, size=1.15)
-                for _ in range(9):
-                    u, w = rng.uniform(-0.16, 0.16), rng.uniform(-0.09, 0.09)
-                    self.put(goods[(n + k) % 3], px + u * c + w * s, pz - u * s + w * c, rng.uniform(0, 6), y=y + 0.90 + rng.uniform(0, 0.06), size=1.1, tilt=(rng.uniform(-60, 60), 0))
-            self.pile(x + 2.1 * c - 0.5 * s, z - 2.1 * s - 0.5 * c, turn)
-        self.put("cart", 5.2, 9.4, 0.7)
-        for x, z in ((-11.5, 1.5), (0.5, 12.0), (11.2, -7.0), (-3.5, -11.0), (11.5, 6.0)):
-            self.post(x, z, math.atan2(-x, -z))
+        with self.inside(self.plaza_things):
+            self.put("well", 1.5, -1.0, 0.5)
+            self.taken.append(self.corners(1.5, -1.0, 0, 2.6, 2.6))
+            for k, (x, z, turn) in enumerate(((-7.0, 5.2, 2.5), (-3.4, 8.2, 2.9), (7.4, 5.0, -2.2), (8.6, -3.5, -1.4), (-8.6, -4.4, 1.1))):
+                stall = self.put(f"stall_{'ab'[k % 2]}", x, z, turn)
+                self.taken.append(self.corners(x, z, turn, 3.4, 2.6))
+                c, s, y = math.cos(turn), math.sin(turn), float(self.ground.at(x, z))
+                goods = ["apple", "onion", "potato"]
+                with self.inside(stall):
+                    for n in range(5):  # baskets on the counter, filled
+                        a, d = -1.15 + n * 0.57, 0.38
+                        px, pz = x + a * c + d * s, z - a * s + d * c
+                        basket = self.put("basket", px, pz, turn + rng.normal(0, 0.1), y=y + 0.84, size=1.15)
+                        for _ in range(9):
+                            u, w = rng.uniform(-0.16, 0.16), rng.uniform(-0.09, 0.09)
+                            with self.inside(basket):
+                                self.put(goods[(n + k) % 3], px + u * c + w * s, pz - u * s + w * c, rng.uniform(0, 6), y=y + 0.90 + rng.uniform(0, 0.06), size=1.1, tilt=(rng.uniform(-60, 60), 0))
+                    self.pile(x + 2.1 * c - 0.5 * s, z - 2.1 * s - 0.5 * c, turn)
+            self.put("cart", 5.2, 9.4, 0.7)
+            for x, z in ((-11.5, 1.5), (0.5, 12.0), (11.2, -7.0), (-3.5, -11.0), (11.5, 6.0)):
+                self.post(x, z, math.atan2(-x, -z))
+        with self.inside(self.roadside):
+            posts = self.group("Lamp Posts")
         for name, (half, line) in self.ground.lines.items():
             for k, n in enumerate(range(44, 230, 34)):
                 if n >= len(line) - 2:
@@ -302,15 +339,17 @@ class Village:
                 d = unit(line[n + 1] - line[n - 1])
                 out = np.array([-d[1], d[0]]) * (1 if k % 2 else -1)
                 x, z = line[n] + out * (half - 0.15)
-                self.post(x, z, math.atan2(-out[0], -out[1]))
+                with self.inside(posts):
+                    self.post(x, z, math.atan2(-out[0], -out[1]))
         for x, z, turn in ((-52, 16.6, 1.6), (30, -12.5, 1.9), (9.5, 52, 0.3)):
             if self.free(x, z, turn, 2.2, 4, 0.1, -1.5):
-                self.put("cart", x, z, turn)
+                with self.inside(self.roadside):
+                    self.put("cart", x, z, turn)
 
     def post(self, x, z, turn):
-        self.put("lamp_post", x, z, turn)
         y = float(self.ground.at(x, z))
-        self.lamp(x + math.sin(turn) * 0.66, y + 2.32, z + math.cos(turn) * 0.66, turn, True)
+        with self.inside(self.put("lamp_post", x, z, turn)):
+            self.lamp(x + math.sin(turn) * 0.66, y + 2.32, z + math.cos(turn) * 0.66, turn, True)
 
     def fences(self):
         """Along the streets where no house is, and around the gardens behind"""
@@ -327,6 +366,8 @@ class Village:
                 ya, yb = float(self.ground.at(*a)), float(self.ground.at(*b))
                 self.put(kinds[self.rng.integers(len(kinds))], a[0], a[1], turn, y=ya, tilt=(0, math.degrees(math.atan2(yb - ya, size))))
 
+        with self.inside(self.roadside):
+            walls = self.group("Walls and Fences")
         for name, (half, line) in self.ground.lines.items():
             if name == "church":
                 continue
@@ -334,30 +375,36 @@ class Village:
                 d = unit(np.gradient(line, axis=0))
                 beside = (line + np.stack([-d[:, 1], d[:, 0]], 1) * side * (half + 1.3))[::4]
                 far = np.hypot(beside[:, 0], beside[:, 1])
-                run(beside[(far > 40) & (far < 95)], ["low_wall_a", "low_wall_b"], 3.0)
-                run(beside[(far >= 95) & (far < 190)], ["fence_a", "fence_b"], 2.6, 0.06)
+                with self.inside(walls):
+                    run(beside[(far > 40) & (far < 95)], ["low_wall_a", "low_wall_b"], 3.0)
+                    run(beside[(far >= 95) & (far < 190)], ["fence_a", "fence_b"], 2.6, 0.06)
         x, z = CHURCH[:2]  # the churchyard
         yard = [(x - 3.4, z + 24), (x - 17, z + 22), (x - 21, z), (x - 17, z - 21), (x, z - 24), (x + 17, z - 21), (x + 21, z), (x + 17, z + 22), (x + 3.4, z + 24)]
-        run(curve(yard, 1.5), ["low_wall_a", "low_wall_b"], 3.0, 0)
-        for house in list(self.houses):
+        with self.inside(self.homes[0]), self.inside("Churchyard Wall"):
+            run(curve(yard, 1.5), ["low_wall_a", "low_wall_b"], 3.0, 0)
+        for house, home in zip(self.houses, self.homes):
             kind, x, y, z, turn, wide, deep = house
             if kind in COTTAGES and self.rng.random() < 0.8:
                 points = [self.spot(house, p, UP)[::2][:2] for p in ((-wide / 2 - 1.5, 0, -deep / 2 + 1), (-wide / 2 - 2.5, 0, -deep / 2 - 9), (wide / 2 + 2.5, 0, -deep / 2 - 9), (wide / 2 + 1.5, 0, -deep / 2 + 1))]
-                for a, b in zip(points, points[1:]):
-                    run([a, b], ["fence_a", "fence_b"], 2.6, 0.05)
-                if self.rng.random() < 0.5:
-                    a, _, c, _ = self.spot(house, (self.rng.uniform(-2, 2), 0, -deep / 2 - 5), UP)
-                    if self.free(a, c, 0, 3.4, 3.4):
-                        self.put("haystack", a, c, self.rng.uniform(0, 6), self.rng.uniform(0.75, 1.1))
-                        self.taken.append(self.corners(a, c, 0, 3.4, 3.4))
+                with self.inside(home), self.inside("Garden"):
+                    for a, b in zip(points, points[1:]):
+                        run([a, b], ["fence_a", "fence_b"], 2.6, 0.05)
+                    if self.rng.random() < 0.5:
+                        a, _, c, _ = self.spot(house, (self.rng.uniform(-2, 2), 0, -deep / 2 - 5), UP)
+                        if self.free(a, c, 0, 3.4, 3.4):
+                            self.put("haystack", a, c, self.rng.uniform(0, 6), self.rng.uniform(0.75, 1.1))
+                            self.taken.append(self.corners(a, c, 0, 3.4, 3.4))
 
     def trees(self):
         rng, placed = self.rng, []
+        with self.inside(self.plants):
+            among, woods, low = (self.group(name) for name in ("Village Trees", "Woods", "Bushes and Rocks"))
         far_enough = lambda x, z, gap: all((x - a) ** 2 + (z - b) ** 2 > gap * gap for a, b in placed)
 
         def tree(kind, x, z, size, near):
             name = kind if near else {"oak": "oak_far", "ash": "ash_far", "fir_a": "fir_far", "fir_b": "fir_far"}.get(kind, kind)
-            self.put(name, x, z, rng.uniform(0, 6.3), size, up=-0.12)
+            with self.inside(among if len(placed) < 34 else woods):
+                self.put(name, x, z, rng.uniform(0, 6.3), size, up=-0.12)
             placed.append((x, z))
         for x, z, kind, size in ((CHURCH[0] - 14, CHURCH[1] + 9, "yew", 2.3), (CHURCH[0] + 13, CHURCH[1] - 11, "oak", 0.72), (CHURCH[0] - 13, CHURCH[1] - 13, "ash", 2.6)):
             tree(kind, x, z, size, True)
@@ -388,7 +435,8 @@ class Village:
                 continue
             name, size = [("shrub_a", 1.1), ("shrub_b", 1.2), ("bush_a", 1.1), ("bush_b", 1.2), ("fern", 1.7), ("rock_a", 0.6), ("rock_b", 0.55), ("rock_c", 0.8), ("stump", 0.9)][
                 rng.choice(9, p=[0.2, 0.18, 0.14, 0.12, 0.14, 0.06, 0.06, 0.06, 0.04])]
-            self.put(name, x, z, rng.uniform(0, 6.3), size * rng.uniform(0.7, 1.4), up=-0.06)
+            with self.inside(low):
+                self.put(name, x, z, rng.uniform(0, 6.3), size * rng.uniform(0.7, 1.4), up=-0.06)
 
     # ------------------------------------------------------------------------------------------------ ground
 
@@ -438,8 +486,9 @@ class Village:
                 name = f"street_{i + 13:02}_{j + 13:02}"
                 mesh.write(name, {"cobbles": surface("cobblestone_floor_04", (0.62, 0.59, 0.55)), "water": {"color": (0.035, 0.032, 0.028), "roughness": 0.03}})
                 names.append(name)
-        for name in names:
-            self.put(name, 0, 0, y=0.0, impostor=False)
+        with self.inside(self.streets):
+            for name in names:
+                self.put(name, 0, 0, y=0.0, impostor=False)
         return len(names)
 
     def terrain(self):
@@ -522,6 +571,8 @@ class Village:
             "grading": {"contrast": 1.06, "saturation": 1.04, "temperature": 0.05 if not night else 0.0, "vignette": 0.12}}
         layer = lambda name, color, tile, rough: {"texture": f"{GAME}/textures/{name}_diff.jpg", "normalMap": f"{GAME}/textures/{name}_normal.jpg", "color": color, "tile": tile, "roughness": rough}
         x, z = -40.0, 9.5
+        for lantern in self.lights:
+            lantern["components"]["Light"]["intensity"] = 7.5 if night else 2.5
         entities = [
             {"name": "Camera", "components": {"Transform": {}, "Camera": {"active": True, "position": [x, round(float(self.ground.at(x, z)) + 1.75, 2), z], "yaw": -14, "pitch": 2, "fov": 60, "viewDistance": 700, "shadowDistance": 130, "moveSpeed": 5}}},
             {"name": "Sky", "components": {"Skybox": sky}}, {"name": "Moon" if night else "Sun", "components": {"Transform": {}, "Light": sun}},
@@ -529,15 +580,39 @@ class Village:
                 layer("leafy_grass", [0.62, 0.78, 0.45], 3.2, 0.95), layer("stony_dirt_path", [0.92, 0.95, 0.98], 2.4, 0.9),
                 layer("brown_mud_leaves_01", [0.58, 0.66, 0.68], 2.2, 0.85), layer("leafy_grass", [0.50, 0.48, 0.34], 4.1, 0.95)]}}},
             {"name": "Grass", "components": {"Transform": {}, "Grass": {"path": f"{GAME}/village.grass", "range": 85, "wind": 0.35, "windDirection": 70, "bladeWidth": 0.011}}},
-            *self.entities]
-        for k, (x, y, z, shadows) in enumerate(self.lights):
-            entities.append(light("Lantern Light", (x, y, z), (1.0, 0.62, 0.28), 7.5 if night else 2.5, 11, shadows))
+            *linked(self.entities, 5)]
         return {"format": "keep-scene", "version": 3, "entities": entities}
 
 
-def light(name, place, color, intensity, reach, shadows):
-    return {"name": name, "components": {"Transform": {"position": [round(float(v), 3) for v in place]}, "Light": {
-        "type": "point", "color": list(color), "intensity": intensity, "range": reach, "castShadows": shadows, "flicker": "torch", "flickerAmount": 0.25}}}
+def light(color, intensity, reach, shadows, place=(0, 0, 0)):
+    return {"type": "point", "position": list(place), "color": list(color), "intensity": intensity, "range": reach, "castShadows": shadows,
+            "flicker": "torch", "flickerAmount": 0.25}
+
+
+def linked(entities, first):
+    """As the scene's file has them, from place `first` of its list on: each with a name of its own among those that hang
+    from the same one, and where it is as seen from there"""
+    places = {id(entity): first + k for k, entity in enumerate(entities)}
+    key = lambda entity: (id(entity["within"]), entity["name"])
+    many, seen, made = Counter(map(key, entities)), Counter(), []
+    for entity in entities:
+        seen[key(entity)] += 1
+        name, components, parent = entity["name"], dict(entity["components"]), entity["within"]
+        if many[key(entity)] > 1:
+            name += f" {seen[key(entity)]:0{len(str(many[key(entity)]))}}"
+        if parent:
+            own = {"position": [0, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1]}
+            it, at = own | components["Transform"], own | parent["components"]["Transform"]
+            assert at["rotation"][0] == at["rotation"][2] == 0 and len(set(at["scale"])) == 1, "only what stands straight has others"
+            turn, size = math.radians(at["rotation"][1]), at["scale"][0]
+            x, y, z = (a - b for a, b in zip(it["position"], at["position"]))
+            c, s = math.cos(turn), math.sin(turn)
+            components["Parent"] = {"parent": places[id(parent)], "local": {
+                "position": [round(v / size, 5) for v in (x * c - z * s, y, x * s + z * c)],
+                "rotation": [it["rotation"][0], round(it["rotation"][1] - at["rotation"][1], 3), it["rotation"][2]],
+                "scale": [round(v / size, 5) for v in it["scale"]]}}
+        made.append({"name": name, "components": components})
+    return made
 
 
 SKY_TURN = 0.0

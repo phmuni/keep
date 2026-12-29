@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <functional>
+#include <initializer_list>
 #include <string>
 
 using testing::widgets::opened;
@@ -146,4 +147,31 @@ TEST_CASE(scene_explorer_draws_every_kind_of_row_in_its_place) {
     editor.setSceneFilter("");
     engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);
   });
+}
+// In a scene of hundreds, opening a group shows what hangs from it, and not all that is under that too
+TEST_CASE(scene_explorer_rows_start_closed_in_a_big_scene) {
+  std::string entities = R"({"name":"Group","components":{"Transform":{}}},
+      {"name":"Inner","components":{"Transform":{},"Parent":{"parent":0}}},
+      {"name":"Leaf","components":{"Transform":{},"Parent":{"parent":1}}})";
+  for (int i = 0; i < 200; ++i)
+    entities += R"(,{"name":"Thing","components":{"Transform":{},"Parent":{"parent":1}}})";
+  const std::string level =
+      writeScene(testing::tempDir("scene_explorer_big") + "/big.json", "\"entities\":[" + entities + "]");
+  engine.loadScene(level);
+  steps.until([&engine] { return !engine.isLoadingScene() && engine.find("Leaf").id() != -1; }, "the scene to load",
+              300);
+  steps.step(0, [&engine] {
+    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
+    engine.setWindowSize(1500, 1100);
+  });
+  steps.step(5, [] {});
+  auto row = [&engine, level](std::initializer_list<const char *> names) {
+    Path path{"Scene: big" + std::string(engine.editing().isSceneDirty(level) ? "  *" : "") + "###scene" +
+              std::to_string(sceneId(engine, level))};
+    for (const char *name : names)
+      path.push_back(std::string(name) + "###tree" + std::to_string(engine.find(name).id()));
+    return path;
+  };
+  toggle(steps, [row] { return row({"Group"}); }, true);
+  toggle(steps, [row] { return row({"Group", "Inner"}); }, true); // it was closed, or this would close it
 }

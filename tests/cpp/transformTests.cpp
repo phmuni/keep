@@ -74,3 +74,27 @@ TEST_CASE(child_of_a_pitched_parent_reads_clean_angles) {
   CHECK_EQ(placed.rotation.y, 0.0f);
   CHECK_EQ(placed.rotation.z, 0.0f);
 }
+
+// The order in which children follow is kept while nothing changes hands: when it does, all still follow in one frame
+TEST_CASE(transform_children_follow_in_one_frame_after_changing_parents) {
+  steps.step(0, [&engine] {
+    for (const char *name : {"A", "B", "C"})
+      engine.create(name);
+    engine.find("B").setParent(engine.find("A"));
+    engine.find("C").setParent(engine.find("B"));
+  });
+  steps.step(3, [&engine] { // the other way round: C has B, that has A
+    engine.find("C").setParent(GameEntity());
+    engine.find("B").setParent(GameEntity());
+    engine.find("A").setParent(engine.find("B"));
+    engine.find("B").setParent(engine.find("C"));
+    engine.find("C").setPosition({5, 0, 0});
+    engine.getSystemManager().getSystem<TransformSystem>().updateHierarchy(engine.getComponentManager());
+    CHECK_NEAR(engine.find("A").position().x, 5.0f, 1e-4f);
+    engine.find("B").destroy(); // and A with it
+    engine.create("D").setParent(engine.find("C"));
+    engine.find("C").setPosition({7, 0, 0});
+    engine.getSystemManager().getSystem<TransformSystem>().updateHierarchy(engine.getComponentManager());
+    CHECK_NEAR(engine.find("D").position().x, 2.0f, 1e-4f);
+  });
+}

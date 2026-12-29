@@ -229,7 +229,7 @@ void EditorUISystem::ExplorerList::drawEntity(Entity entity, int depth) {
   }
 
   ImGuiTreeNodeFlags flags = kRow;
-  if (depth > 0 || all.size() <= 200) // in a big scene the roots start closed, or thousands of rows would open
+  if (all.size() <= 200) // in a big scene every row starts closed, or opening a group would list all it has inside
     flags |= ImGuiTreeNodeFlags_DefaultOpen;
   if (!hasChildren)
     flags |= ImGuiTreeNodeFlags_Leaf;
