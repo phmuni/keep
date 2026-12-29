@@ -324,8 +324,10 @@ bool createDevice() {
     *feature.value = VK_TRUE;
   enabled.base.features.samplerAnisotropy = available.base.features.samplerAnisotropy;
   enabled.base.features.textureCompressionBC = available.base.features.textureCompressionBC;
+  enabled.base.features.depthClamp = available.base.features.depthClamp;
   enabled.v12.shaderFloat16 = available.v12.shaderFloat16;
   c.limits.compressedTextures = available.base.features.textureCompressionBC;
+  c.limits.depthClamp = available.base.features.depthClamp;
   c.limits.halfFloats = available.v12.shaderFloat16;
   if (available.base.features.samplerAnisotropy) {
     VkPhysicalDeviceProperties properties;

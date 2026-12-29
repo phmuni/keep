@@ -67,11 +67,12 @@ enum class Format : uint8_t {
   RG11B10F, // three small floats with no sign: HDR color in half the memory
   R32F,
   RGBA32F,
-  BC1,   // opaque color
-  BC3,   // color and alpha
-  BC5,   // two channels: normal maps
-  Depth, // 32-bit float, 0 near and 1 far
-  Screen // whatever the window's images are
+  BC1,     // opaque color
+  BC3,     // color and alpha
+  BC5,     // two channels: normal maps
+  Depth,   // 32-bit float, 0 near and 1 far
+  Depth16, // the same in 65536 steps and half the memory: shadow maps
+  Screen   // whatever the window's images are
 };
 
 enum class TextureKind : uint8_t { Flat, Array, Cube, CubeArray, Volume };

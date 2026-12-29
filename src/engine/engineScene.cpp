@@ -28,6 +28,7 @@
 #include "systems/render/particleSystem.h"
 #include "systems/render/renderSystem.h"
 #include "systems/render/resourceSystem.h"
+#include "systems/render/trailSystem.h"
 #include "systems/scene/navigationSystem.h"
 #include "systems/scene/saveData.h"
 #include "systems/scene/sceneSerializer.h"
@@ -81,9 +82,7 @@ bool Engine::loadGameLayer(std::string_view path) {
   }
   if (!m_editing.isTesting())
     m_editing.clearHistory();
-  auto &resources = m_systemManager.getSystem<ResourceSystem>();
-  m_systemManager.getSystem<RenderSystem>().prepareSceneShaders(m_componentManager, resources);
-  resources.logShaderCompileStats();
+  prepareShaders();
   return true;
 }
 
@@ -140,8 +139,9 @@ ReflectedComponent &Engine::addReflectedComponent(ReflectedComponent component) 
 // How long a frame during play may take opening the material files of an area on its way. The requests behind it wait
 constexpr double MATERIAL_FILES_BUDGET_MS = 1.0;
 
-// The first frames of a scene make what it is drawn with (shadows, pictures of what is far): the loading screen stays
-// over them, and the game's clock does not count how long they take
+// The first frames of a scene make what it is drawn with (shadows, pictures of what is far), and take longer than the
+// others: they are not shown. The loading screen stays over them, or without it the window keeps the picture it had
+// (see Engine::render); and the game's clock does not count how long they take.
 constexpr int SETTLING_FRAMES = 4;
 
 // What a worker thread does for a scene that is asked for: read the file, parse and check it
@@ -362,6 +362,14 @@ std::vector<int> Engine::noteOpenScenes() {
   return ids;
 }
 
+void Engine::prepareShaders() {
+  auto &resources = m_systemManager.getSystem<ResourceSystem>();
+  m_systemManager.getSystem<RenderSystem>().prepareSceneShaders(m_componentManager, resources);
+  m_systemManager.getSystem<ParticleSystem>().ensureShaders();
+  m_systemManager.getSystem<TrailSystem>().ensureShader();
+  resources.logShaderCompileStats();
+}
+
 void Engine::releaseClosedScenes() {
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
   auto &renderSystem = m_systemManager.getSystem<RenderSystem>();
@@ -560,6 +568,7 @@ void Engine::openPending(PendingScene request) {
     m_editing.forgetSavedScenes();
     m_streaming
         .applySceneWorld(); // the scene's own areas, before its script hears of the scene (the script's start wins)
+    m_systemManager.getSystem<RenderSystem>().renewShadowMaps();
     m_systemManager.getSystem<RenderSystem>().invalidateTemporalHistory();
   }
   if (!request.streamed)
@@ -585,8 +594,7 @@ void Engine::openPending(PendingScene request) {
     m_settling = SETTLING_FRAMES;
     m_systemManager.getSystem<TimeSystem>().settle(SETTLING_FRAMES);
   }
-  m_systemManager.getSystem<RenderSystem>().prepareSceneShaders(m_componentManager, resources);
-  resources.logShaderCompileStats();
+  prepareShaders();
 }
 
 void Engine::applyPendingScene() {

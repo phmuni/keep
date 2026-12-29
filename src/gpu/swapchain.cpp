@@ -205,7 +205,16 @@ void setVsync(bool enabled) {
   c.vsync = enabled;
 }
 
-void setPresenting(bool enabled) { context().presenting = enabled; }
+void setPresenting(bool enabled) {
+  Context &c = context();
+  if (enabled && !c.presenting && c.surface && c.offscreen) { // what stood for the window's image is as large as it
+    destroy(c.offscreen);
+    c.offscreen = {};
+  }
+  c.presenting = enabled;
+}
+
+bool isPresenting() { return context().presenting; }
 
 glm::ivec2 screenSize() {
   const Context &c = context();

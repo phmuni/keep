@@ -154,6 +154,8 @@ public:
   }
   // The player's: how detailed the shadows are, and how bright the finished picture is shown (see GameGraphics)
   void setShadowQuality(ShadowQuality quality);
+  // A new scene: lets go of the maps that only some need (for what moves, for a zoom, for lamps), until it does
+  void renewShadowMaps();
   ShadowQuality shadowQuality() const { return m_renderer.shadowQuality(); }
   void setBrightness(float brightness) {
     m_brightness = brightness > 0.0f ? std::clamp(brightness, kMinBrightness, kMaxBrightness) : 1.0f; // NaN too
@@ -350,7 +352,8 @@ public:
   int getSunShadowUpdates() const { return m_sunShadowUpdates; }
 
 private:
-  class Frame; // one drawing of the scene, see renderFrame.h
+  void forgetShadowMaps(); // they were made again
+  class Frame;             // one drawing of the scene, see renderFrame.h
   struct ProbeCapture;
 
   Renderer m_renderer;

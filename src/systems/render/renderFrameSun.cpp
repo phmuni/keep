@@ -42,11 +42,21 @@ constexpr int kWideTurn = 3;      // frames: they have their turn at least this 
 constexpr float kCut = 2.0f;      // the camera moved farther than this in a frame: a cut
 constexpr int kZoomEnds = 6;      // frames without a change: then all are drawn as they should be
 constexpr float kBias = 0.0005f;  // of what a cascade covers along the light
+constexpr float kDrifted = 0.15f; // of a map's depth: then it is made again around the camera, before it has to be
+
+// What can cast into a map that `matrix` draws: also what is before its near end, toward the sun, where the GPU draws
+// it at that end
+Frustum castersOf(const glm::mat4 &matrix) {
+  Frustum casting(matrix);
+  if (gpu::limits().depthClamp)
+    casting.planes[4] = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+  return casting;
+}
 
 Shader makeShadowTilesShader() {
   Shader shader("fullscreen.vert", "shadowTiles.frag");
   gpu::PipelineDesc desc;
-  desc.depth = gpu::Format::Depth;
+  desc.depth = kSunShadowFormat;
   shader.prepare(desc);
   return shader;
 }
@@ -91,7 +101,7 @@ struct RenderSystem::Frame::SunCascade {
   // All a map can hold around what it needs: what a model whose shader takes it elsewhere is left out by
   Frustum whole() const {
     const glm::ivec2 from = needed.from - (glm::ivec2(ShadowGrid::kStored) - needed.size()) / 2;
-    return Frustum(grid.matrix(from, glm::vec2(ShadowGrid::kStored)));
+    return castersOf(grid.matrix(from, glm::vec2(ShadowGrid::kStored)));
   }
 };
 
@@ -147,7 +157,7 @@ void RenderSystem::Frame::drawSunTiles(SunCascade &cascade, const std::vector<Ti
       gpu::setDepth(gpu::Compare::LessEqual, true);
       drawCasters(
           cascade.grid.matrix(page, glm::vec2(ShadowGrid::kStored)),
-          Frustum(cascade.grid.matrix(part.from, part.size())), eye,
+          castersOf(cascade.grid.matrix(part.from, part.size())), eye,
           [&](const ShadowCaster &) { return cascade.texel; }, Casting::Still, &whole);
     });
     cascade.map->tiles.drawn(rect);
@@ -161,7 +171,7 @@ void RenderSystem::Frame::drawSunTiles(SunCascade &cascade, const std::vector<Ti
 void RenderSystem::Frame::drawMovingShadows(SunCascade &cascade) {
   constexpr int kStored = ShadowGrid::kStored;
   SunShadowMap &map = *cascade.map;
-  Frustum casting(cascade.grid.matrix(cascade.needed.from, cascade.needed.size()));
+  Frustum casting = castersOf(cascade.grid.matrix(cascade.needed.from, cascade.needed.size()));
   casting.keepCastersInto(cascade.corners, cascade.grid.light, cascade.margin);
   const Frustum whole = cascade.whole();
 
@@ -216,7 +226,7 @@ void RenderSystem::Frame::drawMovingShadows(SunCascade &cascade) {
     ShadowTiles::forEachPart(cascade.needed,
                              [&](const TileRect &part, const glm::ivec2 &page, const glm::ivec2 &place) {
                                onlyTiles(part, place, tileSize);
-                               Frustum seen(cascade.grid.matrix(part.from, part.size()));
+                               Frustum seen = castersOf(cascade.grid.matrix(part.from, part.size()));
                                seen.keepCastersInto(cascade.corners, cascade.grid.light, cascade.margin);
                                drawCasters(
                                    cascade.grid.matrix(page, glm::vec2(kStored)), seen, eye,
@@ -231,7 +241,7 @@ void RenderSystem::Frame::drawMovingShadows(SunCascade &cascade) {
 void RenderSystem::Frame::drawWholeCascade(SunCascade &cascade) {
   const bool other = sunShadow.maps == renderer.movingSunShadows();
   const glm::ivec2 from = cascade.needed.from;
-  Frustum casting(cascade.grid.matrix(from, cascade.needed.size()));
+  Frustum casting = castersOf(cascade.grid.matrix(from, cascade.needed.size()));
   casting.keepCastersInto(cascade.corners, cascade.grid.light, cascade.margin);
   const Frustum whole = cascade.whole();
   renderer.beginSunShadow(other ? cascade.index : cascade.map->layer, other, false);
@@ -320,6 +330,17 @@ void RenderSystem::Frame::followSun(const glm::vec3 &light, const SunCascade *wi
       furthest = kMostTurned; // before what the sun's turn asks for
       next = i;
       zoomed = true;
+    }
+  }
+  // The camera went far along the light (see ShadowGrid::placeDepth): before what the sun's turn asks for, which can go
+  // on for ever
+  float drifted = kDrifted;
+  for (int i = 0; !zoomed && i < EngineConfig::SHADOW_CASCADES; ++i) {
+    const float drift = follows[i] ? 0.0f : system.m_sunShadowMaps[i].grid.drift(eye);
+    if (drift > drifted) {
+      drifted = drift;
+      furthest = kMostTurned;
+      next = i;
     }
   }
   // Those of the wide view, after the ones that are seen, and not when one of these is about to be drawn at once
@@ -418,8 +439,9 @@ void RenderSystem::Frame::drawTurnedCasters(const SunCascade &seen, float reach)
   ShadowTiles::forEachPart(turn.area, [&](const TileRect &part, const glm::ivec2 &page, const glm::ivec2 &place) {
     onlyTiles(part, place, tileSize);
     drawCasters(
-        cascade.grid.matrix(page, glm::vec2(ShadowGrid::kStored)), Frustum(cascade.grid.matrix(part.from, part.size())),
-        eye, [&](const ShadowCaster &) { return cascade.texel; }, begins ? Casting::PickedAndGround : Casting::Picked,
+        cascade.grid.matrix(page, glm::vec2(ShadowGrid::kStored)),
+        castersOf(cascade.grid.matrix(part.from, part.size())), eye,
+        [&](const ShadowCaster &) { return cascade.texel; }, begins ? Casting::PickedAndGround : Casting::Picked,
         &whole);
   });
   gpu::endPass();

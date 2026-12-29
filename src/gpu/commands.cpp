@@ -163,7 +163,7 @@ void beginPass(const PassDesc &pass) {
   c.pass.rowsDown = entry->rowsDown;
   for (size_t i = 0; i < colors.size(); ++i)
     c.pass.formats.colors[i] = descOf(pass.colors[i].texture).format;
-  c.pass.formats.depth = c.pass.hasDepth ? Format::Depth : Format::None;
+  c.pass.formats.depth = c.pass.hasDepth ? descOf(pass.depth.texture).format : Format::None;
   c.pass.formats.samples = entry->desc.samples;
   c.pass.size = {std::max(entry->desc.width >> first.level, 1), std::max(entry->desc.height >> first.level, 1)};
   recordBarriers(c.commands, before);

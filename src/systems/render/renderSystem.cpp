@@ -746,8 +746,9 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
   // The passes a shader may draw in: the scene's, the depth alone (shadows, the prepass), the prepass that keeps the
   // surfaces too, and the TAA's of what moved
   const gpu::PipelineDesc scene = m_renderer.postProcess().sceneFormats();
-  gpu::PipelineDesc depth, surfaces, motion;
-  depth.depth = surfaces.depth = gpu::Format::Depth;
+  gpu::PipelineDesc depth, sun, surfaces, motion;
+  depth.depth = surfaces.depth = gpu::Format::Depth; // (a lamp's shadows too)
+  sun.depth = kSunShadowFormat;
   surfaces.colors[0] = gpu::Format::RGBA16F;
   motion.colors[0] = gpu::Format::RG16F;
   bool reflections = false, air = false, panorama = false;
@@ -799,6 +800,7 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
     };
     const CustomShader *custom = resourceSystem.customShader(surface);
     prepare(shaderOf(SurfacePass::Depth), depth);
+    prepare(shaderOf(SurfacePass::Depth), sun);
     if (m_taaEnabled)
       prepare(shaderOf(SurfacePass::Motion), motion);
     if (blends) {
@@ -840,6 +842,7 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
     };
     prepare(shaderOf(SceneShader::Terrain), scene);
     prepare(shaderOf(SceneShader::TerrainDepth), depth);
+    prepare(shaderOf(SceneShader::TerrainDepth), sun);
     if (reflections)
       prepare(shaderOf(SceneShader::TerrainPrepass), prepass);
   }
@@ -886,6 +889,15 @@ void RenderSystem::setShadowQuality(ShadowQuality quality) {
   if (quality == m_renderer.shadowQuality())
     return;
   m_renderer.setShadowQuality(quality);
+  forgetShadowMaps();
+}
+
+void RenderSystem::renewShadowMaps() {
+  m_renderer.renewShadowMaps();
+  forgetShadowMaps();
+}
+
+void RenderSystem::forgetShadowMaps() {
   resetCaches(); // the new maps show nothing yet
   int layer = 0; // and there are fewer of them, without those of a wide view
   for (SunShadowMap &map : m_sunShadowMaps)

@@ -32,6 +32,7 @@ struct ShadowGrid {
   // Puts what is around `eye` within its depth: moved only when that has gone far from the middle, as all is then drawn
   // again. `before` is the last frame's grid.
   void placeDepth(const glm::vec3 &eye, float reach, const ShadowGrid &before);
+  float drift(const glm::vec3 &eye) const; // how far it is from the middle of its depth, 1 being all of it
 
   glm::vec2 at(const glm::vec3 &world) const { return glm::vec2(glm::dot(world, right), glm::dot(world, up)) / tile; }
   TileRect around(const glm::vec3 &center, float radius) const;

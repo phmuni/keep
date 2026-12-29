@@ -123,6 +123,8 @@ VkPipeline makeGraphics(const PipelineEntry &entry) {
   VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
   raster.polygonMode = VK_POLYGON_MODE_FILL;
   raster.lineWidth = 1.0f;
+  // (a shadow map holds little depth: what casts from before it still does)
+  raster.depthClampEnable = desc.depth == Format::Depth16 && limits().depthClamp;
   VkPipelineMultisampleStateCreateInfo samples{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
   samples.rasterizationSamples = static_cast<VkSampleCountFlagBits>(desc.samples);
   samples.alphaToCoverageEnable = desc.alphaToCoverage;
@@ -143,7 +145,9 @@ VkPipeline makeGraphics(const PipelineEntry &entry) {
   VkPipelineRenderingCreateInfo targets{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
   targets.colorAttachmentCount = static_cast<uint32_t>(entry.formats.size());
   targets.pColorAttachmentFormats = entry.formats.data();
-  targets.depthAttachmentFormat = desc.depth == Format::None ? VK_FORMAT_UNDEFINED : VK_FORMAT_D32_SFLOAT;
+  targets.depthAttachmentFormat = desc.depth == Format::None      ? VK_FORMAT_UNDEFINED
+                                  : desc.depth == Format::Depth16 ? VK_FORMAT_D16_UNORM
+                                                                  : VK_FORMAT_D32_SFLOAT;
 
   VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
   info.pNext = &targets;

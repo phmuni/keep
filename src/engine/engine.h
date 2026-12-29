@@ -600,6 +600,7 @@ private:
   // frame after streaming, or at once when there is nothing to wait for
   Entity m_teleportEntity = -1;
   int m_settling = 0;              // for how many more frames the scene that opened is in its first ones
+  bool m_unseen = false;           // this frame is one of those, and is not shown
   bool m_sceneCame = false;        // this frame
   bool m_lastLoadStreamed = false; // the last scene that came is an area loaded by distance during play
   bool m_holdingStartup = false;   // scene startup or editor Play waiting for focus's areas to load
@@ -760,6 +761,7 @@ private:
   std::vector<int> noteOpenScenes(); // their ids
   // Frees what the scenes that closed used and nothing does now, when nothing could bring it back or is about to need
   // it
+  void prepareShaders(); // those of what there is, ahead of drawing it
   void releaseClosedScenes();
   // Destroys the open scene's entities the save slot says the game destroyed (-1: every open scene) and, with
   // `restore`, gives the others back what the slot keeps of them (GameSave::restoreScene); only while the game runs,

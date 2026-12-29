@@ -184,10 +184,17 @@ bool TrailSystem::anyVisible() {
   return any;
 }
 
-void TrailSystem::draw(Renderer &renderer, uint64_t pass, const View &view) {
-  if (!m_shader)
+void TrailSystem::ensureShader() {
+  bool any = m_shader.has_value();
+  if (!any)
+    m_componentManager.forEachComponent<Trail>([&](Entity, Trail &) { any = true; });
+  if (any && !m_shader)
     m_shader.emplace("trail.vert", "trail.frag");
-  if (!m_shader->isValid())
+}
+
+void TrailSystem::draw(Renderer &renderer, uint64_t pass, const View &view) {
+  ensureShader();
+  if (!m_shader || !m_shader->isValid())
     return;
   gpu::setCulling(false);
   std::vector<Section> ribbon;

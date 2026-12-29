@@ -405,6 +405,7 @@ void Engine::updateScenes() {
   const bool loadingScene = isLoadingScene();
   auto &loadingScreen = m_systemManager.getSystem<LoadingScreen>();
   const bool settling = m_settling > 0 && loadingScreen.isShown(); // (it does not come up for this)
+  m_unseen = m_settling > 0 && !settling;
   m_settling = std::max(m_settling - 1, 0);
   loadingScreen.update(timeSystem.getUnscaledDeltaTime(),
                        loadingScene || settling || (isHoldingForAreas() && !m_editing.isFrozen()),
@@ -661,6 +662,7 @@ void Engine::render() {
   updateLightingBake();
   updateFarModels();
   m_graphics.beginFrame();
+  gpu::setPresenting(!m_benchmark && !m_unseen);
   {
     // Its GPU time runs from the first command of the frame to the last one before the swap
     PROFILE_GPU("render");

@@ -143,13 +143,16 @@ Options, `"graphics": { "shadowQuality": "low" }` in `project.json`.
 
 | | Sun, each of 3 maps | Lamp, each of 6 faces | Video memory, with lamps |
 | --- | --- | --- | --- |
-| Low | 1024 x 1024 | 256 x 256 | 32 MB |
-| Medium | 2048 x 2048 | 512 x 512 | 129 MB |
-| High | 4096 x 4096 | 1024 x 1024 | 516 MB |
+| Low | 1024 x 1024 | 256 x 256 | 22 MB |
+| Medium | 2048 x 2048 | 512 x 512 | 89 MB |
+| High | 4096 x 4096 | 1024 x 1024 | 354 MB |
 
 Up to 16 lamps cast shadows at a time, the most important to the view; the others light without them. The memory above is
 for up to eight: with more the lamps' part doubles. Once something moves in the sun, or near a lamp, its maps take as
-much again.
+much again, until another scene replaces this one.
+
+However far toward the sun something stands, as a mountain with the sun low, its shadow reaches what the camera sees (on a
+GPU without depth clamping, from up to about 500 m).
 
 While the game plays, the lamps' shadows are made little by little where nobody can tell: slots left over go to the lamps
 near the camera and out of view, so their shadows are ready when it turns to them, and a lamp already seen without a
@@ -161,8 +164,8 @@ character, a door) is drawn each frame over a copy of the tiles it is in, and th
 it is the same, by the faces of its cube. While the camera zooms (its field
 of view changes) the sun's maps go on being used as long as they cover what is seen, and finer ones are made over the
 next frames. The maps of the view it zoomed in from are kept meanwhile, as they should be, so aiming and coming back,
-gradually or at once, as with a sniper's scope, costs no long frame. The first zoom takes the memory for them: 15 MB
-at Low, 61 MB at Medium and 243 MB at High, until the quality changes. A cut to a view wider than any before it, or to
+gradually or at once, as with a sniper's scope, costs no long frame. The first zoom takes the memory for them: 8 MB
+at Low, 30 MB at Medium and 122 MB at High, until another scene replaces this one. A cut to a view wider than any before it, or to
 another place, still draws the maps whole in that frame. Lamps that come into view as it zooms out at once get their
 shadows one a frame.
 

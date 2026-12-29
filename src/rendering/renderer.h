@@ -25,6 +25,8 @@ struct RenderStats {
   int occlusionCulled = 0; // models hidden behind others and so not drawn by the camera's passes (see RenderSystem)
 };
 
+constexpr gpu::Format kSunShadowFormat = gpu::Format::Depth16, kLampShadowFormat = gpu::Format::Depth;
+
 class Renderer {
 public:
   // After gpu::start(). Before it, the settings below only wait for the targets to be made.
@@ -89,6 +91,7 @@ public:
   gpu::Texture movingPointShadows() const { return m_movingPointShadows; }
   // How large the maps are. Another quality makes them again, empty: RenderSystem::setShadowQuality has them drawn.
   void setShadowQuality(ShadowQuality quality);
+  void renewShadowMaps(); // all of them, without those that are made when needed
   ShadowQuality shadowQuality() const { return m_shadowQuality; }
   // The slots' cube array; none before a light has cast a shadow
   gpu::Texture pointShadows() const { return m_pointShadows; }

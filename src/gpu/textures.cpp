@@ -43,6 +43,8 @@ FormatInfo infoOf(Format format) {
     return {VK_FORMAT_BC5_UNORM_BLOCK, 16, true};
   case Format::Depth:
     return {VK_FORMAT_D32_SFLOAT, 4};
+  case Format::Depth16:
+    return {VK_FORMAT_D16_UNORM, 2};
   case Format::Screen:
     return {VK_FORMAT_UNDEFINED, 4}; // known once there is a window
   }
@@ -367,7 +369,7 @@ size_t bytesOf(Format format, int width, int height) {
 }
 
 bool isCompressed(Format format) { return infoOf(format).compressed; }
-bool isDepth(Format format) { return format == Format::Depth; }
+bool isDepth(Format format) { return format == Format::Depth || format == Format::Depth16; }
 bool isWritable(Format format) {
   VkFormatProperties properties;
   vkGetPhysicalDeviceFormatProperties(context().physical, vulkanFormat(format), &properties);

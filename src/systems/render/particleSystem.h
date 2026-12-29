@@ -66,11 +66,15 @@ public:
   // the scene's or of the display's particles are drawn together, the farthest first; those that only add need no
   // order.
   void draw(Renderer &renderer, const View &view, Stage stage);
+  // Compiles the shaders the emitters there are will need, ahead of the first particle
+  void ensureShaders();
 
 private:
   ComponentManager &m_componentManager;
   // Made when first needed: the soft discs that add their color, and all others by the stage they are drawn in
   std::optional<Shader> m_shader, m_pictureShaders[3];
+  const Shader &plainShader();
+  const Shader &pictureShader(Stage stage);
   struct Picture {
     gpu::Texture texture;
     bool used = false;

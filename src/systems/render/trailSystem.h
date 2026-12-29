@@ -25,6 +25,7 @@ public:
     float pixel = 0.0f; // the height of one, in world units at a distance of 1
   };
   // In the open pass, given `pass` (the address of its shaders::FrameData)
+  void ensureShader(); // compiles it, if there are trails, ahead of the first one drawn
   void draw(Renderer &renderer, uint64_t pass, const View &view);
 
 private:

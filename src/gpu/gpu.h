@@ -70,6 +70,7 @@ struct Limits {
   int sampleCounts = 1; // the counts of samples a target can have, color and depth together: a bit each (1, 2, 4, 8)
   float maxAnisotropy = 1.0f;
   bool compressedTextures = false; // BC1, BC3 and BC5
+  bool depthClamp = false;         // what is before or past a target's depth is drawn at its end (Depth16 ones)
   bool halfFloats = false;         // 16-bit arithmetic in shaders (HALF_FLOATS is defined for them)
 };
 const Limits &limits();
@@ -95,6 +96,7 @@ bool isDone(uint64_t work);
 void setVsync(bool enabled);
 // Off: frames are drawn but not shown, so they do not wait for the display either (benchmarks)
 void setPresenting(bool enabled);
+bool isPresenting();
 // The image this frame shows, at the window's size in pixels. Without a window or while not presenting, a texture of
 // the same format.
 Texture screen();

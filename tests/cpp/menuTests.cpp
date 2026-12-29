@@ -8,6 +8,7 @@
 #include "engine/pauseMenu.h"
 #include "engine/playerSettings.h"
 #include "foundation/config.h"
+#include "gpu/gpu.h"
 #include "scripting/scriptSystem.h"
 #include "systems/app/inputSystem.h"
 #include "systems/scene/saveData.h"
@@ -16,6 +17,7 @@
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Elements/ElementFormControl.h>
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <memory>
 #include <sol/sol.hpp>
 #include <string>
@@ -355,6 +357,40 @@ TEST_CASE(loading_screen_delay_and_off) {
   });
   steps.until([game]() { return !game->isLoadingScene(); }, "the scene to load again", 300);
   steps.step(2, [screen] { CHECK(!screen->isShown()); });
+}
+
+// The first frames of a scene, which make its shadows and pictures, are not shown: the window keeps the picture it had.
+// With the loading screen over them they are, for it goes on.
+TEST_CASE(first_frames_of_a_scene_are_not_shown) {
+  static constexpr int kFirst = 4;
+  Engine *game = &engine;
+  const auto shown = std::make_shared<std::vector<bool>>(); // of each frame since the scene was asked for
+  const auto count = [&steps, shown]() {
+    for (int i = 0; i < 12; ++i)
+      steps.step(1, [shown]() { shown->push_back(gpu::isPresenting()); });
+  };
+  steps.step(10, [game]() {
+    CHECK(gpu::isPresenting());
+    game->loadScene(kScene);
+  });
+  count();
+  steps.step(0, [game, shown]() {
+    CHECK_EQ(std::count(shown->begin(), shown->end(), false), kFirst);
+    CHECK(std::is_sorted(std::find(shown->begin(), shown->end(), false), shown->end())); // one after the other
+    CHECK(shown->back());
+    shown->clear();
+    LoadingScreenOptions options;
+    options.document = kLoading;
+    options.delay = 0.0f;
+    options.minimumTime = 10.0f;
+    game->ui().loadingScreen(options);
+    LoadingScreen &screen = game->getSystemManager().getSystem<LoadingScreen>();
+    screen.update(0.1f, true, 0.0f); // as while the scene is read, which takes no time in a test
+    CHECK(screen.isShown());
+    game->loadScene(kScene);
+  });
+  count();
+  steps.step(0, [shown]() { CHECK_EQ(std::count(shown->begin(), shown->end(), false), 0); });
 }
 
 // A loading document that is not there leaves the screen off, with a warning

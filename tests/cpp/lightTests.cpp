@@ -9,6 +9,8 @@
 #include "describe.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
+#include "gpu/gpu.h"
+#include "picture.h"
 #include "rendering/clusteredLights.h"
 #include "systems/app/cameraSystem.h"
 #include "systems/render/lightSystem.h"
@@ -1075,6 +1077,101 @@ TEST_CASE(light_sun_shadows_are_ready_after_a_quick_scope) {
       CHECK(scene->apart(name, name + "Exact") < 0.004f);
     });
   }
+}
+
+// The maps have depth for so far along the light around the camera. One that goes far that way, as in a long fall, has
+// them made again little by little on the way, not all at once where it ends.
+namespace {
+// `turn`: of the sun, in degrees a frame
+void checkLongFall(Engine &engine, testing::Steps &steps, float turn) {
+  static constexpr int kFrames = 400;
+  auto &render = engine.getSystemManager().getSystem<RenderSystem>();
+  const auto most = std::make_shared<int>(0), all = std::make_shared<int>(0);
+  const auto at = [&engine](int frame) {
+    const float y = 5.0f - 2.0f * static_cast<float>(frame);
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0, y, 0), glm::vec3(0, y - 2.0f, -10));
+  };
+  steps.step(0, [&engine, &render, at]() {
+    engine.setWindowSize(640, 360);
+    engine.entities()
+        .create("Sun")
+        .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
+        .withLight(Light::directional(glm::vec3(0.0f, -1.0f, 0.0f)))
+        .build();
+    engine.create("Shaft", Desc("models/box/box.obj").at(0, -400, -12).size(4, 900, 1));
+    at(0);
+    render.setLazyShadows(true);
+  });
+  steps.step(30, []() {});
+  for (int i = 1; i <= kFrames; ++i)
+    steps.step(1, [&engine, &render, at, most, all, i, turn]() {
+      if (i > 1) {
+        *most = std::max(*most, render.getSunShadowUpdates());
+        *all += render.getSunShadowUpdates();
+      }
+      at(i);
+      engine.find("Sun").setRotation({0.0f, 0.0f, turn * static_cast<float>(i)});
+    });
+  steps.step(0, [most, all]() {
+    CHECK(*all > 0);
+    CHECK(*most <= 1);
+  });
+}
+} // namespace
+
+TEST_CASE(light_sun_shadows_follow_a_long_fall) { checkLongFall(engine, steps, 0.0f); }
+TEST_CASE(light_sun_shadows_follow_a_long_fall_while_the_sun_turns) { checkLongFall(engine, steps, 0.005f); }
+
+// What stands farther toward the sun than the maps have depth for casts its shadow all the same
+TEST_CASE(light_sun_shadows_of_what_is_far_toward_the_sun) {
+  const std::string dir = testing::tempDir("light_far_caster");
+  const glm::vec3 light = glm::normalize(glm::vec3(1.0f, -0.4f, 0.0f));
+  steps.step(0, [&engine, light]() {
+    makeFloor(engine);
+    engine.entities()
+        .create("Sun")
+        .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
+        .withLight(Light::directional(light))
+        .build();
+    aimCamera(engine, {0, 6, 8}, {0, 0, 0});
+  });
+  steps.step(10, [&engine, dir]() { engine.captureScreenshot(dir + "/lit.bmp", 0.0f, false); });
+  steps.step(2, [&engine, light]() {
+    const glm::vec3 far = light * -900.0f;
+    engine.create("Peak", Desc("models/box/box.obj").at(far.x, far.y, far.z).size(20, 20, 20));
+  });
+  steps.step(10, [&engine, dir]() { engine.captureScreenshot(dir + "/shaded.bmp", 0.0f, false); });
+  steps.step(2, [dir]() {
+    if (!gpu::limits().depthClamp)
+      return; // such a GPU has as much depth as it has
+    const float lit = readPicture(dir + "/lit.bmp").brightness(0.5f, 0.5f);
+    CHECK(lit > 20.0f);
+    CHECK(readPicture(dir + "/shaded.bmp").brightness(0.5f, 0.5f) < lit * 0.8f);
+  });
+}
+
+// The maps that only some scenes need, for what moves, go with the scene that needed them
+TEST_CASE(light_shadow_maps_for_what_moves_go_with_the_scene) {
+  const Renderer &renderer = engine.getSystemManager().getSystem<RenderSystem>().getRenderer();
+  steps.step(0, [&engine]() {
+    engine.entities()
+        .create("Sun")
+        .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
+        .withLight(Light::directional(glm::vec3(0.3f, -1.0f, 0.0f)))
+        .build();
+    engine.create("Mover", Desc("models/box/box.obj").at(0, 1, 0));
+  });
+  for (int i = 0; i < 4; ++i)
+    steps.step(2, [&engine, i]() { engine.find("Mover").setPosition({0.1f * static_cast<float>(i), 1, 0}); });
+  steps.step(1, [&engine, &renderer]() {
+    CHECK(static_cast<bool>(renderer.movingSunShadows()));
+    engine.loadScene("../tests/fixtures/loading_scene.json");
+  });
+  steps.step(8, [&engine, &renderer]() {
+    CHECK(engine.find("Mover").id() == -1);
+    CHECK(static_cast<bool>(renderer.sunShadows()));
+    CHECK(!renderer.movingSunShadows());
+  });
 }
 
 // The kept shadows are told apart by what casts them and where, together: two different things that change places are

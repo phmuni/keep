@@ -379,6 +379,36 @@ bool ParticleSystem::isPlain(const ParticleEmitter &emitter) {
   return emitter.texture.empty() && emitter.additiveBlending && !(emitter.softness > 0.0f) && !emitter.inScene();
 }
 
+const Shader &ParticleSystem::plainShader() {
+  if (!m_shader)
+    m_shader.emplace("particle.vert", "particle.frag");
+  return *m_shader;
+}
+
+const Shader &ParticleSystem::pictureShader(Stage stage) {
+  std::optional<Shader> &shader = m_pictureShaders[static_cast<size_t>(stage)];
+  if (!shader)
+    shader.emplace("particle.vert", "particle.frag",
+                   stage == Stage::Scene     ? "#define PICTURES\n#define SCENE\n#define READS_DEPTH\n"
+                   : stage == Stage::Display ? "#define PICTURES\n"
+                                             : "#define PICTURES\n#define READS_DEPTH\n");
+  return *shader;
+}
+
+void ParticleSystem::ensureShaders() {
+  bool plain = false, sorted = false; // (see draw: one that covers what is behind it takes the plain ones with it)
+  m_componentManager.forEachComponent<ParticleEmitter>([&](Entity, const ParticleEmitter &emitter) {
+    if (isPlain(emitter)) {
+      plain = true;
+      return;
+    }
+    sorted = sorted || (!emitter.inScene() && !emitter.additiveBlending);
+    pictureShader(emitter.inScene() ? Stage::Scene : emitter.softness > 0.0f ? Stage::SoftDisplay : Stage::Display);
+  });
+  if (plain && !sorted)
+    plainShader();
+}
+
 void ParticleSystem::draw(Renderer &renderer, const View &view, Stage stage) {
   shaders::ParticlePush push;
   push.pass = view.pass;
@@ -407,9 +437,8 @@ void ParticleSystem::drawPlain(Renderer &renderer, shaders::ParticlePush push, u
     most += isPlain(*emitter) ? emitter->particles.size() : 0;
   if (most == 0)
     return;
-  if (!m_shader)
-    m_shader.emplace("particle.vert", "particle.frag");
-  if (!m_shader->isValid())
+  const Shader &shader = plainShader();
+  if (!shader.isValid())
     return;
   const gpu::Slice slice = gpu::allocate(most * sizeof(shaders::Particle));
   auto *particles = static_cast<shaders::Particle *>(slice.data);
@@ -424,7 +453,7 @@ void ParticleSystem::drawPlain(Renderer &renderer, shaders::ParticlePush push, u
     return;
   push.particles = slice.address;
   push.count = static_cast<int>(count);
-  m_shader->use(gpu::Blend::Add, false, gpu::Topology::TriangleStrip);
+  shader.use(gpu::Blend::Add, false, gpu::Topology::TriangleStrip);
   gpu::push(push);
   gpu::draw(4, static_cast<uint32_t>(count) * images); // a square each
   renderer.countDraw();
@@ -461,13 +490,8 @@ void ParticleSystem::drawPictures(Renderer &renderer, const View &view, shaders:
     }
   if (most == 0)
     return;
-  std::optional<Shader> &shader = m_pictureShaders[static_cast<size_t>(stage)];
-  if (!shader)
-    shader.emplace("particle.vert", "particle.frag",
-                   stage == Stage::Scene     ? "#define PICTURES\n#define SCENE\n#define READS_DEPTH\n"
-                   : stage == Stage::Display ? "#define PICTURES\n"
-                                             : "#define PICTURES\n#define READS_DEPTH\n");
-  if (!shader->isValid())
+  const Shader &shader = pictureShader(stage);
+  if (!shader.isValid())
     return;
   // Straight to the GPU's memory, which is only written, each once
   const gpu::Slice first = gpu::allocate(most * sizeof(shaders::Particle));
@@ -520,7 +544,7 @@ void ParticleSystem::drawPictures(Renderer &renderer, const View &view, shaders:
   push.pictures = second.address;
   push.looks = third.address;
   push.count = static_cast<int>(count);
-  shader->use(gpu::Blend::Premultiplied, false, gpu::Topology::TriangleStrip);
+  shader.use(gpu::Blend::Premultiplied, false, gpu::Topology::TriangleStrip);
   gpu::push(push);
   gpu::draw(4, count * images);
   renderer.countDraw();

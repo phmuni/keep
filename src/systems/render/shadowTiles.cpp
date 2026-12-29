@@ -1,6 +1,7 @@
 // See shadowTiles.h
 
 #include "systems/render/shadowTiles.h"
+#include "gpu/gpu.h"
 #include <algorithm>
 #include <cmath>
 
@@ -21,11 +22,17 @@ ShadowGrid ShadowGrid::along(const glm::vec3 &light, float radius) {
 
 void ShadowGrid::placeDepth(const glm::vec3 &eye, float reach, const ShadowGrid &before) {
   const float at = glm::dot(eye, light);
-  depth = std::max(2048.0f, reach * 8.0f); // in 32 bits of floating point a tenth of a millimeter still tells
-  if (before.light == light && before.depth == depth && std::abs(at - (before.nearest + depth * 0.5f)) < depth * 0.25f)
+  // Of 1024 units 16 bits tell 1.6 cm, half of the least bias. What casts from further toward the sun is drawn at the
+  // near end; a GPU that cannot has to hold it
+  depth = std::max(gpu::limits().depthClamp ? 1024.0f : 2048.0f, reach * 5.0f);
+  if (before.light == light && before.depth == depth && before.drift(eye) < 0.25f)
     nearest = before.nearest;
   else
     nearest = std::round(at) - depth * 0.5f;
+}
+
+float ShadowGrid::drift(const glm::vec3 &eye) const {
+  return std::abs(glm::dot(eye, light) - nearest - depth * 0.5f) / depth;
 }
 
 TileRect ShadowGrid::around(const glm::vec3 &center, float radius) const {

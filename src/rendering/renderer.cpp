@@ -14,7 +14,8 @@ gpu::OwnedTexture makeShadowMaps(const char *name, gpu::TextureKind kind, int si
   gpu::TextureDesc desc;
   desc.name = name;
   desc.kind = kind;
-  desc.format = gpu::Format::Depth;
+  // A lamp's depths are those of a lens, whose steps grow with the distance: 16 bits of them show as stripes far away
+  desc.format = kind == gpu::TextureKind::Array ? kSunShadowFormat : kLampShadowFormat;
   desc.width = desc.height = size;
   desc.layers = layers;
   desc.target = true;
@@ -83,6 +84,10 @@ void Renderer::setShadowQuality(ShadowQuality quality) {
   if (quality == m_shadowQuality)
     return;
   m_shadowQuality = quality;
+  renewShadowMaps();
+}
+
+void Renderer::renewShadowMaps() {
   m_pointShadows.reset();
   m_movingPointShadows.reset();
   m_noMovingPointShadows = false; // made when a lamp casts
