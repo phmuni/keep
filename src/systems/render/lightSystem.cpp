@@ -14,6 +14,9 @@
 #include <glm/gtc/constants.hpp>
 
 namespace {
+// A cube has six faces, made one a frame: twice that
+constexpr int kJoiningLooks = 12;
+
 struct Candidate {
   Entity entity;
   const Light *light;
@@ -24,6 +27,7 @@ struct Candidate {
   int slot = -1;
   int mask = -1;           // Lightmaps::LightState
   float brightness = 1.0f; // lightBrightness
+  bool asks = false;       // for a shadow, where the view reaches
 };
 
 float brightnessOf(const Light &light) {
@@ -121,7 +125,7 @@ bool LightSystem::anySun(ComponentManager &componentManager, const EntityManager
 
 void LightSystem::collectLights(ComponentManager &componentManager, bool shadowsEnabled, int maxCasters,
                                 const glm::vec3 &viewPos, const glm::vec4 *frustumPlanes,
-                                const EntityManager *entityManager) {
+                                const EntityManager *entityManager, int room) {
   m_directional.clear();
   m_clustered.clear();
   m_pointShadows.clear();
@@ -142,7 +146,7 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
     m_directional.back().radiance = radianceOf(
         light.color, light.intensity * std::max(lightBrightness(light, static_cast<uint32_t>(sun), m_time), 0.0f));
   }
-  std::vector<Candidate> candidates;
+  std::vector<Candidate> candidates, away; // away: shadowed, and out of view
   candidates.reserve(m_lights.size());
   for (Entity entity : m_lights) {
     const Light *light = componentManager.tryGet<Light>(entity);
@@ -180,11 +184,13 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
       continue; // reaches nowhere, or gives no light
     const Transform *transform = componentManager.tryGet<Transform>(entity);
     const glm::vec3 position = lightWorldPosition(*light, transform);
-    if (!intersectsSphere(frustumPlanes, position, range))
+    const bool inView = intersectsSphere(frustumPlanes, position, range);
+    if (!inView && (room <= 0 || !light->castShadows || light->shadowRange <= 0.0f))
       continue;
     const glm::vec3 toLight = position - viewPos;
-    candidates.push_back({entity, light, position, lightWorldDirection(*light, transform), range,
-                          brightness / std::max(glm::dot(toLight, toLight), 1.0f), -1, baked.mask, shown});
+    (inView ? candidates : away)
+        .push_back({entity, light, position, lightWorldDirection(*light, transform), range,
+                    brightness / std::max(glm::dot(toLight, toLight), 1.0f), -1, baked.mask, shown});
   }
   m_candidates = static_cast<int>(candidates.size());
 
@@ -209,8 +215,12 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
       const Light &light = *candidate.light;
       if (!light.castShadows || light.shadowRange <= 0.0f)
         continue;
-      if (!intersectsSphere(frustumPlanes, candidate.position, std::min(candidate.range, light.shadowRange)))
+      if (!intersectsSphere(frustumPlanes, candidate.position, std::min(candidate.range, light.shadowRange))) {
+        if (room > 0)
+          away.push_back(candidate); // its light is in view, its shadow is not
         continue;
+      }
+      candidate.asks = true;
       wanting.push_back(&candidate);
     }
     auto score = [&](const Candidate *candidate) {
@@ -218,8 +228,8 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
           std::find(std::begin(m_slotOwners), std::end(m_slotOwners), candidate->entity) != std::end(m_slotOwners);
       return candidate->importance * (has ? 1.5f : 1.0f);
     };
-    std::stable_sort(wanting.begin(), wanting.end(),
-                     [&](const Candidate *a, const Candidate *b) { return sortKey(score(a)) > sortKey(score(b)); });
+    const auto better = [&](const Candidate *a, const Candidate *b) { return sortKey(score(a)) > sortKey(score(b)); };
+    std::stable_sort(wanting.begin(), wanting.end(), better);
     if (static_cast<int>(wanting.size()) > maxCasters) {
       if (!warnedShadows) {
         warnedShadows = true;
@@ -229,6 +239,14 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
             maxCasters);
       }
       wanting.resize(static_cast<size_t>(maxCasters));
+    }
+    const size_t inView = wanting.size();
+    if (const size_t most = static_cast<size_t>(std::clamp(room, 0, maxCasters)); inView < most && !away.empty()) {
+      for (Candidate &candidate : away)
+        wanting.push_back(&candidate);
+      const auto first = wanting.begin() + static_cast<std::ptrdiff_t>(inView);
+      std::stable_sort(first, wanting.end(), better);
+      wanting.resize(std::min(wanting.size(), most));
     }
     // Slots: a chosen light keeps its own; the others take the free ones
     for (int slot = 0; slot < maxCasters; ++slot) {
@@ -240,24 +258,39 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
     }
     for (int slot = static_cast<int>(maxCasters); slot < EngineConfig::MAX_POINT_SHADOWS; ++slot)
       m_slotOwners[slot] = -1;
-    for (Candidate *candidate : wanting) {
+    for (size_t chosen = 0; chosen < wanting.size(); ++chosen) {
+      Candidate *candidate = wanting[chosen];
       int slot = -1;
       for (int i = 0; i < maxCasters; ++i)
         if (m_slotOwners[i] == candidate->entity)
           slot = i;
-      if (slot < 0)
+      const bool outOfView = chosen >= inView;
+      if (slot < 0) {
         for (int i = 0; i < maxCasters && slot < 0; ++i)
           if (m_slotOwners[i] == -1)
             slot = i;
+        const bool seenWithout =
+            std::find(m_unshadowed.begin(), m_unshadowed.end(), candidate->entity) != m_unshadowed.end();
+        m_joining[slot] = seenWithout ? kJoiningLooks : 0;
+      }
+      if (outOfView || room <= 0) // out of view, or drawn at once
+        m_joining[slot] = 0;
       m_slotOwners[slot] = candidate->entity;
-      candidate->slot = slot;
-      m_pointShadows.push_back({candidate->entity, slot, candidate->position, candidate->light->shadowRange});
+      const bool joins = m_joining[slot] > 0;
+      candidate->slot = joins ? -1 : slot;
+      m_pointShadows.push_back(
+          {candidate->entity, slot, candidate->position, candidate->light->shadowRange, outOfView || joins, joins});
     }
   } else {
     for (Entity &owner : m_slotOwners)
       owner = -1;
   }
 
+  m_unshadowed.clear();
+  if (room > 0)
+    for (const Candidate &candidate : candidates)
+      if (candidate.asks && candidate.slot < 0)
+        m_unshadowed.push_back(candidate.entity);
   m_clustered.reserve(candidates.size());
   for (const Candidate &candidate : candidates) {
     m_clustered.push_back(pack(*candidate.light, candidate.position, candidate.direction, candidate.mask));

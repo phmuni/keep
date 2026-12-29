@@ -3,6 +3,7 @@
 
 #include "components/camera.h"
 #include "components/light.h"
+#include "components/transform.h"
 #include "describe.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
@@ -296,6 +297,177 @@ TEST_CASE(clustered_light_shadows_go_to_the_most_important) {
     // The ones that kept shadows kept their slots (no needless redraw of their cubes)
     for (size_t i = 2; i < size_t(kMost); ++i)
       CHECK_EQ((*slots)[i], (*before)[i]);
+  });
+}
+
+// While playing, a lamp seen without a shadow gets it when its cube is whole, made a face a frame; one that moves,
+// whose cube never is, gets it all the same. What is seen in the end is what drawing everything at once shows.
+TEST_CASE(clustered_light_shadows_of_a_lamp_that_joins_wait_for_its_cube) {
+  static constexpr int kMost = EngineConfig::MAX_POINT_SHADOWS, kLights = kMost + 2;
+  const std::string dir = testing::tempDir("joining_lamps");
+  const auto lights = std::make_shared<std::vector<Entity>>();
+  const auto waited = std::make_shared<int>(0);
+  // Of light `i`: whether it is chosen, and whether it waits
+  const auto casterOf = [&engine, lights](int i) {
+    for (const PointShadowCaster &caster : lightsOf(engine).pointShadows())
+      if (caster.entity == (*lights)[static_cast<size_t>(i)])
+        return caster;
+    return PointShadowCaster{-1, -1, glm::vec3(0.0f), 0.0f};
+  };
+  steps.step(0, [&engine, lights]() {
+    engine.setToggle(Toggle::Shadows, true);
+    makeFloor(engine);
+    for (int i = 0; i < kLights; ++i) {
+      const float z = 20.0f - 2.4f * static_cast<float>(i);
+      lights->push_back(
+          makeLight(engine, "Shadowed", glm::vec3(0, 2, z), Light::point(glm::vec3(1.0f), 1.0f).withShadows(25.0f)));
+      engine.create("Post", Desc("models/box/box.obj").at(1.5f, 0.5f, z).size(0.3f, 1, 0.3f));
+    }
+    aimCamera(engine, glm::vec3(0.0f, 10.0f, 45.0f), glm::vec3(0.0f));
+  });
+  steps.step(4, [&engine]() { renderOf(engine).setLazyShadows(true); });
+  steps.step(30, [&engine, casterOf]() {
+    CHECK_EQ(casterOf(kLights - 1).entity, -1);
+    aimCamera(engine, glm::vec3(0.0f, 10.0f, -45.0f), glm::vec3(0.0f)); // the last two are the nearest now
+  });
+  for (int i = 0; i < 30; ++i)
+    steps.step(1, [&engine, lights, casterOf, waited]() {
+      CHECK(renderOf(engine).getPointShadowUpdates() <= 2); // a face of what waits, and one for its level of detail
+      const PointShadowCaster last = casterOf(kLights - 1), other = casterOf(kLights - 2);
+      CHECK(last.entity != -1 && other.entity != -1);
+      *waited += last.joins || other.joins ? 1 : 0;
+      int without = 0;
+      for (const shaders::LightData &light : lightsOf(engine).clusterLights())
+        without += light.shadowSlot < 0 ? 1 : 0;
+      CHECK_EQ(without, 2 + (last.joins ? 1 : 0) + (other.joins ? 1 : 0)); // lit without it meanwhile
+      // The one before the last never stops
+      engine.get<Transform>((*lights)[kLights - 2]).position.x += 0.001f;
+    });
+  steps.step(1, [&engine, casterOf, waited, dir]() {
+    CHECK(*waited >= 12);
+    CHECK(!casterOf(kLights - 1).ahead && !casterOf(kLights - 2).ahead);
+    CHECK_EQ(renderOf(engine).getPointShadowCount(), kMost);
+  });
+  steps.step(120, [&engine, dir]() { engine.captureScreenshot(dir + "/waited.bmp"); });
+  steps.step(1, [&engine, dir]() {
+    renderOf(engine).setLazyShadows(false);
+    renderOf(engine).resetCaches();
+    engine.captureScreenshot(dir + "/atOnce.bmp");
+  });
+  steps.step(1, [&engine, dir]() {
+    const Shot kept = readShot(engine, dir + "/waited.bmp"), exact = readShot(engine, dir + "/atOnce.bmp");
+    CHECK(!kept.pixels.empty() && kept.pixels == exact.pixels);
+  });
+}
+
+// The slots left over are for the lamps out of view: turning to one finds its shadow made
+TEST_CASE(clustered_light_shadows_are_ready_when_the_camera_turns) {
+  const std::string dir = testing::tempDir("turning_to_lamps");
+  steps.step(0, [&engine]() {
+    engine.setToggle(Toggle::Shadows, true);
+    makeFloor(engine);
+    for (const float z : {-12.0f, 12.0f}) {
+      makeLight(engine, "Shadowed", glm::vec3(0, 3, z),
+                Light::point(glm::vec3(1.0f), 4.0f).withRange(6.0f).withShadows(6.0f));
+      engine.create("Post", Desc("models/box/box.obj").at(1.5f, 0.5f, z).size(0.5f, 1, 0.5f));
+    }
+    aimCamera(engine, glm::vec3(0, 3, 0), glm::vec3(0, 0, -12));
+  });
+  steps.step(4, [&engine]() {
+    CHECK_EQ(lightsOf(engine).pointShadows().size(), size_t(1)); // exact: only what is seen
+    renderOf(engine).setLazyShadows(true);
+  });
+  steps.step(12, [&engine]() {
+    CHECK_EQ(lightsOf(engine).pointShadows().size(), size_t(2));
+    CHECK_EQ(renderOf(engine).getPointShadowCount(), 1);
+    aimCamera(engine, glm::vec3(0, 3, 0), glm::vec3(0, 0, 12));
+  });
+  steps.step(1, [&engine, dir]() {
+    CHECK_EQ(renderOf(engine).getPointShadowCount(), 1);
+    CHECK_EQ(renderOf(engine).getPointShadowUpdates(), 0); // it was ready
+    for (const PointShadowCaster &caster : lightsOf(engine).pointShadows())
+      CHECK_EQ(caster.ahead, caster.position.z < 0.0f);
+    engine.captureScreenshot(dir + "/ready.bmp");
+  });
+  steps.step(1, [&engine, dir]() {
+    renderOf(engine).setLazyShadows(false);
+    renderOf(engine).resetCaches();
+    engine.captureScreenshot(dir + "/atOnce.bmp");
+  });
+  steps.step(1, [&engine, dir]() {
+    const Shot ready = readShot(engine, dir + "/ready.bmp"), exact = readShot(engine, dir + "/atOnce.bmp");
+    CHECK(!ready.pixels.empty() && ready.pixels == exact.pixels);
+    CHECK(brightness(ready.at({2.6f, 0, 12})) < brightness(ready.at({-2.6f, 0, 12})) * 0.8f);
+  });
+}
+
+// Lamps out of view, with something moving by one, and a lamp whose light is in view before its shadow is: whichever
+// way the camera turns, in the first frame each shadow is there. So are all when the shadows are turned back on.
+TEST_CASE(clustered_light_shadows_never_come_late) {
+  const std::string dir = testing::tempDir("late_lamps");
+  const auto shoot = [&engine, dir](const std::string &name) { engine.captureScreenshot(dir + "/" + name + ".bmp"); };
+  const auto turn = [&engine](float angle) {
+    aimCamera(engine, glm::vec3(0, 3, 0), glm::vec3(12.0f * std::sin(angle), 0, -12.0f * std::cos(angle)));
+  };
+  static constexpr float kAngles[] = {0.6f, 1.2f, 1.8f, 2.4f, 3.0f, 3.6f, 4.2f, 4.8f, 5.4f};
+  steps.step(0, [&engine, turn]() {
+    engine.setToggle(Toggle::Shadows, true);
+    makeFloor(engine);
+    for (int i = 0; i < 5; ++i) {
+      const float angle = 1.0f + 1.05f * static_cast<float>(i);
+      const glm::vec3 at(12.0f * std::sin(angle), 3, -12.0f * std::cos(angle));
+      // Some light much farther than they cast shadows
+      makeLight(engine, "Shadowed", at,
+                Light::point(glm::vec3(1.0f), 4.0f).withRange(i % 2 ? 30.0f : 6.0f).withShadows(6.0f));
+      engine.create("Post", Desc("models/box/box.obj").at(at.x + 1.5f, 0.5f, at.z).size(0.5f, 1, 0.5f));
+    }
+    engine.create("Mover", Desc("models/box/box.obj").at(10, 0.5f, -7).size(0.5f, 1, 0.5f));
+    turn(0.0f);
+  });
+  steps.step(4, [&engine]() { renderOf(engine).setLazyShadows(true); });
+  for (int i = 0; i < 40; ++i)
+    steps.step(1, [&engine, i]() {
+      engine.get<Transform>(engine.find("Mover").id()).position.z = -7.0f + 0.05f * static_cast<float>(i);
+    });
+  steps.step(1, [&engine]() {
+    CHECK_EQ(lightsOf(engine).pointShadows().size(), size_t(5));
+    CHECK_EQ(gpu::descOf(renderOf(engine).getRenderer().pointShadows()).layers, 8);
+  });
+  for (const float angle : kAngles) {
+    const std::string name = std::to_string(static_cast<int>(angle * 10.0f));
+    steps.step(1, [turn, angle, shoot, name]() {
+      turn(angle);
+      shoot(name);
+    });
+    steps.step(1, [&engine]() {
+      for (const PointShadowCaster &caster : lightsOf(engine).pointShadows())
+        CHECK(!caster.joins); // none was seen without
+    });
+  }
+  steps.step(1, [&engine]() { engine.setToggle(Toggle::Shadows, false); });
+  steps.step(3, [&engine, shoot]() {
+    engine.setToggle(Toggle::Shadows, true);
+    shoot("on");
+  });
+  steps.step(1, [&engine]() { renderOf(engine).setLazyShadows(false); });
+  for (const float angle : kAngles) {
+    const std::string name = std::to_string(static_cast<int>(angle * 10.0f));
+    steps.step(1, [&engine, turn, angle, shoot, name]() {
+      turn(angle);
+      renderOf(engine).resetCaches();
+      shoot("exact" + name);
+    });
+  }
+  steps.step(1, [&engine, dir]() {
+    const auto same = [&engine, dir](const std::string &a, const std::string &b) {
+      const Shot one = readShot(engine, dir + "/" + a + ".bmp"), other = readShot(engine, dir + "/" + b + ".bmp");
+      CHECK(!one.pixels.empty() && one.pixels == other.pixels);
+    };
+    for (const float angle : kAngles) {
+      const std::string name = std::to_string(static_cast<int>(angle * 10.0f));
+      same(name, "exact" + name);
+    }
+    same("on", "exact" + std::to_string(static_cast<int>(kAngles[8] * 10.0f)));
   });
 }
 

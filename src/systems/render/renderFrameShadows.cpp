@@ -34,7 +34,8 @@ void RenderSystem::Frame::drawShadows() {
     PROFILE_SCOPE("lights");
     lightSystem.setGammaCorrect(gammaCorrect);
     lightSystem.collectLights(componentManager, shadowsEnabled, renderer.maxPointShadows(), eye,
-                              capture ? nullptr : frustum.planes, system.m_entityManager);
+                              capture ? nullptr : frustum.planes, system.m_entityManager,
+                              system.m_lazyShadows && !capture ? renderer.pointShadowRoom() : 0);
   }
   {
     PROFILE_GPU("point shadows");
@@ -351,7 +352,9 @@ void Frustum::keepCastersInto(const glm::vec3 (&corners)[8], const glm::vec3 &li
 
 // A cube for each lamp: six 90-degree views, one per face
 void RenderSystem::Frame::drawPointShadows(const std::vector<PointShadowCaster> &lamps) {
-  system.m_pointShadowCount = static_cast<int>(lamps.size());
+  const auto isAhead = [](const PointShadowCaster &lamp) { return lamp.ahead; };
+  const int ahead = static_cast<int>(std::count_if(lamps.begin(), lamps.end(), isAhead));
+  system.m_pointShadowCount = static_cast<int>(lamps.size()) - ahead;
   system.m_pointShadowUpdates = 0;
   if (lamps.empty())
     return;
@@ -368,7 +371,8 @@ void RenderSystem::Frame::drawPointShadows(const std::vector<PointShadowCaster> 
   tellWhatMoves();
   const auto movesBy = [&](const ShadowCaster &caster) {
     return caster.moving && std::any_of(lamps.begin(), lamps.end(), [&](const PointShadowCaster &lamp) {
-             return caster.loose || glm::length(caster.center - lamp.position) <= caster.radius + lamp.range;
+             return !lamp.ahead &&
+                    (caster.loose || glm::length(caster.center - lamp.position) <= caster.radius + lamp.range);
            });
   };
   const bool moving = std::any_of(casters.begin(), casters.end(), movesBy);
@@ -385,8 +389,16 @@ void RenderSystem::Frame::drawPointShadows(const std::vector<PointShadowCaster> 
   };
   std::vector<Seen> seen(lamps.size());
   const LampShadowFace *patient = nullptr;
+  // Of the lamps whose shadow is not seen yet one is looked at each frame, and one face of it made if it is not as it
+  // should be; one in view that waits for it goes first
+  int next = -1, turn = ahead > 0 ? static_cast<int>(system.m_motionFrame % static_cast<uint64_t>(ahead)) : -1;
+  for (size_t i = 0; i < lamps.size() && (next < 0 || !lamps[static_cast<size_t>(next)].joins); ++i)
+    if (lamps[i].joins || (lamps[i].ahead && turn-- == 0))
+      next = static_cast<int>(i);
   for (size_t i = 0; i < lamps.size(); ++i) {
     const PointShadowCaster &lamp = lamps[i];
+    if (lamp.ahead && static_cast<int>(i) != next)
+      continue;
     // The far plane is the light's range; the shader rebuilds the same depth from the distance to compare
     const glm::mat4 lens = glm::perspective(glm::radians(90.0f), 1.0f, shaders::kPointShadowNear, lamp.range);
     for (int face = 0; face < 6; ++face)
@@ -398,7 +410,7 @@ void RenderSystem::Frame::drawPointShadows(const std::vector<PointShadowCaster> 
     for (int face = 0; face < 6; ++face) {
       LampShadowFace &shown = system.m_lampShadowMaps[lamp.slot].faces[face];
       const LampShadowFace &now = seen[i].wanted[face];
-      if (now.signature != shown.signature || now.levels == shown.levels) {
+      if (lamp.ahead || now.signature != shown.signature || now.levels == shown.levels) {
         shown.waited = 0;
         continue;
       }
@@ -415,6 +427,8 @@ void RenderSystem::Frame::drawPointShadows(const std::vector<PointShadowCaster> 
       LampShadowFace &shown = system.m_lampShadowMaps[lamp.slot].faces[face];
       const LampShadowFace &now = seen[i].wanted[face];
       const glm::mat4 &matrix = seen[i].matrix[face];
+      if (lamp.ahead && (updated || now.signature == 0 || now.signature == shown.signature))
+        continue;
       if (now.signature != shown.signature ||
           (now.levels != shown.levels && (!system.m_lazyShadows || &shown == patient))) {
         shown.signature = now.signature;
@@ -426,7 +440,7 @@ void RenderSystem::Frame::drawPointShadows(const std::vector<PointShadowCaster> 
         drawCasters(matrix, Frustum(matrix), lamp.position, texelAt, Casting::Still);
         gpu::endPass();
       }
-      if (!apart || (shown.shown == shown.version && shown.moving == now.moving))
+      if (!apart || lamp.ahead || (shown.shown == shown.version && shown.moving == now.moving))
         continue;
       shown.shown = shown.version;
       shown.moving = now.moving;
@@ -436,6 +450,8 @@ void RenderSystem::Frame::drawPointShadows(const std::vector<PointShadowCaster> 
         drawCasters(matrix, Frustum(matrix), lamp.position, texelAt, Casting::Moving);
       gpu::endPass();
     }
+    if (lamp.joins && static_cast<int>(i) == next)
+      lightSystem.lookedAt(lamp.slot, !updated);
     system.m_pointShadowUpdates += updated ? 1 : 0;
   }
 }

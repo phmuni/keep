@@ -75,6 +75,8 @@ public:
   bool reservePointShadows(int lamps);
   // How many lamps there can be room for: fewer than MAX_POINT_SHADOWS after there was no memory for them
   int maxPointShadows() const { return m_maxPointShadows; }
+  // How many there is room for as it is
+  int pointShadowRoom() const { return m_pointShadows ? m_pointShadowSlots : 0; }
   void beginPointShadow(int slot, int face);
   // Into the other set: begins with what the kept one has there
   void beginMovingPointShadow(int slot, int face);

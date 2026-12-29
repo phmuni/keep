@@ -151,6 +151,10 @@ Up to 16 lamps cast shadows at a time, the most important to the view; the other
 for up to eight: with more the lamps' part doubles. Once something moves in the sun, or near a lamp, its maps take as
 much again.
 
+While the game plays, the lamps' shadows are made little by little where nobody can tell: slots left over go to the lamps
+near the camera and out of view, so their shadows are ready when it turns to them, and a lamp already seen without a
+shadow stays so for the few frames it takes to make one.
+
 The maps are kept from frame to frame, so that walking costs about as much as standing still. The sun's lie on a grid
 that does not move with the camera: walking or turning, only the tiles that come into view are drawn. What moves (a
 character, a door) is drawn each frame over a copy of the tiles it is in, and the scenery around it is not. For a lamp
