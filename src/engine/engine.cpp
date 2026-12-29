@@ -194,6 +194,8 @@ void Engine::setDeterministic() {
 
 std::vector<ProfileEntry> Engine::profile() const { return Profiler::global().entries(); }
 
+VideoMemory Engine::videoMemory() const { return sortVideoMemory(gpu::memoryUse()); }
+
 void Engine::runBenchmark(float seconds, bool profile) {
   m_benchmark = Benchmark{};
   m_benchmark->duration = seconds;

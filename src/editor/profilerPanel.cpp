@@ -1,4 +1,5 @@
-// The editor's Profiler panel: a graph of the last frames' CPU and GPU times and a table of the stages of the frame.
+// The editor's Profiler panel: a graph of the last frames' CPU and GPU times and a table of the stages of the frame,
+// and the table of what takes the video memory.
 
 #include "editor/profilerPanel.h"
 
@@ -98,14 +99,30 @@ void ProfilerPanel::draw(Engine &engine, float uiScale) {
   if (justOpened)
     ImGui::SetWindowFocus();
 
+  ImGui::Checkbox("Freeze", &m_frozen);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Keeps what is shown, to read a spike; the game goes on");
   if (!m_frozen) {
     m_rows = engine.profile();
     m_frames = Profiler::global().history();
   }
-  ImGui::Checkbox("Freeze", &m_frozen);
-  if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("Keeps what is shown, to read a spike; the game goes on");
-  ImGui::SameLine();
+  if (ImGui::BeginTabBar("##views")) {
+    if (ImGui::BeginTabItem("Time")) {
+      drawTime(uiScale);
+      ImGui::EndTabItem();
+    }
+    if (ImGui::BeginTabItem("Memory")) {
+      drawMemory(engine, uiScale);
+      ImGui::EndTabItem();
+    } else {
+      m_memoryAt = -1.0; // read again when it is back, even frozen: what it had is old
+    }
+    ImGui::EndTabBar();
+  }
+  ImGui::End();
+}
+
+void ProfilerPanel::drawTime(float uiScale) {
   bool gpuTiming = Profiler::global().gpuTiming();
   if (ImGui::Checkbox("GPU timers", &gpuTiming))
     Profiler::global().setGpuTiming(gpuTiming);
@@ -167,5 +184,72 @@ void ProfilerPanel::draw(Engine &engine, float uiScale) {
     }
     ImGui::EndTable();
   }
-  ImGui::End();
+}
+
+void ProfilerPanel::drawMemory(Engine &engine, float uiScale) {
+  constexpr double kEvery = 0.5; // seconds: reading it looks at every texture and buffer
+  const double now = ImGui::GetTime();
+  if (m_memoryAt < 0.0 || (!m_frozen && now - m_memoryAt >= kEvery)) {
+    m_memory = engine.videoMemory();
+    m_memoryAt = now;
+  }
+
+  uint64_t listed = 0;
+  for (const VideoMemoryGroup &group : m_memory.groups)
+    listed += group.bytes;
+  const auto megabytes = [](uint64_t bytes) { return static_cast<double>(bytes) / (1024.0 * 1024.0); };
+  char text[96];
+  std::snprintf(text, sizeof text, "%.0f of %.0f MB", megabytes(m_memory.used), megabytes(m_memory.budget));
+  const float share =
+      m_memory.budget > 0
+          ? static_cast<float>(static_cast<double>(m_memory.used) / static_cast<double>(m_memory.budget))
+          : 0.0f;
+  ImGui::ProgressBar(std::min(share, 1.0f), ImVec2(-1.0f, 0.0f), text);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("What the whole program uses, of what the system lets it use before the game slows down or runs\n"
+                      "out of memory. The limit changes with the other programs that are open.");
+  const uint64_t accounted = listed + m_memory.reserved;
+  ImGui::TextDisabled("Listed below %.0f MB, reserved but empty %.0f MB, driver and window %.0f MB", megabytes(listed),
+                      megabytes(m_memory.reserved),
+                      megabytes(m_memory.used > accounted ? m_memory.used - accounted : 0));
+  if (m_memory.outside > 0)
+    ImGui::TextDisabled("In the computer's own memory: %.0f MB", megabytes(m_memory.outside));
+
+  if (!ImGui::BeginTable("##memory", 4,
+                         ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable |
+                             ImGuiTableFlags_SizingFixedFit))
+    return;
+  ImGui::TableSetupScrollFreeze(0, 1);
+  ImGui::TableSetupColumn("What", ImGuiTableColumnFlags_WidthStretch);
+  ImGui::TableSetupColumn("MB", 0, 70.0f * uiScale);
+  ImGui::TableSetupColumn("Count", 0, 60.0f * uiScale);
+  ImGui::TableSetupColumn("% listed", 0, 60.0f * uiScale);
+  ImGui::TableHeadersRow();
+  const auto numbers = [&](uint64_t bytes, int count) {
+    ImGui::TableNextColumn();
+    ImGui::Text("%.1f", megabytes(bytes));
+    ImGui::TableNextColumn();
+    ImGui::Text("%d", count);
+    ImGui::TableNextColumn();
+    ImGui::Text("%.1f%%", static_cast<double>(bytes) / static_cast<double>(std::max<uint64_t>(listed, 1)) * 100.0);
+  };
+  for (const VideoMemoryGroup &group : m_memory.groups) {
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    const bool open = ImGui::TreeNodeEx(group.name.c_str(), ImGuiTreeNodeFlags_SpanAllColumns);
+    numbers(group.bytes, group.count);
+    if (!open)
+      continue;
+    for (const VideoMemoryItem &item : group.items) {
+      ImGui::TableNextRow();
+      ImGui::TableNextColumn();
+      const size_t slash = item.name.find_last_of('/');
+      ImGui::TextUnformatted(item.name.c_str() + (slash == std::string::npos ? 0 : slash + 1));
+      if (slash != std::string::npos && ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", item.name.c_str());
+      numbers(item.bytes, item.count);
+    }
+    ImGui::TreePop();
+  }
+  ImGui::EndTable();
 }

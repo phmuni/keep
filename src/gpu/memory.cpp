@@ -4,6 +4,7 @@
 #include "gpu/context.h"
 #include <algorithm>
 #include <memory>
+#include <unordered_map>
 
 namespace gpu {
 namespace {
@@ -99,6 +100,22 @@ void stopMemory() {
 void recycleMemory(Frame &frame) {
   destroyLargeBlocks(frame);
   frame.standIns.clear();
+  // Loading a scene sends it all through here, and can take hundreds of blocks that no later frame needs. They are let
+  // go of once a second or so has done without them, a few at a time: giving them back is work too.
+  constexpr int kTurns = 30;
+  constexpr int kLetGo = 4;
+  const size_t used = frame.block + (frame.blockUsed > 0 ? 1 : 0);
+  frame.mostBlocks = std::max(frame.mostBlocks, used);
+  if (++frame.turns == kTurns) {
+    frame.blocksNeeded = frame.mostBlocks;
+    frame.mostBlocks = 0;
+    frame.turns = 0;
+  }
+  const size_t kept = std::max({frame.blocksNeeded, frame.mostBlocks, size_t{1}});
+  for (int i = 0; i < kLetGo && frame.blocks.size() > kept; ++i) {
+    destroyNow(frame.blocks.back().id);
+    frame.blocks.pop_back();
+  }
   frame.block = 0;
   frame.blockUsed = 0;
 }
@@ -186,6 +203,50 @@ void upload(Buffer buffer, const void *data, size_t bytes, size_t offset) {
   around.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
   around.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT;
   vkCmdPipelineBarrier2(c.early, &dependency);
+}
+
+MemoryUse memoryUse() {
+  MemoryUse use;
+  if (!running())
+    return use;
+  Context &c = context();
+  const VkPhysicalDeviceMemoryProperties *memory = nullptr;
+  vmaGetMemoryProperties(c.allocator, &memory);
+  const auto onCard = [&](uint32_t heap) {
+    return (memory->memoryHeaps[heap].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0;
+  };
+
+  vmaSetCurrentFrameIndex(c.allocator, static_cast<uint32_t>(c.submitted)); // asks the driver again
+  VmaBudget budgets[VK_MAX_MEMORY_HEAPS];
+  vmaGetHeapBudgets(c.allocator, budgets);
+  for (uint32_t heap = 0; heap < memory->memoryHeapCount; ++heap)
+    if (onCard(heap)) {
+      use.used += budgets[heap].usage;
+      use.budget += budgets[heap].budget;
+      use.reserved += budgets[heap].statistics.blockBytes - budgets[heap].statistics.allocationBytes;
+    }
+
+  std::unordered_map<std::string, size_t> byName;
+  const auto add = [&](const std::string &name, VmaAllocation allocation) {
+    VmaAllocationInfo info;
+    vmaGetAllocationInfo(c.allocator, allocation, &info);
+    if (!onCard(memory->memoryTypes[info.memoryType].heapIndex)) {
+      use.outside += info.size;
+      return;
+    }
+    const auto [found, isNew] = byName.try_emplace(name, use.items.size());
+    if (isNew)
+      use.items.push_back({name});
+    ++use.items[found->second].count;
+    use.items[found->second].bytes += info.size;
+  };
+  for (uint32_t id = 1; id < c.textures.end(); ++id)
+    if (const TextureEntry *entry = c.textures.find(id); entry && entry->memory)
+      add(entry->name, entry->memory);
+  for (uint32_t id = 1; id < c.buffers.end(); ++id)
+    if (const BufferEntry *entry = c.buffers.find(id); entry && entry->memory)
+      add(entry->name, entry->memory);
+  return use;
 }
 
 uint64_t address(Buffer buffer) {

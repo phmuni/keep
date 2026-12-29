@@ -190,7 +190,7 @@ void Mesh::upload(MeshData &data) {
   std::vector<gpu::Texture> imageTextures(data.images.size());
   for (size_t i = 0; i < data.images.size(); ++i)
     if (!data.images[i].empty())
-      imageTextures[i] = Material::uploadTexture(std::move(data.images[i]));
+      imageTextures[i] = Material::uploadTexture(std::move(data.images[i]), m_file);
   auto textureFor = [&](int image) {
     return image >= 0 && image < static_cast<int>(imageTextures.size()) ? imageTextures[image] : gpu::Texture{};
   };
@@ -236,29 +236,31 @@ void Mesh::upload(MeshData &data) {
 }
 
 bool Mesh::createGeometry(const MeshData &data, const std::vector<glm::vec2> &lightmapUvs) {
+  const std::string name = memoryName();
   // One item per vertex, then what the levels' vertices take from the ones they are of
-  const auto create = [&](const auto &items, const char *name, const auto &changed) {
+  const auto create = [&](const auto &items, const auto &changed) {
     if (data.lodVertices.empty())
-      return gpu::OwnedBuffer(gpu::createBuffer(items.size() * sizeof(items[0]), items.data(), name));
+      return gpu::OwnedBuffer(gpu::createBuffer(items.size() * sizeof(items[0]), items.data(), name.c_str()));
     auto all = items;
     all.reserve(items.size() + data.lodVertices.size());
     for (const LodVertex &vertex : data.lodVertices) {
       all.push_back(items[vertex.of]);
       changed(all.back(), vertex);
     }
-    return gpu::OwnedBuffer(gpu::createBuffer(all.size() * sizeof(all[0]), all.data(), name));
+    return gpu::OwnedBuffer(gpu::createBuffer(all.size() * sizeof(all[0]), all.data(), name.c_str()));
   };
   const auto same = [](auto &, const LodVertex &) {};
   // Skinned: joints and weights in a second buffer, so static meshes do not carry them
   const bool skinned = data.animation && data.skin.size() == data.vertices.size();
-  gpu::OwnedBuffer vertices = create(data.vertices, "vertices",
-                                     [](Vertex &vertex, const LodVertex &moved) { vertex.position = moved.position; });
-  gpu::OwnedBuffer indices = gpu::createBuffer(data.indices.size() * sizeof(uint32_t), data.indices.data(), "indices");
+  gpu::OwnedBuffer vertices =
+      create(data.vertices, [](Vertex &vertex, const LodVertex &moved) { vertex.position = moved.position; });
+  gpu::OwnedBuffer indices =
+      gpu::createBuffer(data.indices.size() * sizeof(uint32_t), data.indices.data(), name.c_str());
   gpu::OwnedBuffer skin, uvs;
   if (skinned)
-    skin = create(data.skin, "skin", same);
+    skin = create(data.skin, same);
   if (!lightmapUvs.empty())
-    uvs = create(lightmapUvs, "lightmap uvs", same);
+    uvs = create(lightmapUvs, same);
   if (!vertices || !indices || (skinned && !skin) || (!lightmapUvs.empty() && !uvs))
     return false;
   m_vertices = std::move(vertices);
@@ -305,7 +307,7 @@ gpu::Buffer Mesh::edgeBuffer() const {
   edges.reserve(indices.size() * 2);
   for (size_t i = 0; i + 2 < indices.size(); i += 3)
     edges.insert(edges.end(), {indices[i], indices[i + 1], indices[i + 1], indices[i + 2], indices[i + 2], indices[i]});
-  m_edges = gpu::createBuffer(edges.size() * sizeof(uint32_t), edges.data(), "edges");
+  m_edges = gpu::createBuffer(edges.size() * sizeof(uint32_t), edges.data(), memoryName().c_str());
   return m_edges;
 }
 

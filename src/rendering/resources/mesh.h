@@ -268,6 +268,8 @@ private:
   int m_lodLevels = 0;         // MeshData::lodLevels
   std::vector<MtlMaterialData> m_mtlMaterials;
   std::string m_baseDir;
+  std::string m_file; // setFile()
+  std::string memoryName() const { return m_file.empty() ? "mesh" : "mesh: " + m_file; }
 
   // Bounding sphere in model space, used for frustum culling
   glm::vec3 m_boundsCenter{0.0f};
@@ -340,6 +342,8 @@ public:
   static std::shared_ptr<MeshAnimation> parseAnimation(std::string filename);
   // Creates the buffers and textures; main thread only. Leaves data.externalImages for the texture cache.
   void upload(MeshData &data);
+  // Where it came from, before upload(): its buffers and textures say so in the list of what takes video memory
+  void setFile(std::string file) { m_file = std::move(file); }
 
   Mesh(const Mesh &) = delete;
   Mesh &operator=(const Mesh &) = delete;

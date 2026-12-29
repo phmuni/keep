@@ -95,7 +95,7 @@ std::string findTextureFile(const std::string &normalized) {
 } // namespace
 
 gpu::Texture Material::loadTexture(const std::filesystem::path &path, TextureKind kind) {
-  return uploadTexture(decodeTexture(path, kind));
+  return uploadTexture(decodeTexture(path, kind), path.generic_string());
 }
 
 namespace {
@@ -153,11 +153,11 @@ DecodedImage Material::decodeTextureFile(const std::filesystem::path &path, Text
                                  [&] { return decodeFile(foundPath, kind); });
 }
 
-gpu::Texture Material::uploadTexture(DecodedImage image) {
+gpu::Texture Material::uploadTexture(DecodedImage image, const std::string &file) {
   // A missing color texture shows as magenta so it stands out; a missing normal map is simply no normal map
   if (image.empty() && image.kind == TextureKind::Normal)
     return {};
-  return TextureUploader::upload(std::move(image));
+  return TextureUploader::upload(std::move(image), file);
 }
 
 bool Material::hasAlphaTexture(const std::filesystem::path &path) {

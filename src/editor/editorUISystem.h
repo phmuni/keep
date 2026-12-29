@@ -65,6 +65,7 @@ public:
   bool m_renderUI = false;
 
   const std::vector<Entity> &selection() const { return m_selection; }
+  const ProfilerPanel &profilerPanel() const { return m_profiler; }
   // The group a Far Model made from the Create menu goes into: the selected entity when it has children, else the one
   // it hangs from (-1: none, or not one entity selected)
   Entity farModelGroupForSelection(Engine &engine, SystemManager &systemManager) const;

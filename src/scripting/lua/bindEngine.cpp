@@ -341,6 +341,24 @@ void LuaBindings::bindEngine() {
     }
     return result;
   });
+  // What takes the video memory (see Engine::videoMemory): engine.videoMemory()
+  api.set_function("videoMemory", [this]() {
+    const VideoMemory memory = engine.videoMemory();
+    sol::table result = lua.create_table();
+    result["used"] = memory.used;
+    result["budget"] = memory.budget;
+    result["reserved"] = memory.reserved;
+    result["outside"] = memory.outside;
+    sol::table groups = lua.create_table();
+    for (const VideoMemoryGroup &group : memory.groups) {
+      sol::table items = lua.create_table();
+      for (const VideoMemoryItem &item : group.items)
+        items.add(lua.create_table_with("name", item.name, "count", item.count, "bytes", item.bytes));
+      groups.add(lua.create_table_with("name", group.name, "count", group.count, "bytes", group.bytes, "items", items));
+    }
+    result["groups"] = groups;
+    return result;
+  });
   api.set_function("setSsao", [this](bool enabled) { engine.graphics().setSsao(enabled); });
   api.set_function("ssao", [this]() { return engine.graphics().ssao(); });
   api.set_function("setSsaoSettings", [this](const sol::table &options) {

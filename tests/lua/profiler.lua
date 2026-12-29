@@ -39,4 +39,23 @@ test.run(function()
 
   engine.setProfiling(false)
   test.eq(engine.profiling(), false)
+
+  -- What takes the video memory
+  local memory = engine.videoMemory()
+  test.ok(memory.used > 0 and memory.budget > 0, "what is used, and how much there is")
+  test.ok(memory.reserved >= 0 and memory.outside >= 0)
+  test.ok(#memory.groups > 2, "groups")
+  local last = math.huge
+  for _, group in ipairs(memory.groups) do
+    test.ok(group.bytes <= last, "the largest first")
+    last = group.bytes
+    local bytes, count = 0, 0
+    for _, item in ipairs(group.items) do
+      test.eq(type(item.name), "string")
+      bytes = bytes + item.bytes
+      count = count + item.count
+    end
+    test.eq(bytes, group.bytes, "a group is the sum of its items")
+    test.eq(count, group.count)
+  end
 end)

@@ -90,6 +90,9 @@ struct Frame {
   uint64_t work = 0; // the number of its last submission
   std::vector<Buffer> blocks;
   size_t block = 0, blockUsed = 0;
+  size_t blocksNeeded = SIZE_MAX; // the most a recent run of its turns took, once one is over
+  size_t mostBlocks = 0;          // so far in the turns being counted
+  int turns = 0;
   std::vector<Buffer> largeBlocks;                  // destroyed when the frame is done
   std::vector<std::unique_ptr<uint8_t[]>> standIns; // what allocate() gives once the GPU has no memory: goes nowhere
   // Its own copy of the texture table: a place is never written while the GPU may be reading it

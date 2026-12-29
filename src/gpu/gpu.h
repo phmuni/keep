@@ -28,6 +28,7 @@
 #include <cstring>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 struct SDL_Window;
 
@@ -74,6 +75,21 @@ struct Limits {
   bool halfFloats = false;         // 16-bit arithmetic in shaders (HALF_FLOATS is defined for them)
 };
 const Limits &limits();
+
+// What the engine's textures and buffers take of the graphics card's memory; those of one name are one item
+struct MemoryItem {
+  std::string name;
+  int count = 0;
+  uint64_t bytes = 0;
+};
+struct MemoryUse {
+  uint64_t used = 0;     // by the whole program, as the driver counts it: the items, and what is in none of them
+  uint64_t budget = 0;   // how much it can use before the system starts moving things out, or allocations fail
+  uint64_t reserved = 0; // asked of the driver ahead of need, with nothing in it yet
+  uint64_t outside = 0;  // in the computer's own memory instead, where the graphics card has one of its own
+  std::vector<MemoryItem> items;
+};
+MemoryUse memoryUse(); // looks at every texture and buffer: a few times a second at most
 
 // The samples to ask for: as many as wanted or the next count up of `counts`, else the most there is. Every GPU has 1
 // and 4; 2 and 8 not all do.

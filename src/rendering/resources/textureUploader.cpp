@@ -68,7 +68,7 @@ gpu::Texture magentaTexture() {
 
 namespace TextureUploader {
 
-gpu::Texture upload(DecodedImage image) {
+gpu::Texture upload(DecodedImage image, const std::string &file) {
   if (!image.compressed() && image.mipmaps.empty())
     TextureProcessing::prepare(image);
   if (image.empty() || image.width <= 0 || image.height <= 0 || (!image.compressed() && image.channels != 4))
@@ -120,7 +120,8 @@ gpu::Texture upload(DecodedImage image) {
   desc.width = job.levels[0].width;
   desc.height = job.levels[0].height;
   desc.levels = static_cast<int>(job.levels.size());
-  desc.name = "image";
+  const std::string name = file.empty() ? "image" : "image: " + file;
+  desc.name = name.c_str();
   job.texture = gpu::createTexture(desc);
   if (!job.texture)
     return magentaTexture();

@@ -507,6 +507,43 @@ Where the frame's time went, as a list of rows in the order of a tree (see `dept
 
 Returns `engine.ProfileEntry[]`.
 
+### engine.VideoMemoryItem
+
+| Field | Type | |
+| --- | --- | --- |
+| `name` | `string` | a file's path, or what it is ("sun shadows") |
+| `count` | `integer` | textures and buffers |
+| `bytes` | `integer` |  |
+
+### engine.VideoMemoryGroup
+
+| Field | Type | |
+| --- | --- | --- |
+| `name` | `string` | "Textures", "Models", "Shadows", "Baked light", "Screen"... |
+| `count` | `integer` |  |
+| `bytes` | `integer` |  |
+| `items` | `engine.VideoMemoryItem[]` | the largest first |
+
+### engine.VideoMemory
+
+```
+where the driver does not tell, what the engine asked it for
+```
+
+| Field | Type | |
+| --- | --- | --- |
+| `used` | `integer` | bytes in use by the whole program, as the driver counts them (more than the groups' sum); |
+| `budget` | `integer` | bytes the program can use before it slows down or runs out; other programs change it |
+| `reserved` | `integer` | bytes asked of the driver ahead of need, with nothing in them yet |
+| `outside` | `integer` | bytes in the computer's own memory, where the graphics card has one of its own |
+| `groups` | `engine.VideoMemoryGroup[]` | the largest first |
+
+### `engine.videoMemory()`
+
+What takes the graphics card's memory now, by what it is for and by file. It looks at everything there is, so call it now and then, not every frame.
+
+Returns `engine.VideoMemory`.
+
 ### `engine.renderResolution()`
 
 The scene's size in pixels now: the framebuffer's size (the window's, times its pixel density) times the render scale.

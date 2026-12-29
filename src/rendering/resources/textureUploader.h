@@ -7,12 +7,14 @@
 
 #include "rendering/resources/decodedImage.h"
 #include <cstddef>
+#include <string>
 
 namespace TextureUploader {
 
 // Creates the texture and starts sending `image` (TextureProcessing::prepare is called for one that was not); returns
 // at once. Empty images give a 1x1 magenta texture. One larger than the GPU takes is uploaded at a smaller mip level.
-gpu::Texture upload(DecodedImage image);
+// `file` is where it came from, for the list of what takes video memory (rendering/videoMemory.h).
+gpu::Texture upload(DecodedImage image, const std::string &file = {});
 // Sends up to `budgetBytes` of the waiting textures; call once per frame
 void pump(size_t budgetBytes);
 // Stops sending a texture that is about to be deleted

@@ -128,7 +128,7 @@ The time goes mostly to the GPU, and there to the pixels: it follows the render 
 
 The frame profiler times the CPU side of every stage of the frame (input, scripts, physics, animation, the render passes...) with `PROFILE_SCOPE("name")` scopes, and the GPU side of each render pass (sun and point shadows, probe captures, SSAO, the scene, bloom, FXAA/FSR, composite, the game UI, the editor's draw) with timestamps written before and after it. What is drawn inside a pass (opaque, sky, transparent) has a CPU time alone, as the GPU tells no time in there. For the same reason the game UI, which otherwise goes on in the composite's pass, has one of its own while the profiler records, and costs a little more than without it. The rows form a tree (`frame` holds `update`, `render` and `swap`, the wait for the buffer swap, which does not count as work); each has a moving average and the worst of the last 120 frames. It records only while something shows it, so a shipped game pays one branch per scope (nothing measurable):
 
-- **Editor:** View > Profiler (or Settings > Performance > Profiler panel, or the Lua toggle `showProfiler`) opens a dockable panel with a graph of the last 512 frames (CPU work and the GPU's `render` span) and the table; Freeze keeps what it shows so a spike can be read.
+- **Editor:** View > Profiler (or Settings > Performance > Profiler panel, or the Lua toggle `showProfiler`) opens a dockable panel. Its **Time** tab has a graph of the last 512 frames (CPU work and the GPU's `render` span) and the table; Freeze keeps what it shows so a spike can be read.
 - **F5 overlay:** total CPU work, total GPU time and the three dearest GPU passes.
 - **Code:** `engine.setProfiling(true)` (Lua) / `engine.setProfiling(true)` (C++) turns it on; `engine.profile()` returns the rows (`name`, `path`, `depth`, `cpuMs`, `cpuMax`, and `gpuMs`/`gpuMax` where a pass was timed). `setProfiling(true, false)` times the CPU only. The scope macros are in [`profiler.h`](../src/foundation/profiler.h).
 - **Command line:** `--benchmark 8 --profile` logs the table averaged over the measured frames after the statistics line; `--profile-cpu` leaves the GPU's times out: they cost time of their own (on macOS close to 0.1 ms a pass).
@@ -143,5 +143,23 @@ The frame profiler times the CPU side of every stage of the frame (input, script
 # [Profile]     post                           0.064     0.175         -         -
 # [Profile]   swap                             0.404     1.458         -         -
 ```
+
+### Video memory
+
+The Profiler's **Memory** tab shows what takes the graphics card's memory: a bar of what the whole program uses against what the system lets it use, and a table by what the memory is for (textures, models, shadows, baked light, skies and reflections, terrain and grass, the screen's pictures, the interface), the largest first. Open a row to see its files or its parts; hover a file for its whole path. An image inside a `.glb` is counted under the name of that `.glb`. It is read twice a second while the tab is open, and Freeze keeps it.
+
+What the bar has and the table does not is in the line under the bar: memory the engine reserved and has not filled yet, and what the driver keeps for itself (the window's pictures, compiled shaders). A few drivers do not tell how much is in use: the bar then counts what the engine asked for, against most of the card's memory. On a computer whose graphics card has memory of its own, what the engine keeps in the computer's memory is told apart.
+
+In code it is `engine.videoMemory()`, in Lua and in C++:
+
+```lua
+local memory = engine.videoMemory()
+print(("%.0f of %.0f MB"):format(memory.used / 2^20, memory.budget / 2^20))
+for _, group in ipairs(memory.groups) do
+  print(group.name, group.bytes / 2^20, group.items[1].name)
+end
+```
+
+It looks at every texture and buffer there is, so call it now and then, not every frame.
 
 GPU times are read when the frame they time has finished, a couple of frames later, never waited for, so the newest rows lag. A GPU row is the time between the GPU reaching a pass's first command and finishing its last. On a tile-based GPU (every Mac) the passes of a frame overlap, vertices of one beside pixels of another, so the rows can add up to more than the `render` row that holds them. Where a row has no GPU time (it is not a pass) the GPU columns show `-` (`gpuMs` is nil in Lua).

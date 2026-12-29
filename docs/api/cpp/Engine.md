@@ -559,6 +559,14 @@ The profile as a tree in drawing order (a row's depth says where it hangs): movi
 std::vector<ProfileEntry> profile() const;
 ```
 
+### `videoMemory`
+
+What takes the graphics card's memory now, by what it is for (textures, models, shadows...) and by file. It looks at everything there is, so call it now and then, not every frame.
+
+```cpp
+VideoMemory videoMemory() const;
+```
+
 ### `captureScreenshot`
 
 Saves a BMP of the next frame. With a delay, waits that long after start-up; `quitAfter` closes the engine.

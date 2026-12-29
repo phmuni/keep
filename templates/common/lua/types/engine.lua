@@ -1504,6 +1504,30 @@ function engine.profiling() end
 ---@return engine.ProfileEntry[]
 function engine.profile() end
 
+---@class engine.VideoMemoryItem
+---@field name string    a file's path, or what it is ("sun shadows")
+---@field count integer  textures and buffers
+---@field bytes integer
+
+---@class engine.VideoMemoryGroup
+---@field name string    "Textures", "Models", "Shadows", "Baked light", "Screen"...
+---@field count integer
+---@field bytes integer
+---@field items engine.VideoMemoryItem[]  the largest first
+
+---@class engine.VideoMemory
+---@field used integer      bytes in use by the whole program, as the driver counts them (more than the groups' sum);
+---                         where the driver does not tell, what the engine asked it for
+---@field budget integer    bytes the program can use before it slows down or runs out; other programs change it
+---@field reserved integer  bytes asked of the driver ahead of need, with nothing in them yet
+---@field outside integer   bytes in the computer's own memory, where the graphics card has one of its own
+---@field groups engine.VideoMemoryGroup[]  the largest first
+
+---What takes the graphics card's memory now, by what it is for and by file. It looks at everything there is, so call it
+---now and then, not every frame.
+---@return engine.VideoMemory
+function engine.videoMemory() end
+
 ---The scene's size in pixels now: the framebuffer's size (the window's, times its pixel density) times the render
 ---scale.
 ---@return integer width

@@ -33,7 +33,7 @@ public:
   // An empty color image uploads as a 1x1 magenta texture, so missing textures stand out; an empty normal map
   // uploads as none.
   static DecodedImage decodeTexture(const std::filesystem::path &path, TextureKind kind = TextureKind::Color);
-  static gpu::Texture uploadTexture(DecodedImage image);
+  static gpu::Texture uploadTexture(DecodedImage image, const std::string &file = {}); // `file`: where it came from
   static bool hasAlphaTexture(const std::filesystem::path &path);
   // The textures a material has before one is set (gray diffuse, white for the others): they stand for "no texture"
   static bool isDefaultTexture(gpu::Texture texture);

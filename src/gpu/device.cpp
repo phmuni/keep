@@ -207,13 +207,13 @@ struct Features {
   }
 };
 
-bool hasSwapchain(VkPhysicalDevice device) {
+bool hasExtension(VkPhysicalDevice device, const char *name) {
   uint32_t count = 0;
   vkEnumerateDeviceExtensionProperties(device, nullptr, &count, nullptr);
   std::vector<VkExtensionProperties> extensions(count);
   vkEnumerateDeviceExtensionProperties(device, nullptr, &count, extensions.data());
-  return std::any_of(extensions.begin(), extensions.end(), [](const VkExtensionProperties &extension) {
-    return std::strcmp(extension.extensionName, VK_KHR_SWAPCHAIN_EXTENSION_NAME) == 0;
+  return std::any_of(extensions.begin(), extensions.end(), [name](const VkExtensionProperties &extension) {
+    return std::strcmp(extension.extensionName, name) == 0;
   });
 }
 
@@ -250,7 +250,7 @@ std::string missingFrom(VkPhysicalDevice device) {
   for (const Features::Required &feature : features.required())
     if (!*feature.value)
       return feature.name;
-  if (context().surface && !hasSwapchain(device))
+  if (context().surface && !hasExtension(device, VK_KHR_SWAPCHAIN_EXTENSION_NAME))
     return "a way to show images in a window";
   if (queueFamilyOf(device) < 0)
     return "a queue that draws and computes";
@@ -340,13 +340,20 @@ bool createDevice() {
   queue.queueFamilyIndex = c.queueFamily;
   queue.queueCount = 1;
   queue.pQueuePriorities = &priority;
-  const char *swapchain = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+  std::vector<const char *> extensions;
+  if (c.surface)
+    extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+  // How much memory is in use and how much there is for us; without it, memoryUse() counts only what the engine asked
+  // for
+  const bool memoryBudget = hasExtension(c.physical, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+  if (memoryBudget)
+    extensions.push_back(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
   VkDeviceCreateInfo info{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
   info.pNext = &enabled.base;
   info.queueCreateInfoCount = 1;
   info.pQueueCreateInfos = &queue;
-  info.enabledExtensionCount = c.surface ? 1 : 0;
-  info.ppEnabledExtensionNames = &swapchain;
+  info.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
+  info.ppEnabledExtensionNames = extensions.data();
   if (!check(vkCreateDevice(c.physical, &info, nullptr, &c.device), "vkCreateDevice"))
     return fail("The graphics driver could not be started");
   volkLoadDevice(c.device);
@@ -357,6 +364,8 @@ bool createDevice() {
   functions.vkGetDeviceProcAddr = vkGetDeviceProcAddr;
   VmaAllocatorCreateInfo allocator{};
   allocator.flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT;
+  if (memoryBudget)
+    allocator.flags |= VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT;
   allocator.physicalDevice = c.physical;
   allocator.device = c.device;
   allocator.instance = c.instance;

@@ -51,6 +51,7 @@
 #include "rendering/lightProbes.h"
 #include "rendering/resources/clipSharing.h"
 #include "rendering/ssao.h"
+#include "rendering/videoMemory.h"
 #include "rendering/volumetricFog.h"
 #include "systems/animation/animationEvent.h"
 #include "systems/animation/inverseKinematics.h"
@@ -492,6 +493,9 @@ public:
   // the worst of the last 120 frames; gpuMs is negative where there is no GPU time (not a GPU scope, no timer
   // queries, or the result is not in yet: it comes a few frames after the frame). Empty until a frame was recorded.
   std::vector<ProfileEntry> profile() const;
+  // What takes the graphics card's memory now, by what it is for (textures, models, shadows...) and by file. It looks
+  // at everything there is, so call it now and then, not every frame.
+  VideoMemory videoMemory() const;
 
   // Saves a BMP of the next frame. With a delay, waits that long after start-up; `quitAfter` closes the engine.
   void captureScreenshot(std::string path, float delaySeconds = 0.0f, bool quitAfter = false);

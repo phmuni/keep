@@ -142,11 +142,12 @@ uint32_t ResourceSystem::loadMesh(std::string_view path) {
 uint32_t ResourceSystem::storeMesh(const std::string &path, MeshData &data, uint64_t startNs, bool readInBackground) {
   uint32_t handle = m_nextMesh++;
   auto mesh = std::make_unique<Mesh>();
+  mesh->setFile(path);
   mesh->upload(data);
 
   for (auto &[texturePath, image] : data.externalImages)
     if (m_textures.find(texturePath) == m_textures.end())
-      m_textures.emplace(texturePath, Material::uploadTexture(std::move(image)));
+      m_textures.emplace(texturePath, Material::uploadTexture(std::move(image), texturePath));
 
   if (mesh->isLoaded())
     LOG_I("[Resources] Loaded %s in %.1f ms%s%s", path.c_str(), static_cast<double>(SDL_GetTicksNS() - startNs) / 1e6,
@@ -302,7 +303,7 @@ gpu::Texture ResourceSystem::loadTexture(std::string_view path, TextureKind kind
       pending != m_pendingTextures.end() && pending->second.kind == kind) {
     DecodedImage image = pending->second.image.get(); // waits only if the read has not finished yet
     m_pendingTextures.erase(pending);
-    tex = Material::uploadTexture(std::move(image));
+    tex = Material::uploadTexture(std::move(image), normalized);
   } else {
     if (pending != m_pendingTextures.end())
       m_pendingTextures.erase(pending); // read as another kind (compressed for something else): no use here
