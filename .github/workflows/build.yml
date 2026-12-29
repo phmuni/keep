@@ -1,6 +1,7 @@
 # Builds the engine, its tools and a game of each kind on macOS, Linux and Windows, and checks that the launcher creates
 # projects that build. Linux and Windows also run the behavior tests (tests/, tools/run_tests.py) with Mesa's software
-# Vulkan driver, as the runners have no GPU (.github/actions/setup). macOS only builds: its driver needs a real GPU.
+# Vulkan driver, as the runners have no GPU (.github/actions/setup), in parts on several machines (platform.yml). macOS only
+# builds: its driver needs a real GPU.
 name: Build
 
 on:
@@ -35,123 +36,40 @@ jobs:
       - name: The C++ code is formatted
         run: CLANG_FORMAT="$RUNNER_TEMP/clang-format/bin/clang-format" python3 tools/format.py --check
 
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        # Listed one by one: an include that only adds a key to an existing os extends that entry instead of adding one
-        include:
-          - os: macos-latest
-          - os: ubuntu-24.04
-          - os: windows-latest # MSVC
-          # Clang on Windows with Microsoft's library (clang-cl): it says it is Clang, but has MSVC's headers
-          - os: windows-latest
-            toolset: ClangCL
-    name: build (${{ matrix.os }}${{ matrix.toolset && format(', {0}', matrix.toolset) || '' }})
-    runs-on: ${{ matrix.os }}
-    env:
-      # Dependency downloads (SDL, RmlUi, Jolt...) shared by the engine and the test game, and kept between runs
-      CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
+  linux:
+    uses: ./.github/workflows/platform.yml
+    with:
+      os: ubuntu-24.04
+      parts: "[1, 2]"
+      count: 2
 
-    steps:
-      - uses: actions/checkout@v4
+  macos:
+    uses: ./.github/workflows/platform.yml
+    with:
+      os: macos-latest
 
-      - name: Lua API definitions cover the Lua bindings
-        if: runner.os == 'Linux'
-        run: python3 tools/check_lua_api.py
+  windows: # MSVC
+    uses: ./.github/workflows/platform.yml
+    with:
+      os: windows-latest
+      parts: "[1, 2, 3, 4]"
+      count: 4
 
-      - name: Every C++ game API method is bound in Lua
-        if: runner.os == 'Linux'
-        run: python3 tools/check_api_parity.py
-
-      - name: Every dependency is in THIRD_PARTY_LICENSES.txt
-        if: runner.os == 'Linux'
-        run: python3 tools/third_party_licenses.py --check
-
-      - uses: ./.github/actions/setup
-        with:
-          tests: true
-
-      - name: Configure
-        shell: bash
-        run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-            -DKEEP_BUILD_TESTS=ON -DKEEP_WARNINGS_AS_ERRORS=ON \
-            ${{ matrix.toolset && format('-T {0}', matrix.toolset) || '' }}
-
-      - name: Build the engine, the examples, the runner, the launcher and the tests
-        # Make goes on after a file that fails, so one run shows every warning (they are errors here)
-        run: cmake --build build --config Release --parallel 4 ${{ runner.os != 'Windows' && '-- --keep-going' || '' }}
-
-      # One start of bin/engine_tests per test, each on fixed 1/60 s frames; the runner exits non-zero on any failure and
-      # prints the failing test's output. Any message of Vulkan's validation layer fails a test too.
-      - name: Behavior tests (virtual screen, software Vulkan)
-        if: runner.os == 'Linux'
-        env:
-          SDL_VIDEODRIVER: x11
-        # Two at a time: every test's window is on the same virtual screen, and one that opens takes the focus from the
-        # others, which can make ImGui drop the keys a test has just pressed (a test lost a key press with four at once)
-        run: xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/run_tests.py -j 2
-
-      # Without a display or a Vulkan driver (here, ones that do not exist) the engine stops with a message, not a crash
-      - name: Clean stop without a window or Vulkan
-        if: runner.os == 'Linux'
-        env:
-          SDL_VIDEODRIVER: x11
-        # With a virtual screen: the check for Vulkan comes after the window's, whose own case asks for no screen
-        run: xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/check_startup_failure.py
-
-      # One test first: if it fails, its output shows whether a window opens and which driver the engine reports
-      - name: Behavior tests, one first (Windows)
-        if: runner.os == 'Windows'
-        run: python tools/run_tests.py --no-validation -v tags
-
-      # In software the knight's long input tests take 40 to 120 s, hence the longer limit. Two at a time: the driver
-      # already spreads each test over the cores, and four at once took no less time
-      - name: Behavior tests (Windows)
-        if: runner.os == 'Windows'
-        run: python tools/run_tests.py --no-validation -j 2 --timeout 300
-
-      - name: Create a project of each kind with the launcher
-        shell: bash
-        run: |
-          launcher=bin/launcher/launcher
-          [ -f "$launcher.exe" ] && launcher="$launcher.exe"
-          "$launcher" --create "$RUNNER_TEMP/LuaGame" lua
-          "$launcher" --create "$RUNNER_TEMP/CppGame" cpp
-          "$launcher" --create "$RUNNER_TEMP/EmptyLua" lua --empty
-          ls "$RUNNER_TEMP/LuaGame/bin"
-          test -f "$RUNNER_TEMP/EmptyLua/assets/scenes/level.json"
-          test -f "$RUNNER_TEMP/CppGame/src/main.cpp"
-          test ! -e "$RUNNER_TEMP/EmptyLua/assets/prefabs"
-
-      - name: Build the C++ game against this checkout
-        shell: bash
-        run: |
-          cmake -S "$RUNNER_TEMP/CppGame" -B "$RUNNER_TEMP/CppGame/build" -DCMAKE_BUILD_TYPE=Release \
-            ${{ matrix.toolset && format('-T {0}', matrix.toolset) || '' }}
-          cmake --build "$RUNNER_TEMP/CppGame/build" --config Release --parallel 4
-          ls "$RUNNER_TEMP/CppGame/bin"
-
-      # Runs the projects created above and drives their screens (main menu, Options, pause menu, game over) with
-      # --script (tools/smoke/*.lua); the C++ one is built here when the step above has not (see the script's header).
-      - name: Smoke test of the projects' menus (virtual screen, software Vulkan)
-        if: runner.os == 'Linux'
-        env:
-          SDL_VIDEODRIVER: x11
-        run: xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/smoke_templates.py --cpp examples --work-dir "$RUNNER_TEMP"
-
-      - name: Smoke test of the projects' menus (Windows)
-        if: runner.os == 'Windows'
-        shell: bash
-        run: python tools/smoke_templates.py --cpp examples --work-dir "$RUNNER_TEMP" ${{ matrix.toolset && format('--cmake-arg=-T --cmake-arg={0}', matrix.toolset) || '' }}
+  # Clang on Windows with Microsoft's library (clang-cl): it says it is Clang, but has MSVC's headers
+  windows-clang:
+    uses: ./.github/workflows/platform.yml
+    with:
+      os: windows-latest
+      toolset: ClangCL
+      parts: "[1, 2, 3, 4]"
+      count: 4
 
   # The behavior tests again, built with AddressSanitizer and UndefinedBehaviorSanitizer: a test that reads freed memory,
   # writes past an array or overflows an integer fails, even when its checks pass
   # With GCC: sol2 3.5.0 does not compile with this system's Clang 18. Its warnings are not errors here, since the checks
   # the sanitizers add make GCC warn about code that is right; the build job above has them.
-  sanitizers:
-    name: sanitizers (ubuntu-24.04)
+  sanitizers-build:
+    name: sanitizers (build)
     runs-on: ubuntu-24.04
     env:
       CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
@@ -160,8 +78,6 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: ./.github/actions/setup
-        with:
-          tests: true
 
       - name: Configure
         run: |
@@ -171,7 +87,43 @@ jobs:
       - name: Build the tests
         run: cmake --build build --parallel 4 --target engine_tests gpu_tests -- --keep-going
 
+      # In a tar: an artifact keeps neither the permission to run nor the links
+      - name: Pack what was built
+        shell: bash
+        run: tar -cf built.tar bin
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: built-sanitizers
+          path: built.tar
+          retention-days: 1
+
+  sanitizers:
+    needs: sanitizers-build
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    name: sanitizers (tests ${{ matrix.part }}/3)
+    runs-on: ubuntu-24.04
+    env:
+      CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+        with:
+          tests: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: built-sanitizers
+
+      - name: Unpack what was built
+        shell: bash
+        run: tar -xf built.tar && rm built.tar
+
       - name: Behavior tests (virtual screen, software Vulkan)
         env:
           SDL_VIDEODRIVER: x11
-        run: xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/run_tests.py -j 2 --timeout 300
+        run: xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/run_tests.py -j 2 --timeout 300 --part ${{ matrix.part }}/3

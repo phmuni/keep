@@ -34,6 +34,14 @@ if(KEEP_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 
+# --- Visual Studio: several files at once ---
+# --parallel is only how many projects MSBuild builds at the same time: the files of one (most of the engine is one) were
+# compiled one after the other. With these, as many as the processor has cores, whatever the number of projects. They
+# work with clang-cl too, which /MP does not. Before the libraries below, so that they have them too.
+if(CMAKE_GENERATOR MATCHES "Visual Studio")
+  list(APPEND CMAKE_VS_GLOBALS UseMultiToolTask=true EnforceProcessCountAcrossBuilds=true)
+endif()
+
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
   if(MSVC)
     set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /O2")
@@ -481,6 +489,10 @@ function(keep_add_game target)
     set(GAME_FOR_PLAYERS TRUE)
   endif()
   add_executable(${target} ${GAME_SOURCES})
+  if(CMAKE_GENERATOR MATCHES "Visual Studio") # several files at once, as the engine's
+    set_target_properties(${target} PROPERTIES VS_GLOBAL_UseMultiToolTask true
+                                               VS_GLOBAL_EnforceProcessCountAcrossBuilds true)
+  endif()
   target_compile_options(${target} PRIVATE ${KEEP_PATH_OPTIONS})
   if(WIN32)
     target_sources(${target} PRIVATE "${KEEP_ICON_RC}") # the icon of the .exe

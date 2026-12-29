@@ -36,11 +36,12 @@ cmake -B build -DKEEP_BUILD_TESTS=ON && cmake --build build -j 8 --target engine
 python3 tools/run_tests.py                 # all of them, in parallel (the CPU count, at most 8): exit code 1 if any fails, failures print their output
 python3 tools/run_tests.py tags camera     # only tests whose name contains one of these words
 python3 tools/run_tests.py -j 1 -v         # one at a time, with the output of passing tests too
+python3 tools/run_tests.py --part 2/4      # the second of four parts, which together are all the tests
 python3 tools/run_tests.py --window camera # with real windows on macOS too
 ./bin/engine_tests ../tests/lua/tags.lua   # one Lua test; ./bin/engine_tests --list names the C++ ones
 ```
 
-CI also runs them built with AddressSanitizer and UndefinedBehaviorSanitizer, which fail a test that touches freed memory or overflows. The same on macOS or Linux, in a folder of its own:
+CI builds each platform once and runs the tests in parts, on several machines at the same time (`.github/workflows/platform.yml`). It also runs them built with AddressSanitizer and UndefinedBehaviorSanitizer, which fail a test that touches freed memory or overflows. The same on macOS or Linux, in a folder of its own:
 
 ```bash
 cmake -B build-asan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DKEEP_SANITIZERS=ON -DKEEP_BUILD_TESTS=ON -DKEEP_BIN_DIR="$PWD/build-asan"

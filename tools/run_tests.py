@@ -14,6 +14,7 @@ machine with no GPU or screen (CI):
     python3 tools/run_tests.py -j 4            four at a time (default: the CPU count, at most 8)
     python3 tools/run_tests.py -v              show each test's own output, not only the failures'
     python3 tools/run_tests.py --list          the test names
+    python3 tools/run_tests.py --part 2/4      the second of four parts, which together are all the tests (CI's machines)
     python3 tools/run_tests.py --window        with real windows on macOS too, whose window server keeps a port of each
     python3 tools/run_tests.py --no-validation without Vulkan's validation layer, any message of which fails a test
 
@@ -100,6 +101,17 @@ def run_test_once(test, timeout_seconds):
     return name, passed, time.time() - start, output
 
 
+def part(text):
+    """'2/4' as (2, 4)"""
+    try:
+        index, count = (int(number) for number in text.split("/"))
+    except ValueError:
+        raise argparse.ArgumentTypeError("a part is as 2/4") from None
+    if not 1 <= index <= count:
+        raise argparse.ArgumentTypeError("the parts of %d go from 1 to %d" % (count, count))
+    return index, count
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("filters", nargs="*", help="run only tests whose name contains one of these")
@@ -108,6 +120,7 @@ def main():
     parser.add_argument("--timeout", type=int, default=TIMEOUT_SECONDS,
                         help="seconds after which a test counts as hung (default %d)" % TIMEOUT_SECONDS)
     parser.add_argument("-v", "--verbose", action="store_true", help="print the output of passing tests too")
+    parser.add_argument("--part", type=part, default=(1, 1), metavar="I/N", help="only the I-th of N parts of the tests")
     parser.add_argument("--list", action="store_true", help="list the tests and exit")
     parser.add_argument("--binary", default=os.path.join(ROOT, "bin", EXE), help="engine_tests to run")
     parser.add_argument("--window", action="store_true", help="open real windows on macOS too; for a few tests, by a filter")
@@ -126,6 +139,9 @@ def main():
     tests = find_tests(args.binary, options, ["--window"] if args.window else [])
     if args.filters:
         tests = [t for t in tests if any(word in t[0] for word in args.filters)]
+    # One in every N: tests of the same subject, about as slow as each other, are neighbors and go to different parts
+    index, count = args.part
+    tests = tests[index - 1::count]
     if args.list:
         print("\n".join(name for name, _ in tests))
         return 0

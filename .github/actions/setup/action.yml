@@ -1,6 +1,7 @@
 # What a runner needs besides its compiler to build the engine, and with `tests` to run it: no runner has a GPU, so
 # Vulkan is there Mesa's software driver (lavapipe). Shared by the workflows.
 name: Set up the engine's build
+description: What a runner needs to build the engine, and to run its tests
 inputs:
   tests:
     description: Also what running the engine takes (Linux and Windows)

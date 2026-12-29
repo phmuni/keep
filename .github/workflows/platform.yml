@@ -1,0 +1,180 @@
+# One platform of build.yml: builds everything once and runs the behavior tests with it, in parts on several machines.
+# Meanwhile another machine builds and plays a game of each kind. A workflow of its own, so that no platform waits for
+# another's build.
+name: Platform
+
+on:
+  workflow_call:
+    inputs:
+      os:
+        type: string
+        required: true
+      toolset: # Visual Studio's, when not its own compiler
+        type: string
+        default: ""
+      parts: # of the tests, as a JSON list ("[]": the platform does not run them); each is one of `count`
+        type: string
+        default: "[]"
+      count:
+        type: number
+        default: 1
+
+env:
+  BUILT: built-${{ inputs.os }}${{ inputs.toolset && format('-{0}', inputs.toolset) || '' }}
+
+jobs:
+  build:
+    runs-on: ${{ inputs.os }}
+    env:
+      # Dependency downloads (SDL, RmlUi, Jolt...) shared by the engine and the test game, and kept between runs
+      CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lua API definitions cover the Lua bindings
+        if: runner.os == 'Linux'
+        run: python3 tools/check_lua_api.py
+
+      - name: Every C++ game API method is bound in Lua
+        if: runner.os == 'Linux'
+        run: python3 tools/check_api_parity.py
+
+      - name: Every dependency is in THIRD_PARTY_LICENSES.txt
+        if: runner.os == 'Linux'
+        run: python3 tools/third_party_licenses.py --check
+
+      - uses: ./.github/actions/setup
+
+      - name: Configure
+        shell: bash
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            -DKEEP_BUILD_TESTS=ON -DKEEP_WARNINGS_AS_ERRORS=ON \
+            ${{ inputs.toolset && format('-T {0}', inputs.toolset) || '' }}
+
+      - name: Build the engine, the examples, the runner, the launcher and the tests
+        # Make goes on after a file that fails, so one run shows every warning (they are errors here)
+        run: cmake --build build --config Release --parallel 4 ${{ runner.os != 'Windows' && '-- --keep-going' || '' }}
+
+      # In a tar: an artifact keeps neither the permission to run nor the links
+      - name: Pack what was built
+        shell: bash
+        run: tar -cf built.tar bin
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.BUILT }}
+          path: built.tar
+          retention-days: 1
+
+  tests:
+    needs: build
+    if: inputs.parts != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.parts) }}
+    name: tests (${{ matrix.part }}/${{ inputs.count }})
+    runs-on: ${{ inputs.os }}
+    env:
+      CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+        with:
+          tests: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.BUILT }}
+
+      - name: Unpack what was built
+        shell: bash
+        run: tar -xf built.tar && rm built.tar
+
+      # One start of bin/engine_tests per test, each on fixed 1/60 s frames; the runner exits non-zero on any failure and
+      # prints the failing test's output. Any message of Vulkan's validation layer fails a test too.
+      - name: Behavior tests (virtual screen, software Vulkan)
+        if: runner.os == 'Linux'
+        env:
+          SDL_VIDEODRIVER: x11
+        # Two at a time: every test's window is on the same virtual screen, and one that opens takes the focus from the
+        # others, which can make ImGui drop the keys a test has just pressed (a test lost a key press with four at once)
+        run: xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/run_tests.py -j 2 --part ${{ matrix.part }}/${{ inputs.count }}
+
+      # Without a display or a Vulkan driver (here, ones that do not exist) the engine stops with a message, not a crash
+      - name: Clean stop without a window or Vulkan
+        if: runner.os == 'Linux' && matrix.part == 1
+        env:
+          SDL_VIDEODRIVER: x11
+        # With a virtual screen: the check for Vulkan comes after the window's, whose own case asks for no screen
+        run: xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/check_startup_failure.py
+
+      # One test first: if it fails, its output shows whether a window opens and which driver the engine reports
+      - name: Behavior tests, one first (Windows)
+        if: runner.os == 'Windows'
+        run: python tools/run_tests.py --no-validation -v tags
+
+      # In software the knight's long input tests take 40 to 120 s, hence the longer limit. Two at a time: the driver
+      # already spreads each test over the cores, and four at once took no less time
+      - name: Behavior tests (Windows)
+        if: runner.os == 'Windows'
+        run: python tools/run_tests.py --no-validation -j 2 --timeout 300 --part ${{ matrix.part }}/${{ inputs.count }}
+
+  # Builds the engine too, without waiting for the other build: the launcher brings the runner up to date in the engine's
+  # build folder before it exports or updates a project, which on a machine without that folder is a whole build, and with
+  # another compiler than the toolset's
+  games:
+    runs-on: ${{ inputs.os }}
+    env:
+      CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup
+        with:
+          tests: true
+
+      - name: Configure
+        shell: bash
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            ${{ inputs.toolset && format('-T {0}', inputs.toolset) || '' }}
+
+      - name: Build the engine, the examples, the runner and the launcher
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Create a project of each kind with the launcher
+        shell: bash
+        run: |
+          launcher=bin/launcher/launcher
+          [ -f "$launcher.exe" ] && launcher="$launcher.exe"
+          "$launcher" --create "$RUNNER_TEMP/LuaGame" lua
+          "$launcher" --create "$RUNNER_TEMP/CppGame" cpp
+          "$launcher" --create "$RUNNER_TEMP/EmptyLua" lua --empty
+          ls "$RUNNER_TEMP/LuaGame/bin"
+          test -f "$RUNNER_TEMP/EmptyLua/assets/scenes/level.json"
+          test -f "$RUNNER_TEMP/CppGame/src/main.cpp"
+          test ! -e "$RUNNER_TEMP/EmptyLua/assets/prefabs"
+
+      - name: Build the C++ game against this checkout
+        shell: bash
+        run: |
+          cmake -S "$RUNNER_TEMP/CppGame" -B "$RUNNER_TEMP/CppGame/build" -DCMAKE_BUILD_TYPE=Release \
+            ${{ inputs.toolset && format('-T {0}', inputs.toolset) || '' }}
+          cmake --build "$RUNNER_TEMP/CppGame/build" --config Release --parallel 4
+          ls "$RUNNER_TEMP/CppGame/bin"
+
+      # Runs the projects created above and drives their screens (main menu, Options, pause menu, game over) with
+      # --script (tools/smoke/*.lua); the C++ one is built here when the step above has not (see the script's header).
+      - name: Smoke test of the projects' menus (virtual screen, software Vulkan)
+        if: runner.os == 'Linux'
+        env:
+          SDL_VIDEODRIVER: x11
+        run: xvfb-run -a -s "-screen 0 1280x720x24" python3 tools/smoke_templates.py --cpp examples --work-dir "$RUNNER_TEMP"
+
+      - name: Smoke test of the projects' menus (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: python tools/smoke_templates.py --cpp examples --work-dir "$RUNNER_TEMP" ${{ inputs.toolset && format('--cmake-arg=-T --cmake-arg={0}', inputs.toolset) || '' }}
