@@ -182,12 +182,18 @@ def check_for_players(game, name):
 
 def check_exported_runs(folder, output, env):
     """An exported game whose script changes the scene and prints: it runs with nothing in its log, and closes when it is
-    asked to (the editor's question about unsaved changes held it open)."""
+    asked to (the editor's question about unsaved changes held it open). Its assets were converted by the export."""
     with open(os.path.join(folder, "assets", "scripts", "game.lua"), "w", encoding="utf-8") as file:
-        file.write('function onStart()\n  engine.setSkyColor(vec3(1, 0, 0))\n  engine.create("Box", { model = "box" })\n'
-                   '  print("for the developer")\nend\n')
+        file.write('function onStart()\n  engine.setSkyColor(vec3(1, 0, 0))\n'
+                   '  engine.create("Model", { model = "pbr.gltf" })\n  print("for the developer")\nend\n')
     launcher("--export", folder, output, env=env)
     game = os.path.join(output, "ExportMe.app/Contents/MacOS" if sys.platform == "darwin" else "ExportMe/bin", "ExportMe")
+    cache = os.path.join(os.path.dirname(game), "cache")
+    if sys.platform == "darwin":
+        cache = os.path.expanduser("~/Library/Application Support/Keep/ExportMe/cache")
+    converted = lambda: {os.path.join(kind, name) for kind in ("meshes", "textures")
+                         if os.path.isdir(os.path.join(cache, kind)) for name in os.listdir(os.path.join(cache, kind))}
+    before = converted()
     playing = subprocess.Popen([game], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
     try:
         time.sleep(8)  # an SDL program takes SIGTERM as its window closed; Windows has no such signal
@@ -204,6 +210,9 @@ def check_exported_runs(folder, output, env):
         raise RuntimeError(f"the exported game ended with {playing.returncode}:\n" + tail(said))
     if "for the developer" in said or " INF " in said:
         raise RuntimeError("the exported game's log has the developer's lines:\n" + tail(said))
+    made = converted() - before  # the engine's own box, which is in the level
+    if len(made) != 1 or not next(iter(made)).startswith("meshes"):
+        raise RuntimeError(f"the exported game converted {sorted(made)}: the export's were not used")
 
 
 def check_export(work_dir, env):
@@ -215,6 +224,8 @@ def check_export(work_dir, env):
     for hidden in (".DS_Store", ".vscode/settings.json"):
         os.makedirs(os.path.dirname(os.path.join(folder, "assets", hidden)), exist_ok=True)
         open(os.path.join(folder, "assets", hidden), "w").close()
+    for file in ("pbr.gltf", "orm.png"):
+        shutil.copy(os.path.join(ROOT, "tests", "fixtures", "pbr", file), os.path.join(folder, "assets", file))
     os.makedirs(output)
     with open(os.path.join(output, "keep.txt"), "w", encoding="utf-8") as file:
         file.write("not the export's")
@@ -230,6 +241,10 @@ def check_export(work_dir, env):
         if made != sorted([game, "keep.txt"]):
             raise RuntimeError(f"the export of a project named {name!r} left {made}")
         check_for_players(os.path.join(output, game), named)
+        prepared = os.path.join(output, game, *(["Contents"] if sys.platform == "darwin" else []), "prepared")
+        converted = [len(os.listdir(os.path.join(prepared, kind))) for kind in ("meshes", "textures")]
+        if converted != [1, 2]:  # the model, and its image as roughness and as occlusion
+            raise RuntimeError(f"the exported game has {converted} models and textures converted")
         if named != "ExportMe":
             shutil.rmtree(os.path.join(output, game))
     inside = os.path.join(output, game, *(["Contents"] if sys.platform == "darwin" else []), "project.json")

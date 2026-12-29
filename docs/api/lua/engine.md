@@ -291,13 +291,20 @@ How far a loadScene is, from 0 to 1: the share of the scene's models that are re
 
 Returns `number`.
 
-### `engine.preload(path)`
+### `engine.preload(paths, options)`
 
-Reads a model on a worker thread, so creating it later (engine.create, engine.spawn) does not stall a frame.
+Gets files ready ahead of time, so using them later (engine.create, engine.spawn, sound.play) does not stall a frame: models, images, sounds, material files, and prefabs and scenes for all of these in them. They are read in the background, over the next frames, and stay loaded for good; an engine.loadScene asked for after it waits for them.
 
 | Argument | Type | |
 | --- | --- | --- |
-| `path` | `string` | Relative to assets/ |
+| `paths` | `string\|string[]` | Relative to assets/ |
+| `options` | `{ loadingScreen?: boolean }` (optional) | loadingScreen: the one of ui.loadingScreen shows until they are ready |
+
+### `engine.preloadProgress()`
+
+How far engine.preload is, from 0 to 1: the share of the files that are ready (1 when there is nothing to wait for; sounds are not counted).
+
+Returns `number`.
 
 ### DecalOptions
 

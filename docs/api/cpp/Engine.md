@@ -364,6 +364,22 @@ Reads a model on a worker thread so a later withModel or create with it does not
 void preloadModel(std::string_view modelPath);
 ```
 
+### `preload`
+
+Gets files ready ahead of time, so using them later does not stall a frame: models, images, sounds, material files, and prefabs and scenes (.json) for all of these in them. They are read and converted on worker threads, put on the GPU over the next frames, their materials made and their shaders compiled, and they stay loaded for good. A loadScene asked for after it waits for them. With `loadingScreen`, the one of ui().loadingScreen shows until then. A file that is not there is only a warning.
+
+```cpp
+void preload(const std::vector<std::string> &paths, bool loadingScreen = false);
+```
+
+### `preloadProgress`
+
+How far that is, from 0 to 1: the share of the files that are ready (1 when there is nothing to wait for; sounds are not counted)
+
+```cpp
+float preloadProgress() const;
+```
+
 ### `setToggle`, `isToggled`
 
 ```cpp

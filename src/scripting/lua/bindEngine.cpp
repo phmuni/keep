@@ -147,8 +147,26 @@ void LuaBindings::bindEngine() {
   api.set_function("isLoadingScene", [this]() { return engine.isLoadingScene(); });
   api.set_function("isTeleporting", [this]() { return engine.isTeleporting(); });
   api.set_function("sceneLoadProgress", [this]() { return engine.sceneLoadProgress(); });
-  // Reads a model on a worker thread so creating it later does not stall a frame
-  api.set_function("preload", [this](const std::string &path) { engine.preloadModel(path); });
+  // engine.preload("models/boss.glb"), or engine.preload({ "prefabs/boss.json", "audio/roar.ogg" },
+  // { loadingScreen = true })
+  api.set_function("preload", [this](const sol::object &what, const sol::optional<sol::table> &options) {
+    std::vector<std::string> paths;
+    if (what.is<std::string>()) {
+      paths.push_back(what.as<std::string>());
+    } else if (what.get_type() == sol::type::table) {
+      const sol::table list = what;
+      for (size_t i = 1; i <= list.size(); ++i) {
+        const sol::object path = list[i];
+        if (!path.is<std::string>())
+          throw std::runtime_error("preload: every path is a string");
+        paths.push_back(path.as<std::string>());
+      }
+    } else {
+      throw std::runtime_error("preload: a path, or a list of them");
+    }
+    engine.preload(paths, options && options->get_or("loadingScreen", false));
+  });
+  api.set_function("preloadProgress", [this]() { return engine.preloadProgress(); });
   // engine.screenshot("shot.bmp", 0, false) saves a BMP of the next frame (after `delay` seconds; quitAfter closes the
   // game)
   api.set_function("screenshot", [this](const std::string &path, Optional<float> delay, Optional<bool> quitAfter) {

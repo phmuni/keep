@@ -326,14 +326,14 @@ TEST_CASE(mesh_cache_entry_with_an_index_past_the_vertices_is_parsed_again) {
                                     triangleBytes());
   Mesh::parse(path);
   CHECK(Mesh::parse(path).fromCache);
-  // Header: magic, version, vertex size, the source's stamp (40 bytes); then the vertices, then the indices
+  // Header: magic, version, vertex size, the source's stamp (48 bytes); then the vertices, then the indices
   const std::string entry = FileCache::entryPath("meshes", FileCache::canonicalKey(path), ".mesh");
   std::fstream file(entry, std::ios::in | std::ios::out | std::ios::binary);
   uint64_t vertexCount = 0;
-  file.seekg(40);
+  file.seekg(48);
   file.read(reinterpret_cast<char *>(&vertexCount), sizeof(vertexCount));
   CHECK_EQ(vertexCount, uint64_t(3));
-  file.seekp(static_cast<std::streamoff>(40 + 8 + vertexCount * sizeof(Vertex) + 8));
+  file.seekp(static_cast<std::streamoff>(48 + 8 + vertexCount * sizeof(Vertex) + 8));
   const uint32_t wrong = 999999;
   file.write(reinterpret_cast<const char *>(&wrong), sizeof(wrong));
   file.close();

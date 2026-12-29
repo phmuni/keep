@@ -342,15 +342,12 @@ struct ProjectFiles {
   // The packaged engine has no sources: its runner is already built, and cannot be
   bool hasSources() const { return fs::exists(engineDir / "CMakeLists.txt"); }
 
-  std::vector<std::string> buildRunnerCommands(const Toolchain &toolchain) const {
+  // `targets`: "runner", "runner-player" (the one players get) or both
+  std::vector<std::string> buildRunnerCommands(const Toolchain &toolchain,
+                                               const std::string &targets = "runner") const {
     const fs::path build = engineDir / "build";
     return {toolchain.command("-S " + quoted(engineDir) + " -B " + quoted(build)),
-            toolchain.command("--build " + quoted(build) + " --target runner" + kRelease + parallelJobs())};
-  }
-  std::vector<std::string> buildPlayerRunnerCommands(const Toolchain &toolchain) const {
-    const fs::path build = engineDir / "build";
-    return {toolchain.command("-S " + quoted(engineDir) + " -B " + quoted(build)),
-            toolchain.command("--build " + quoted(build) + " --target runner-player" + kRelease + parallelJobs())};
+            toolchain.command("--build " + quoted(build) + " --target " + targets + kRelease + parallelJobs())};
   }
 
   // A new project's files. Every project is the Lua one: the example game's files (templates/lua, or an example of
@@ -759,22 +756,60 @@ struct Exporter {
   // runner is brought up to date
   static std::vector<std::string> buildCommands(const Project &project, const Toolchain &toolchain,
                                                 const ProjectFiles &files) {
-    if (!project.compiled())
-      return files.hasSources() && toolchain.problem().empty() ? files.buildPlayerRunnerCommands(toolchain)
-                                                               : std::vector<std::string>{};
+    // The runner converts the project's assets last (prepareCommand), as this engine's sources have them converted
+    std::vector<std::string> commands;
+    if (!project.compiled()) {
+      if (files.hasSources() && toolchain.problem().empty())
+        commands = files.buildRunnerCommands(toolchain, "runner runner-player");
+      commands.push_back(prepareCommand(project, files));
+      return commands;
+    }
     // Its bin/ is made again, so nothing of an earlier build is exported (the program under the game's old name)
     const fs::path build = releaseDir(project);
-    return {toolchain.command("-E rm -rf " + quoted(build / "bin")),
-            toolchain.command("-S " + quoted(project.path) + " -B " + quoted(build) +
-                              " -DCMAKE_BUILD_TYPE=Release -DKEEP_DEVELOPER_TOOLS=OFF" +
-                              " -DKEEP_GAME_OUTPUT_DIR=" + quoted(build / "bin")),
-            toolchain.command("--build " + quoted(build) + kRelease + parallelJobs())};
+    commands.push_back(toolchain.command("-E rm -rf " + quoted(build / "bin")));
+    commands.push_back(toolchain.command("-S " + quoted(project.path) + " -B " + quoted(build) +
+                                         " -DCMAKE_BUILD_TYPE=Release -DKEEP_DEVELOPER_TOOLS=OFF" +
+                                         " -DKEEP_GAME_OUTPUT_DIR=" + quoted(build / "bin")));
+    commands.push_back(toolchain.command("--build " + quoted(build) + kRelease + parallelJobs()));
+    // The game does not need the runner: when it cannot be built, one that is there does, or the assets go as they are
+    if (files.hasSources())
+      for (const std::string &command : files.buildRunnerCommands(toolchain))
+        commands.push_back(command + " 2>&1 || echo The Lua runner could not be built");
+    commands.push_back(prepareCommand(project, files));
+    return commands;
+  }
+
+  // Where the project's converted assets wait for assemble()
+  static fs::path preparedDir(const Project &project) {
+    return fs::temp_directory_path() /
+           ("keep-prepared-" + std::to_string(std::hash<std::string>{}(project.path.string())));
+  }
+
+  // Models and textures converted now (engine/assetPreparation.h), so a player's computer does not do it the first time
+  // the game opens. An export goes on without them.
+  static std::string prepareCommand(const Project &project, const ProjectFiles &files) {
+    std::error_code error;
+    fs::remove_all(preparedDir(project), error); // what an export cut short left
+    std::string command = quoted(files.runner()) + " --prepare " + quoted(project.path) + " " +
+                          quoted(preparedDir(project)) +
+                          " 2>&1 || echo The assets were not converted: players wait for it the first time they play";
+#ifdef _WIN32
+    command = "cd . && " + command; // cmd takes the quotes off a command that starts with one
+#endif
+    return command;
   }
 
   // The game from the built program, SDL, the engine's assets and the project's assets into outputDir; returns what
   // was made: <name>.app on macOS, a <name> folder elsewhere. A Lua project takes the engine's `playerRunner` (its
   // folder), never the one in its own bin/, which has the developer's tools. Throws on failure.
   static fs::path assemble(const Project &project, const fs::path &outputDir, const fs::path &playerRunner) {
+    struct Prepared { // gone afterwards, exported or not
+      fs::path folder;
+      ~Prepared() {
+        std::error_code error;
+        fs::remove_all(folder, error);
+      }
+    } const prepared{preparedDir(project)};
     const fs::path builtProgram =
         project.compiled() ? releaseDir(project) / "bin" / (project.name + kExeSuffix) : playerRunner;
     const fs::path built = builtProgram.parent_path();
@@ -826,6 +861,8 @@ struct Exporter {
         fs::rename(program / folder, baseFolder / folder);
     }
     copyTree(project.path / "assets", root / "assets", [](const fs::path &) { return false; });
+    if (fs::exists(prepared.folder))
+      copyTree(prepared.folder, root / "prepared", [](const fs::path &) { return false; });
     writeProjectForPlayers(project.name, project.path / "project.json", root / "project.json");
 #ifdef __APPLE__
     writeInfoPlist(project, root / "Info.plist");

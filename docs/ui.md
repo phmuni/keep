@@ -363,6 +363,9 @@ are not shown at all: the window keeps the picture it had, so the first one seen
 rest. The game's clock counts each of them as a sixtieth of a second at most, so nothing leaps. Scenes whose models are all loaded
 already switch in the frame they are asked for and never show it.
 
+`engine.preload(files, { loadingScreen = true })` shows the same screen while it gets files ready
+([Materials and models](materials.md)); `progress` is then the share of them that is.
+
 The example game of a new project uses all of this: `game.lua` shows the main menu on start, Play starts a round that
 lasts until a meteor hits the player, and the game over screen (`New record!` or `Game over`, with the time) offers Try
 again and Main menu.

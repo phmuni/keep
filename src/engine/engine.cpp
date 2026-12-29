@@ -410,8 +410,11 @@ void Engine::updateScenes() {
   m_unseen = m_settling > 0 && !settling;
   m_settling = std::max(m_settling - 1, 0);
   loadingScreen.update(timeSystem.getUnscaledDeltaTime(),
-                       loadingScene || settling || (isHoldingForAreas() && !m_editing.isFrozen()),
-                       loadingScene ? sceneLoadProgress() : teleportProgress());
+                       loadingScene || settling || m_preloads.showsScreen() ||
+                           (isHoldingForAreas() && !m_editing.isFrozen()),
+                       loadingScene               ? sceneLoadProgress()
+                       : m_preloads.showsScreen() ? preloadProgress()
+                                                  : teleportProgress());
 }
 
 void Engine::updateBodies() {

@@ -56,12 +56,8 @@ private:
   std::unordered_map<std::string, uint32_t> m_meshCache;
   // Meshes being read on worker threads (preloadModel), by normalized path
   std::unordered_map<std::string, std::future<MeshData>> m_pendingMeshes;
-  // Textures being read on worker threads (preloadTextures), by normalized path, until loadTexture takes them
-  struct PendingTexture {
-    TextureKind kind;
-    std::future<DecodedImage> image;
-  };
-  std::unordered_map<std::string, PendingTexture> m_pendingTextures;
+  // Textures being read on worker threads (preloadTextures), by textureKey(), until loadTexture takes them
+  std::unordered_map<std::string, std::future<DecodedImage>> m_pendingTextures;
   // The threads that read them, which stop at the next texture once `cancelled`
   struct TextureReader {
     std::shared_ptr<std::atomic<bool>> cancelled;
@@ -87,8 +83,9 @@ private:
   std::unordered_map<int, SceneAssets> m_sceneAssets;
   SceneAssets m_releasable;
   bool m_releaseWanted = false;
-  size_t m_colorsMade = 0;                               // since the last releaseUnusedColors
-  std::unordered_set<std::string> m_keptModels;          // by normalized path
+  size_t m_colorsMade = 0;                                             // since the last releaseUnusedColors
+  std::unordered_set<std::string> m_keptModels;                        // by normalized path
+  std::unordered_set<std::string> m_keptTextures, m_keptMaterialFiles; // as m_textures and m_materialFiles have them
   std::unordered_set<std::string> m_editedMaterialFiles; // changed in memory: the file may not say the same
   bool m_hasBlendMaterials = false;
 
@@ -269,13 +266,17 @@ public:
   // What a scene's models and decals use is noted while it is open; once it has closed, releaseUnused frees what of it
   // nothing uses any more, from memory and from the GPU: meshes, material files and textures. It is read again if it is
   // needed again. Kept: what no scene used (a game's own: it may be made again at any moment), models asked for with
-  // keepModel, animated models (the animation system refers to their skeletons), and material files edited in memory.
-  // Something outside the scenes' models is done with a texture: it goes when the next scene closes, if nothing else
-  // draws with it by then (not at once: an effect may be back in a second)
+  // keepModel, keepTexture and keepMaterialFile, animated models (the animation system refers to their skeletons), and
+  // material files edited in memory. Something outside the scenes' models is done with a texture: it goes when the next
+  // scene closes, if nothing else draws with it by then (not at once: an effect may be back in a second)
   void doneWithTexture(std::string_view path);
   void noteSceneAssets(int scene, const std::function<bool(Entity)> &inScene);
   void sceneClosed(int scene);
   void keepModel(std::string_view path);
+  void keepTexture(std::string_view path, TextureKind kind);
+  void keepMaterialFile(std::string_view path);
+  // Each material that is loaded for one of these, in use or not yet
+  void forEachKeptMaterial(const std::function<void(const Material &)> &visit) const;
   // Whether a scene closed since the last releaseUnused
   bool releaseWanted() const { return m_releaseWanted; }
   // `alsoUsed` calls its argument with each texture something outside the materials draws with. How many it freed. The

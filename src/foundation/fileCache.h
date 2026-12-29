@@ -39,8 +39,8 @@ inline const std::string &cacheRoot() {
   return root;
 }
 
-// Where entries for `key` live: <cache folder>/<folder>/<hash of key><extension>
-inline std::string entryPath(const std::string &folder, const std::string &key, const char *extension) {
+// The name of the entry for `key`: <folder>/<hash of key><extension>
+inline std::string entryName(const std::string &folder, const std::string &key, const char *extension) {
   uint64_t hash = 1469598103934665603ull; // FNV-1a
   for (unsigned char c : key) {
     hash ^= c;
@@ -48,7 +48,12 @@ inline std::string entryPath(const std::string &folder, const std::string &key, 
   }
   char name[40];
   std::snprintf(name, sizeof(name), "%016llx%s", static_cast<unsigned long long>(hash), extension);
-  return cacheRoot() + folder + "/" + name;
+  return folder + "/" + name;
+}
+
+// Where entries for `key` live, in the cache folder
+inline std::string entryPath(const std::string &folder, const std::string &key, const char *extension) {
+  return cacheRoot() + entryName(folder, key, extension);
 }
 
 // A key that names the same file however its path was written
@@ -56,6 +61,34 @@ inline std::string canonicalKey(const std::string &path) {
   std::error_code error;
   std::filesystem::path canonical = std::filesystem::weakly_canonical(path, error);
   return error ? path : canonical.generic_string();
+}
+
+// Prepared assets: the entries that an exported game comes with, so a player's computer converts nothing. They are in
+// prepared/, beside assets/, and made for the export by prepareAssets (engine/assetPreparation.h). They have to hold on
+// another computer: the key is the path from assets/ on, and an entry is current while its source file has the same
+// size (a copy or an archive changes the times). The cache goes first: it has what was made since.
+
+// The folder they are read from, or written to while preparing
+inline std::string &preparedFolder() {
+  static std::string folder = EngineConfig::resolvePath("../prepared");
+  return folder;
+}
+// Whether they are being made: what is loaded is written there too
+inline bool &preparing() {
+  static bool on = false;
+  return on;
+}
+
+// What a canonicalKey (and what follows it) is on any computer; empty for what is not in the game's assets
+inline std::string portableKey(const std::string &key) {
+  const std::string &overlay = EngineConfig::assetsOverlay();
+  const std::string assets = canonicalKey(overlay.empty() ? EngineConfig::getBasePath() + "../assets" : overlay) + "/";
+  if (key.compare(0, assets.size(), assets) != 0)
+    return {};
+  return key.substr(assets.size());
+}
+inline std::string preparedPath(const std::string &folder, const std::string &portable, const char *extension) {
+  return preparedFolder() + "/" + entryName(folder, portable, extension);
 }
 
 inline int64_t timeOf(const std::filesystem::file_time_type &time) {

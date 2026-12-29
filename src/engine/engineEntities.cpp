@@ -211,6 +211,21 @@ void Engine::preloadModel(std::string_view modelPath) {
   resources.preloadModel(path);
 }
 
+void Engine::preload(const std::vector<std::string> &paths, bool loadingScreen) {
+  auto &resources = m_systemManager.getSystem<ResourceSystem>();
+  for (const std::string &path : paths) {
+    const std::string extension = AssetPreloads::extensionOf(path);
+    if (extension == ".wav" || extension == ".ogg" || extension == ".mp3" || extension == ".flac")
+      m_sound.preload(path);
+    else
+      m_preloads.add(resources, path);
+  }
+  if (loadingScreen)
+    m_preloads.showScreen();
+}
+
+float Engine::preloadProgress() const { return m_preloads.progress(); }
+
 Entity Engine::createModelEntity(std::string_view name, std::string_view modelPath, glm::vec3 position,
                                  glm::vec3 rotation, glm::vec3 scale) {
   return m_systemManager.getSystem<SceneSystem>().createModelEntity(

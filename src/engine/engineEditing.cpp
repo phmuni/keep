@@ -254,6 +254,7 @@ void EngineEditing::applyPlayModeRequest() {
     restoreScene(std::move(snapshot), true, true);
     // What the session asked for is moot: the scenes are the ones from Play, and the game starts streaming again itself
     m_engine.m_pendingScenes.clear();
+    m_engine.m_preloads.clear();
     m_engine.m_systemManager.getSystem<StreamingSystem>().reset();
     m_engine.m_teleportEntity = -1; // a teleport of the session is moot too
     m_engine.m_holdingStartup = false;

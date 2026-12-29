@@ -288,8 +288,10 @@ DecodedImage decodeImage(const tg3_model &model, const tg3_image &image) {
   }
 
   std::vector<uint8_t> encoded = extractImageBytes(model, image);
-  if (encoded.empty())
+  if (encoded.empty()) {
+    decoded.none = true;
     return decoded;
+  }
 
   stbi_set_flip_vertically_on_load_thread(1);
   int width = 0, height = 0, channels = 0;

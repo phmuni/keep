@@ -23,6 +23,7 @@
 #include "components/ssrSettings.h"
 #include "components/transform.h"
 #include "engine/app.h"
+#include "engine/assetPreloads.h"
 #include "engine/engineEditing.h"
 #include "engine/gameCamera.h"
 #include "engine/gameCutscene.h"
@@ -396,6 +397,15 @@ public:
 
   // Reads a model on a worker thread so a later withModel or create with it does not stall the frame
   void preloadModel(std::string_view modelPath);
+  // Gets files ready ahead of time, so using them later does not stall a frame: models, images, sounds, material files,
+  // and prefabs and scenes (.json) for all of these in them. They are read and converted on worker threads, put on the
+  // GPU over the next frames, their materials made and their shaders compiled, and they stay loaded for good. A
+  // loadScene asked for after it waits for them. With `loadingScreen`, the one of ui().loadingScreen shows until then.
+  // A file that is not there is only a warning.
+  void preload(const std::vector<std::string> &paths, bool loadingScreen = false);
+  // How far that is, from 0 to 1: the share of the files that are ready (1 when there is nothing to wait for; sounds
+  // are not counted)
+  float preloadProgress() const;
 
   void setToggle(Toggle toggle, bool value);
   bool isToggled(Toggle toggle);
@@ -735,6 +745,7 @@ private:
     // textures on the GPU): the files, and how many of them were looked at so far
     std::vector<std::string> materials;
     size_t materialsOpened = 0;
+    uint64_t preloadsAsked = 0; // the preloads it waits for (AssetPreloads::pending)
     // Asked for by streaming: no loading screen, and the navigation map is updated under the bounds only
     bool streamed = false;
     // Loaded as an area of the active scene (always, distance, or script): never fires App::onSceneLoaded
@@ -742,6 +753,7 @@ private:
     glm::vec3 boundsMin{0.0f}, boundsMax{0.0f};
   };
   std::deque<PendingScene> m_pendingScenes;
+  AssetPreloads m_preloads;
   void queueScene(PendingScene request);
   // loadSceneAdditive and unloadScene for the streaming system: false when there is nothing to do
   bool queueStreamed(PendingScene::Kind kind, const std::string &path, const glm::vec3 &min, const glm::vec3 &max);

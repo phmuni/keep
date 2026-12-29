@@ -24,6 +24,7 @@ struct DecodedImage {
   int channels = 0; // 1 to 4, a byte each
   TextureKind kind = TextureKind::Color;
   bool prepared = false;       // TextureProcessing::prepare is done with it: `channels` are the ones that are kept
+  bool none = false;           // it is known to have no pixels: a model's image that is a file of its own
   std::vector<uint8_t> pixels; // level 0, bottom row first, tightly packed
 
   // Levels 1, 2... of `pixels`, each half the size of the previous one; empty means the GPU makes them
@@ -37,18 +38,23 @@ struct DecodedImage {
   bool compressed() const { return compressedFormat != gpu::Format::None; }
 };
 
-// What tells the texture of a file read as `kind` from the others: its path, and a mark for the kinds that keep only
-// some channels, as the same file may be there with all of them too. textureFile() gives the path back.
-inline constexpr std::string_view kMetalRoughMark = "#metalrough", kOcclusionMark = "#occlusion";
+// What tells the texture of a file read as `kind` from the others: its path, and a mark for each kind but colors, as
+// the same file may be there as several. textureFile() gives the path back.
+inline constexpr std::string_view kMetalRoughMark = "#metalrough", kOcclusionMark = "#occlusion",
+                                  kNormalMark = "#normal", kDataMark = "#data";
 inline std::string textureKey(std::string path, TextureKind kind) {
   if (kind == TextureKind::MetalRough)
     path.append(kMetalRoughMark);
   else if (kind == TextureKind::Occlusion)
     path.append(kOcclusionMark);
+  else if (kind == TextureKind::Normal)
+    path.append(kNormalMark);
+  else if (kind == TextureKind::Data)
+    path.append(kDataMark);
   return path;
 }
 inline std::string textureFile(std::string key) {
-  for (const std::string_view mark : {kMetalRoughMark, kOcclusionMark})
+  for (const std::string_view mark : {kMetalRoughMark, kOcclusionMark, kNormalMark, kDataMark})
     if (key.size() > mark.size() && key.compare(key.size() - mark.size(), mark.size(), mark) == 0) {
       key.resize(key.size() - mark.size());
       break;

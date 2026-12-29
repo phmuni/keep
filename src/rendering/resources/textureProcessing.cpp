@@ -151,13 +151,11 @@ std::vector<uint8_t> compressLevel(const std::vector<uint8_t> &pixels, int width
   return output;
 }
 
-std::string entryPath(const std::string &key) { return FileCache::entryPath("textures", key, ".tex"); }
-
-bool readCached(const std::string &key, const std::string &sourceFile, DecodedImage &image) {
-  FileCache::FileStamp current;
-  if (!FileCache::stampOf(sourceFile, current))
-    return false;
-  FileCache::Reader reader(entryPath(key));
+// An entry's file. One of the cache is for the same `key` and the same file; a prepared one (FileCache::preparing) for
+// a file of the same size.
+bool readEntry(const std::string &path, const std::string &key, const FileCache::FileStamp &current, bool prepared,
+               DecodedImage &image) {
+  FileCache::Reader reader(path);
   if (!reader)
     return false;
 
@@ -169,10 +167,11 @@ bool readCached(const std::string &key, const std::string &sourceFile, DecodedIm
   gpu::Format format = gpu::Format::None;
   uint32_t levels = 0;
   if (!reader.value(magic) || std::memcmp(magic, kMagic, sizeof(magic)) != 0 || !reader.value(version) ||
-      version != kVersion || !reader.value(stored) || !(stored == current) || !reader.string(storedKey) ||
-      storedKey != key || !reader.value(width) || !reader.value(height) || !reader.value(channels) ||
-      !reader.value(format) || !reader.value(levels) || levels == 0 || levels > 32 || width <= 0 || height <= 0 ||
-      width > 65536 || height > 65536 || !gpu::isCompressed(format))
+      version != kVersion || !reader.value(stored) || stored.size != current.size ||
+      (!prepared && !(stored == current)) || !reader.string(storedKey) || storedKey != key || !reader.value(width) ||
+      !reader.value(height) || !reader.value(channels) || !reader.value(format) || !reader.value(levels) ||
+      levels == 0 || levels > 32 || width <= 0 || height <= 0 || width > 65536 || height > 65536 ||
+      !gpu::isCompressed(format))
     return false;
 
   DecodedImage loaded;
@@ -193,11 +192,9 @@ bool readCached(const std::string &key, const std::string &sourceFile, DecodedIm
   return true;
 }
 
-void writeCached(const std::string &key, const std::string &sourceFile, const DecodedImage &image) {
-  FileCache::FileStamp stamp;
-  if (!image.compressed() || !FileCache::stampOf(sourceFile, stamp))
-    return;
-  FileCache::Writer writer(entryPath(key));
+void writeEntry(const std::string &path, const std::string &key, const FileCache::FileStamp &stamp,
+                const DecodedImage &image) {
+  FileCache::Writer writer(path);
   writer.value(kMagic);
   writer.value(kVersion);
   writer.value(stamp);
@@ -213,6 +210,38 @@ void writeCached(const std::string &key, const std::string &sourceFile, const De
     LOG_W("[Texture] Could not cache %s", key.c_str());
 }
 
+std::string entryPath(const std::string &key) { return FileCache::entryPath("textures", key, ".tex"); }
+
+// While preparing, everything that is loaded: once each, as several models may have the same texture
+void prepareEntry(const std::string &key, const FileCache::FileStamp &stamp, const DecodedImage &image) {
+  const std::string portable = FileCache::preparing() ? FileCache::portableKey(key) : std::string();
+  if (portable.empty())
+    return;
+  if (const std::string path = FileCache::preparedPath("textures", portable, ".tex"); !PathUtils::exists(path))
+    writeEntry(path, portable, stamp, image);
+}
+
+bool readCached(const std::string &key, const std::string &sourceFile, DecodedImage &image) {
+  FileCache::FileStamp current;
+  if (!(FileCache::preparing() || gpu::limits().compressedTextures) || !FileCache::stampOf(sourceFile, current))
+    return false;
+  if (readEntry(entryPath(key), key, current, false, image)) {
+    prepareEntry(key, current, image);
+    return true;
+  }
+  const std::string portable = FileCache::portableKey(key);
+  return !portable.empty() &&
+         readEntry(FileCache::preparedPath("textures", portable, ".tex"), portable, current, true, image);
+}
+
+void writeCached(const std::string &key, const std::string &sourceFile, const DecodedImage &image) {
+  FileCache::FileStamp stamp;
+  if (!image.compressed() || !FileCache::stampOf(sourceFile, stamp))
+    return;
+  writeEntry(entryPath(key), key, stamp, image);
+  prepareEntry(key, stamp, image);
+}
+
 } // namespace
 
 namespace TextureProcessing {
@@ -221,7 +250,8 @@ namespace {
 // The format an image is compressed to, or None to leave it as RGBA
 gpu::Format compressedFormatFor(const DecodedImage &image) {
   // Data textures keep every channel exact: BC1/BC3 quantize each block's colors and mix the channels
-  if (!EngineConfig::COMPRESS_TEXTURES || !gpu::limits().compressedTextures || image.kind == TextureKind::Data)
+  if (!EngineConfig::COMPRESS_TEXTURES || image.kind == TextureKind::Data ||
+      !(FileCache::preparing() || gpu::limits().compressedTextures))
     return gpu::Format::None;
   if (image.kind == TextureKind::Normal || image.kind == TextureKind::MetalRough)
     return gpu::Format::BC5;

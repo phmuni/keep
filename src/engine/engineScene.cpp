@@ -138,6 +138,8 @@ ReflectedComponent &Engine::addReflectedComponent(ReflectedComponent component) 
 
 // How long a frame during play may take opening the material files of an area on its way. The requests behind it wait
 constexpr double MATERIAL_FILES_BUDGET_MS = 1.0;
+// How long a frame may take making what Engine::preload read; four times that behind a loading screen
+constexpr double PRELOAD_BUDGET_MS = 2.0;
 
 // The first frames of a scene make what it is drawn with (shadows, pictures of what is far), and take longer than the
 // others: they are not shown. The loading screen stays over them, or without it the window keeps the picture it had
@@ -173,6 +175,7 @@ void Engine::queueScene(PendingScene request) {
   } else {
     request.prepared = true;
   }
+  request.preloadsAsked = m_preloads.asked();
   if (request.kind == PendingScene::Kind::Replace)
     m_pendingScenes.clear(); // the newer replace wins
   m_pendingScenes.push_back(std::move(request));
@@ -318,7 +321,7 @@ float Engine::sceneLoadProgress() {
   if (!isLoadingScene())
     return 1.0f;
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
-  size_t total = 0, ready = 0;
+  size_t total = m_preloads.total(), ready = m_preloads.done();
   for (const PendingScene &scene : m_pendingScenes) {
     if (scene.streamed)
       continue;
@@ -607,6 +610,13 @@ void Engine::applyPendingScene() {
   // as it finishes. Deterministic runs switch on the next frame and wait for the reads there, so the frame does not
   // vary. What a callback asks for in this frame waits for the next one.
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
+  const bool preloaded =
+      m_preloads.update(resources, m_deterministic,
+                        m_preloads.showsScreen() || isLoadingScene() ? PRELOAD_BUDGET_MS * 4 : PRELOAD_BUDGET_MS);
+  for (const std::string &sound : m_preloads.takeSounds())
+    m_sound.preload(sound);
+  if (preloaded)
+    prepareShaders();
   preparePendingScenes();
   auto &lightmaps = m_systemManager.getSystem<RenderSystem>().lightmaps();
   if (!m_deterministic) { // behind a loading screen as fast as they come, during play a little per frame
@@ -618,6 +628,10 @@ void Engine::applyPendingScene() {
   }
   size_t turns = m_pendingScenes.size();
   while (turns-- > 0 && !m_pendingScenes.empty()) {
+    // A scene comes with what the game asked for before it; an area does not wait
+    if (m_preloads.pending(m_pendingScenes.front().preloadsAsked) && !m_pendingScenes.front().streamed &&
+        m_pendingScenes.front().kind != PendingScene::Kind::Unload)
+      return;
     if (!isReady(m_pendingScenes.front()))
       return;
     PendingScene request = std::move(m_pendingScenes.front());
@@ -628,7 +642,8 @@ void Engine::applyPendingScene() {
       openPending(std::move(request));
   }
   if (m_pendingScenes.empty()) { // read for a scene that a newer one replaced, or that did not use them
-    resources.dropPreloadedTextures();
+    if (!m_preloads.active())
+      resources.dropPreloadedTextures();
     lightmaps.dropPreloads(); // (the Lightmaps of this frame's scenes take theirs when it is drawn)
   }
 }

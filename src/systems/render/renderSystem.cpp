@@ -770,6 +770,12 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
   // Each way a surface is drawn, once: which it is, whether its material's alpha cuts it out, whether it blends
   std::set<std::tuple<uint32_t, bool, bool>> looks;
   std::set<uint32_t> refracting; // surfaces drawn without blending where they are transparent (see drawTransparent)
+  const auto addLook = [&](const Material &material, bool faded) {
+    const AlphaMode mode = material.getAlphaMode();
+    looks.emplace(material.getSurface(), mode == AlphaMode::Mask, mode == AlphaMode::Blend || faded);
+    if (alwaysRefracts(resourceSystem, material, true))
+      refracting.insert(material.getSurface());
+  };
   bool impostors = false;
   componentManager.forEachComponent<Model>([&](Entity, Model &model) {
     // The same models updateImpostors may turn into pictures when far (by the full mesh here: maybe one too many)
@@ -778,15 +784,10 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
       impostors = model.impostor == ImpostorMode::Yes ||
                   (model.lod && !mesh.isSkinned() && mesh.lodTriangles(0) >= kMinImpostorTriangles);
     }
-    for (uint32_t handle : model.materialHandles) {
-      const Material &material = resourceSystem.getMaterial(handle);
-      const AlphaMode mode = material.getAlphaMode();
-      const bool blends = mode == AlphaMode::Blend || model.opacity < kSoftOpacityEnter;
-      looks.emplace(material.getSurface(), mode == AlphaMode::Mask, blends);
-      if (alwaysRefracts(resourceSystem, material, true))
-        refracting.insert(material.getSurface());
-    }
+    for (uint32_t handle : model.materialHandles)
+      addLook(resourceSystem.getMaterial(handle), model.opacity < kSoftOpacityEnter);
   });
+  resourceSystem.forEachKeptMaterial([&](const Material &material) { addLook(material, false); });
   componentManager.forEachComponent<FarModel>([&](Entity, FarModel &) { impostors = true; });
   impostors = impostors && m_impostorsEnabled;
   if (impostors) // they show through each other as one becomes the other

@@ -526,7 +526,7 @@ std::string Mesh::embeddedImageKey(const std::string &file, size_t image) {
 bool Mesh::loadCachedImages(const std::string &file, MeshData &data) {
   for (size_t i = 0; i < data.images.size(); ++i) {
     DecodedImage &image = data.images[i];
-    if (!TextureProcessing::loadCached(embeddedImageKey(file, i), file, image.kind, image))
+    if (!image.none && !TextureProcessing::loadCached(embeddedImageKey(file, i), file, image.kind, image))
       return false;
   }
   return true;

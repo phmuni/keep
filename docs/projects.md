@@ -138,11 +138,17 @@ delete `src/` and `CMakeLists.txt` and run **Update engine**, which puts the run
 ## Exporting, updating and building
 
 **Export** (a button per project, or `./bin/launcher/launcher --export ~/Games/Asteroids ~/Desktop`) makes the game
-to give to players: only the program, SDL's library, `engine-assets`, `project.json` and the project's `assets/`,
-without sources, build folders or caches. A project with C++ is built in Release first, in its own `build-release/`, so
+to give to players: only the program, SDL's library, `engine-assets`, `project.json`, the project's `assets/` and
+`prepared/`, without sources, build folders or caches. A project with C++ is built in Release first, in its own `build-release/`, so
 your Debug `build/` and `bin/` are left alone. A Lua project gets the engine's player runner, `bin/runner-player`
 (in a checkout, Export builds it first when the engine changed). An export replaces an earlier one in the same place, and
 nothing else: it refuses to write over the project or a folder that is not an exported game.
+
+`prepared/` holds the models and textures already converted for the GPU, so the first time a player opens the game is as
+quick as the others. It has every model in `assets/`, and the textures that scenes, prefabs, materials and those models
+name; a texture named only in a script is converted on the player's computer, once. It makes the export larger, and the
+game runs without it: delete the folder when the size matters more. A file changed in the exported `assets/` is
+converted again when its size changed too.
 
 An exported game is the one players get, with nothing of the developer's:
 

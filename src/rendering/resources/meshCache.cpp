@@ -12,20 +12,28 @@ namespace fs = std::filesystem;
 
 constexpr char kMagic[8] = {'M', 'E', 'S', 'H', 'C', 'A', 'C', 'H'};
 // Bump when the layout below or what a loader produces changes, so old entries are parsed again
-// 11: an image with several uses is there once for each; 9: the levels' own vertices; 8: how many levels of
-// detail were asked for; 5: levels of detail after the materials; 4: PBR materials (metallic, roughness, occlusion)
-// instead of specular and shininess
-constexpr uint32_t kVersion = 11;
+// 12: the size of the files next to it; 11: an image with several uses is there once for each; 9: the levels' own
+// vertices; 8: how many levels of detail were asked for; 5: levels of detail after the materials; 4: PBR materials
+// (metallic, roughness, occlusion) instead of specular and shininess
+constexpr uint32_t kVersion = 12;
 // The cache is binary-identical only for this layout of Vertex
 constexpr uint32_t kVertexSize = sizeof(Vertex);
+// Instead of its kind, for an image the model file does not have: it is a file of its own
+constexpr uint8_t kNoPixels = 255;
 
 // What the entry was built from: the source file and the newest file next to it that it reads (.mtl materials,
 // .bin glTF buffers)
 struct Stamp {
   FileCache::FileStamp source;
   int64_t materialsTime = 0;
+  uint64_t materialsSize = 0; // of all of them
 
-  bool operator==(const Stamp &other) const { return source == other.source && materialsTime == other.materialsTime; }
+  bool sameSizes(const Stamp &other) const {
+    return source.size == other.source.size && materialsSize == other.materialsSize;
+  }
+  bool operator==(const Stamp &other) const {
+    return source == other.source && materialsTime == other.materialsTime && materialsSize == other.materialsSize;
+  }
 };
 
 bool stampOf(const std::string &sourcePath, Stamp &stamp) {
@@ -33,9 +41,13 @@ bool stampOf(const std::string &sourcePath, Stamp &stamp) {
     return false;
   std::error_code error;
   stamp.materialsTime = 0;
+  stamp.materialsSize = 0;
   for (const auto &entry : fs::directory_iterator(fs::path(sourcePath).parent_path(), error))
-    if (entry.path().extension() == ".mtl" || entry.path().extension() == ".bin")
+    if (entry.path().extension() == ".mtl" || entry.path().extension() == ".bin") {
       stamp.materialsTime = std::max(stamp.materialsTime, FileCache::timeOf(entry.last_write_time(error)));
+      if (const uintmax_t size = entry.file_size(error); !error)
+        stamp.materialsSize += size;
+    }
   return true;
 }
 
@@ -57,11 +69,11 @@ struct MaterialValues {
 
 namespace MeshCache {
 
-bool read(const std::string &sourcePath, MeshData &data) {
-  Stamp current;
-  if (!stampOf(sourcePath, current))
-    return false;
-  FileCache::Reader reader(entryPath(sourcePath));
+namespace {
+// The entry in `path`; a prepared one (FileCache::preparing) is for a model file of the same size
+bool readEntry(const std::string &path, const std::string &sourcePath, const Stamp &current, bool prepared,
+               MeshData &data) {
+  FileCache::Reader reader(path);
   if (!reader)
     return false;
 
@@ -70,7 +82,7 @@ bool read(const std::string &sourcePath, MeshData &data) {
   Stamp stored;
   if (!reader.value(magic) || std::memcmp(magic, kMagic, sizeof(magic)) != 0 || !reader.value(version) ||
       version != kVersion || !reader.value(vertexSize) || vertexSize != kVertexSize || !reader.value(stored) ||
-      !(stored == current))
+      !stored.sameSizes(current) || (!prepared && !(stored == current)))
     return false;
 
   MeshData loaded;
@@ -93,12 +105,15 @@ bool read(const std::string &sourcePath, MeshData &data) {
     loaded.submeshes.push_back(std::move(submesh));
   }
 
-  // Embedded images (glTF): only how many and their kinds; the pixels are in the texture cache
+  // Images (glTF): only how many and their kinds; the pixels of the embedded ones are in the texture cache
   std::vector<uint8_t> imageKinds;
   ok = ok && reader.array(imageKinds);
   loaded.images.resize(imageKinds.size());
   for (size_t i = 0; i < imageKinds.size(); ++i)
-    loaded.images[i].kind = static_cast<TextureKind>(imageKinds[i]);
+    if (imageKinds[i] == kNoPixels)
+      loaded.images[i].none = true;
+    else
+      loaded.images[i].kind = static_cast<TextureKind>(imageKinds[i]);
 
   uint64_t materialCount = 0;
   ok = ok && reader.value(materialCount);
@@ -155,12 +170,8 @@ bool read(const std::string &sourcePath, MeshData &data) {
   return true;
 }
 
-void write(const std::string &sourcePath, const MeshData &data) {
-  Stamp stamp;
-  if (!stampOf(sourcePath, stamp))
-    return;
-
-  FileCache::Writer writer(entryPath(sourcePath));
+void writeEntry(const std::string &path, const std::string &sourcePath, const Stamp &stamp, const MeshData &data) {
+  FileCache::Writer writer(path);
   writer.value(kMagic);
   writer.value(kVersion);
   writer.value(kVertexSize);
@@ -179,7 +190,7 @@ void write(const std::string &sourcePath, const MeshData &data) {
 
   std::vector<uint8_t> imageKinds;
   for (const DecodedImage &image : data.images)
-    imageKinds.push_back(static_cast<uint8_t>(image.kind));
+    imageKinds.push_back(image.none ? kNoPixels : static_cast<uint8_t>(image.kind));
   writer.array(imageKinds);
 
   writer.value(static_cast<uint64_t>(data.materials.size()));
@@ -221,6 +232,39 @@ void write(const std::string &sourcePath, const MeshData &data) {
 
   if (!writer.commit())
     LOG_W("[MeshCache] Could not write the entry for %s", sourcePath.c_str());
+}
+
+// The prepared entry of a model file; empty for one that is not in the game's assets
+std::string preparedEntry(const std::string &sourcePath) {
+  const std::string portable = FileCache::portableKey(FileCache::canonicalKey(sourcePath));
+  return portable.empty() ? std::string() : FileCache::preparedPath("meshes", portable, ".mesh");
+}
+
+// While preparing, everything that is read or made
+void prepareEntry(const std::string &sourcePath, const Stamp &stamp, const MeshData &data) {
+  if (const std::string path = FileCache::preparing() ? preparedEntry(sourcePath) : std::string(); !path.empty())
+    writeEntry(path, sourcePath, stamp, data);
+}
+} // namespace
+
+bool read(const std::string &sourcePath, MeshData &data) {
+  Stamp current;
+  if (!stampOf(sourcePath, current))
+    return false;
+  if (readEntry(entryPath(sourcePath), sourcePath, current, false, data)) {
+    prepareEntry(sourcePath, current, data);
+    return true;
+  }
+  const std::string prepared = preparedEntry(sourcePath);
+  return !prepared.empty() && readEntry(prepared, sourcePath, current, true, data);
+}
+
+void write(const std::string &sourcePath, const MeshData &data) {
+  Stamp stamp;
+  if (!stampOf(sourcePath, stamp))
+    return;
+  writeEntry(entryPath(sourcePath), sourcePath, stamp, data);
+  prepareEntry(sourcePath, stamp, data);
 }
 
 } // namespace MeshCache

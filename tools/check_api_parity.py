@@ -82,7 +82,6 @@ ALIASES = {
 # of the entity handle). An engine function that is only a different name in the `engine` table needs no table.
 ENGINE_ALIASES = {
     "pickModel": "pick",
-    "preloadModel": "preload",
     "captureScreenshot": "screenshot",
     "setWindowTitle": "setTitle",
 }
@@ -121,6 +120,7 @@ C_PLUS_PLUS_ONLY = {
 
 # Engine methods that stay C++ only: method -> why. Anything else public on Engine must be bound (or aliased above).
 ENGINE_C_PLUS_PLUS_ONLY = {
+    "preloadModel": "engine.preload takes models too",
     # Lifecycle: the game's main() or the Lua runner calls these
     "shutdown": "lifecycle",
     "initialize": "lifecycle",

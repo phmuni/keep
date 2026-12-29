@@ -44,16 +44,30 @@ engine.entity(car).setColor(glm::vec3(0.9f, 0.1f, 0.1f), "wheel_2");
 
 Entities created from the same file share their materials; changing one gives that entity (or part) its own copy, and materials nobody uses anymore are freed. Parts that share a material are drawn together, so a model costs about one draw call per material.
 
-Large models can be read on a worker thread ahead of time, so creating the entity later does not stall the frame:
+What a game makes later can be got ready ahead of time, so the frame that makes it does not stall:
+
+```lua
+engine.preload("models/castle.glb")
+engine.preload({ "prefabs/boss.json", "textures/hole.png", "audio/roar.ogg" }, { loadingScreen = true })
+-- engine.preloadProgress(): 0 to 1
+```
 
 ```cpp
-void setup(Engine& engine) override {
-    engine.preloadModel("../assets/models/castle/castle.glb");
-}
-
-// later, when it is needed: only the GPU upload is left
-engine.entities().create("Castle").withModel("../assets/models/castle/castle.glb", pos, rot, scale).build();
+engine.preload({"prefabs/boss.json", "audio/roar.ogg"}); // , true: with the loading screen
 ```
+
+It takes models, images (read as colors), sounds, material files (`.mat.json`), and prefabs and scenes for all of these
+in them, the prefabs inside others too. Files are read and converted on worker threads; what is left for the main thread
+(giving them to the GPU, making the materials, compiling their shaders) is done a little per frame, or faster behind the
+[loading screen](ui.md). Making four large models of a village (a church, two houses, an oak) went from a frame of more than
+250 ms to one of 14 to 24.
+
+- An `engine.loadScene` asked for after it waits for it (not for what is preloaded later), so a scene can come with what its scripts will spawn: call
+  `engine.preload` first, then `engine.loadScene`. Areas that stream in do not wait.
+- What is preloaded stays loaded, whatever scenes come and go: ask for what the game uses again and again, not for all
+  of it.
+- Not ready ahead: the collision shape of a body shaped after its model (`mesh`, `convex`), a scene's lightmaps, sky and
+  terrain (its own load reads those in the background). Sounds are not in the progress.
 
 Parsing a large model is slow, so the first load writes the result to `bin/cache/meshes`; later loads read it back (the 96 MB, 1-million-triangle room in `assets/models` goes from 485 ms of geometry to 6 ms in Release; the cathedral GLB from 819 ms to 85 ms in Debug, its embedded texture coming from the texture cache). An entry is rebuilt when its file or a `.mtl`/`.bin` in the same folder changes, and deleting the folder is always safe. The file parsers are compiled with optimizations in Debug builds too.
 

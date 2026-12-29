@@ -44,7 +44,7 @@ void ResourceSystem::preloadTextures(const std::vector<TextureRequest> &textures
       continue;
     Job &job = jobs->emplace_back();
     job.request = {std::move(normalized), texture.kind};
-    m_pendingTextures.emplace(std::move(key), PendingTexture{texture.kind, job.image.get_future()});
+    m_pendingTextures.emplace(std::move(key), job.image.get_future());
   }
   if (jobs->empty())
     return;
@@ -70,11 +70,11 @@ void ResourceSystem::preloadTextures(const std::vector<TextureRequest> &textures
 
 bool ResourceSystem::isTexturePending(std::string_view path) const {
   const std::string file = PathUtils::normalizeSeparators(std::string(path));
-  for (const TextureKind kind :
-       {TextureKind::Color, TextureKind::MetalRough, TextureKind::Occlusion}) { // it may be read as each
+  for (const TextureKind kind : {TextureKind::Color, TextureKind::Normal, TextureKind::Data, TextureKind::MetalRough,
+                                 TextureKind::Occlusion}) { // it may be read as each
     const auto pending = m_pendingTextures.find(textureKey(file, kind));
     if (pending != m_pendingTextures.end() &&
-        pending->second.image.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        pending->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
       return true;
   }
   return false;
@@ -107,6 +107,8 @@ void ResourceSystem::update() {
                                                  std::future_status::ready;
                                         }),
                          m_textureReaders.end());
+  constexpr uint64_t kMeshBudgetNs = 4'000'000;
+  const uint64_t started = SDL_GetTicksNS();
   for (auto it = m_pendingMeshes.begin(); it != m_pendingMeshes.end();) {
     if (it->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
       ++it;
@@ -116,6 +118,8 @@ void ResourceSystem::update() {
     std::string path = it->first;
     it = m_pendingMeshes.erase(it);
     storeMesh(path, data, SDL_GetTicksNS(), true);
+    if (SDL_GetTicksNS() - started > kMeshBudgetNs)
+      break; // the others in the next frames
   }
   remakeLods();
 }
@@ -307,13 +311,11 @@ gpu::Texture ResourceSystem::loadTexture(std::string_view path, TextureKind kind
   if (it != m_textures.end())
     return it->second;
   gpu::Texture tex;
-  if (auto pending = m_pendingTextures.find(key); pending != m_pendingTextures.end() && pending->second.kind == kind) {
-    DecodedImage image = pending->second.image.get(); // waits only if the read has not finished yet
+  if (auto pending = m_pendingTextures.find(key); pending != m_pendingTextures.end()) {
+    DecodedImage image = pending->second.get(); // waits only if the read has not finished yet
     m_pendingTextures.erase(pending);
     tex = Material::uploadTexture(std::move(image), normalized);
   } else {
-    if (pending != m_pendingTextures.end())
-      m_pendingTextures.erase(pending); // read as another kind (compressed for something else): no use here
     tex = Material::loadTexture(normalized, kind);
   }
   if (tex)
@@ -657,6 +659,25 @@ void ResourceSystem::keepModel(std::string_view path) {
   m_keptModels.insert(PathUtils::normalizeSeparators(std::string(path)));
 }
 
+void ResourceSystem::keepTexture(std::string_view path, TextureKind kind) {
+  m_keptTextures.insert(textureKey(PathUtils::normalizeSeparators(std::string(path)), kind));
+}
+
+void ResourceSystem::keepMaterialFile(std::string_view path) {
+  m_keptMaterialFiles.insert(canonicalMaterialPath(path));
+}
+
+void ResourceSystem::forEachKeptMaterial(const std::function<void(const Material &)> &visit) const {
+  for (const std::string &path : m_keptModels)
+    if (const auto mesh = m_meshCache.find(path); mesh != m_meshCache.end())
+      if (const auto originals = m_modelMaterials.find(mesh->second); originals != m_modelMaterials.end())
+        for (uint32_t handle : originals->second)
+          visit(*m_materials.at(handle));
+  for (const std::string &path : m_keptMaterialFiles)
+    if (const auto file = m_materialFiles.find(path); file != m_materialFiles.end())
+      visit(*m_materials.at(file->second));
+}
+
 void ResourceSystem::noteSceneAssets(int scene, const std::function<bool(Entity)> &inScene) {
   SceneAssets &assets = m_sceneAssets[scene];
   std::unordered_set<uint32_t> materials;
@@ -682,9 +703,10 @@ void ResourceSystem::noteSceneAssets(int scene, const std::function<bool(Entity)
   }
   m_componentManager.forEachComponent<Decal>([&](Entity entity, Decal &decal) {
     if (inScene(entity))
-      for (const std::string &path : {decal.texture, decal.normalMap})
+      for (const auto &[path, kind] :
+           {std::pair(decal.texture, TextureKind::Color), std::pair(decal.normalMap, TextureKind::Normal)})
         if (!path.empty())
-          assets.textures.insert(PathUtils::normalizeSeparators(EngineConfig::resolveAsset(path)));
+          assets.textures.insert(textureKey(PathUtils::normalizeSeparators(EngineConfig::resolveAsset(path)), kind));
   });
   m_componentManager.forEachComponent<ParticleEmitter>([&](Entity entity, ParticleEmitter &emitter) {
     if (inScene(entity) && !emitter.texture.empty())
@@ -796,7 +818,8 @@ ResourceSystem::releaseUnused(const std::function<void(const std::function<void(
   for (auto it = m_releasable.materialFiles.begin(); it != m_releasable.materialFiles.end();) {
     const auto file = m_materialFiles.find(*it);
     if (file != m_materialFiles.end()) {
-      if (usedMaterials.count(file->second) > 0 || m_editedMaterialFiles.count(*it) > 0) {
+      if (usedMaterials.count(file->second) > 0 || m_editedMaterialFiles.count(*it) > 0 ||
+          m_keptMaterialFiles.count(*it) > 0) {
         ++it;
         continue;
       }
@@ -822,7 +845,7 @@ ResourceSystem::releaseUnused(const std::function<void(const std::function<void(
   for (auto it = m_releasable.textures.begin(); it != m_releasable.textures.end();) {
     const auto texture = m_textures.find(*it);
     if (texture != m_textures.end()) {
-      if (used.count(texture->second) > 0) {
+      if (used.count(texture->second) > 0 || m_keptTextures.count(*it) > 0) {
         ++it;
         continue;
       }

@@ -1,5 +1,8 @@
 #include "engine/project.h"
+
+#include "engine/assetPreparation.h"
 #include "foundation/config.h"
+#include "foundation/developerTools.h"
 #include "foundation/jsonFile.h"
 #include "foundation/logger.h"
 #include "rendering/resources/mesh.h"
@@ -185,6 +188,13 @@ void ProjectApp::startScript(Engine &engine) {
 }
 
 int runProject(const std::function<std::unique_ptr<App>()> &makeGame, int argc, char **argv) {
+  if (argc == 4 && std::string(argv[1]) == "--prepare") { // the launcher's Export
+    if (!DeveloperTools::enabled())
+      return 1;
+    const PreparedAssets prepared = prepareAssets(argv[2], argv[3]);
+    std::printf("Prepared %d models and %d textures\n", prepared.models, prepared.textures);
+    return prepared.ok ? 0 : 1;
+  }
   ProjectFile project;
   std::string error;
   if (!project.read(EngineConfig::resolvePath("../project.json"), error)) {

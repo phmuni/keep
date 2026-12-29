@@ -5,6 +5,7 @@
 #include "components/model.h"
 #include "components/transform.h"
 #include "describe.h"
+#include "engine/assetPreloads.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
 #include "rendering/resources/material.h"
@@ -91,12 +92,15 @@ TEST_CASE(textures_read_ahead_are_what_loading_them_gives) {
   resources.preloadTextures({{path, TextureKind::Data}}); // loaded: nothing to do
   CHECK_EQ(resources.preloadedTextureCount(), size_t(0));
 
-  // Read as one kind and loaded as another: the one it is loaded as counts
+  // Read as one kind and loaded as another: each is a texture of its own
   const std::string dir = testing::tempDir("textures_ahead");
   const std::string copy = dir + "/copy.png";
   std::filesystem::copy_file(path, copy, std::filesystem::copy_options::overwrite_existing);
   resources.preloadTextures({{copy, TextureKind::Color}});
-  CHECK(resources.loadTexture(copy, TextureKind::Data));
+  const gpu::Texture data = resources.loadTexture(copy, TextureKind::Data);
+  CHECK(data);
+  CHECK_EQ(resources.preloadedTextureCount(), size_t(1));
+  CHECK(resources.loadTexture(copy, TextureKind::Color) != data);
   CHECK_EQ(resources.preloadedTextureCount(), size_t(0));
 
   // A missing file: as without reading ahead (magenta for a color, none for a normal map)
@@ -557,4 +561,156 @@ TEST_CASE(closed_scene_leaves_the_sky_its_texture) {
     CHECK(!textureLoaded(engine, f.sharedTexture)); // it did let go of the rest
     CHECK(textureLoaded(engine, f.ownTexture));
   });
+}
+
+namespace {
+// A prefab file with one of another in it, which has the area's things
+std::string outerPrefab(const ClosedSceneFiles &f) {
+  return writeScene(f.dir + "/outer.json",
+                    Json::array({{{"name", "Outer"}, {"components", {{"PrefabInstance", {{"path", f.area}}}}}}}));
+}
+} // namespace
+
+TEST_CASE(preload_gets_all_of_a_prefab_and_keeps_it) {
+  const ClosedSceneFiles f = closedSceneFiles("preload_prefab");
+  const std::string outer = outerPrefab(f);
+  const auto here = [&engine, f] {
+    ResourceSystem &resources = resourcesOf(engine);
+    CHECK(resources.loadedMaterialFile(f.ownMaterial).has_value());
+    CHECK(textureLoaded(engine, f.ownTexture));
+    const size_t meshes = resources.getMeshCount();
+    resources.loadMesh(f.own);
+    resources.loadMesh(f.shared);
+    CHECK_EQ(resources.getMeshCount(), meshes); // both were there
+  };
+  steps.step(0, [&engine, f, outer] {
+    CHECK_EQ(engine.preloadProgress(), 1.0f);
+    engine.preload({outer, f.dir + "/none.png", outer, "../assets/ui/loading.rml"});
+    CHECK_EQ(engine.preloadProgress(), 0.0f);
+  });
+  steps.step(2, [&engine, f, here] {
+    CHECK_EQ(engine.preloadProgress(), 1.0f);
+    CHECK_EQ(resourcesOf(engine).preloadedTextureCount(), size_t(0));
+    CHECK(textureLoaded(engine, f.ownDecal));
+    here();
+    engine.loadScene(f.area);
+  });
+  steps.step(4, [&engine, f] {
+    CHECK(engine.find("Own").id() != -1);
+    engine.editing().newScene(); // what only that scene had would go
+  });
+  steps.step(4, [&engine, f, here] {
+    CHECK(textureLoaded(engine, f.ownDecal));
+    here();
+  });
+}
+
+TEST_CASE(preload_goes_on_in_the_background) {
+  const ClosedSceneFiles f = closedSceneFiles("preload_background");
+  AssetPreloads preloads;
+  ResourceSystem &resources = resourcesOf(engine);
+  CHECK(!preloads.active() && !preloads.showsScreen());
+  CHECK(!preloads.add(resources, f.dir + "/none.obj"));
+  CHECK(!preloads.active());
+  CHECK(preloads.add(resources, outerPrefab(f)));
+  CHECK(preloads.add(resources, f.ownDecal));
+  preloads.showScreen();
+  CHECK(preloads.active() && preloads.showsScreen());
+  CHECK_EQ(preloads.total(), size_t(2));
+  size_t frames = 0, before = 0;
+  float progress = 0.0f;
+  bool finished = false;
+  CHECK(waitFor([&] { // with no time in the budget, one file a frame
+    if (finished)
+      return true;
+    finished = preloads.update(resources, false, 0.0);
+    CHECK(finished || preloads.done() <= before + 1);
+    before = preloads.done();
+    CHECK(preloads.progress() >= progress); // the prefab, once read, is many files: it does not go back
+    progress = preloads.progress();
+    ++frames;
+    if (!finished && preloads.done() < preloads.total())
+      CHECK(!resources.loadedMaterialFile(f.ownMaterial).has_value() || textureLoaded(engine, f.ownTexture));
+    resources.update();
+    return finished;
+  }));
+  CHECK(frames > 7); // two models, three images (one as two kinds) and two materials
+  CHECK(!preloads.active() && !preloads.showsScreen());
+  CHECK(resources.loadedMaterialFile(f.ownMaterial).has_value());
+  CHECK(textureLoaded(engine, f.ownTexture));
+
+  // Stopped half way: nothing more comes, and it can be asked for again
+  CHECK(preloads.add(resources, f.hub));
+  preloads.clear();
+  CHECK(!preloads.active() && !preloads.update(resources, true, 0.0));
+  CHECK(preloads.add(resources, f.hub));
+  CHECK(preloads.update(resources, true, 0.0));
+}
+
+// The same file as a color and as a normal map is two textures, whichever is asked for first
+TEST_CASE(preload_of_a_picture_leaves_the_material_its_own) {
+  const ClosedSceneFiles f = closedSceneFiles("preload_kinds");
+  const std::string material = writeFile(
+      f.dir + "/bumpy.mat.json",
+      Json({{"format", "keep-material"}, {"textures", {{"normal", f.ownTexture}, {"height", f.ownTexture}}}}).dump());
+  AssetPreloads preloads;
+  ResourceSystem &resources = resourcesOf(engine);
+  CHECK(preloads.add(resources, f.ownTexture) && preloads.add(resources, material));
+  CHECK(preloads.update(resources, true, 0.0));
+  const gpu::Texture color = resources.loadTexture(f.ownTexture),
+                     normal = resources.loadTexture(f.ownTexture, TextureKind::Normal),
+                     height = resources.loadTexture(f.ownTexture, TextureKind::Data);
+  CHECK(color && normal && height && color != normal && normal != height && color != height);
+  const std::optional<uint32_t> loaded = resources.loadedMaterialFile(material);
+  CHECK(loaded.has_value());
+  if (loaded)
+    CHECK(resources.getMaterial(*loaded).getNormal() == normal);
+  for (gpu::Texture texture : {color, normal, height})
+    CHECK_EQ(resources.getTexturePath(texture), f.ownTexture);
+}
+
+// A scene waits for what was asked for before it, and not for the rest
+TEST_CASE(preload_tells_what_was_asked_for_before) {
+  const ClosedSceneFiles f = closedSceneFiles("preload_order");
+  AssetPreloads preloads;
+  ResourceSystem &resources = resourcesOf(engine);
+  CHECK(!preloads.pending(preloads.asked()));
+  CHECK(preloads.add(resources, f.ownTexture));
+  const uint64_t before = preloads.asked();
+  CHECK(preloads.add(resources, f.area) && preloads.pending(before));
+  while (preloads.pending(before) && !preloads.update(resources, false, 0.0))
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  CHECK(!preloads.pending(before));
+  CHECK(preloads.active() && preloads.pending(preloads.asked()));
+  CHECK(preloads.update(resources, true, 0.0));
+  CHECK(!preloads.pending(preloads.asked()));
+}
+
+TEST_CASE(preload_of_what_cannot_be_read_ends) {
+  const std::string dir = testing::tempDir("preload_damaged");
+  AssetPreloads preloads;
+  ResourceSystem &resources = resourcesOf(engine);
+  preloads.showScreen(); // of nothing: it does not stay for the next one
+  CHECK(preloads.add(resources, writeFile(dir + "/cut.json", R"({"entities": [{"name")")));
+  CHECK(!preloads.showsScreen());
+  CHECK(preloads.add(resources, writeFile(dir + "/odd.json", R"({"entities": [3, {"components": {"Decal": 1}}]})")));
+  CHECK(preloads.add(resources, writeFile(dir + "/empty.glb", "")));
+  CHECK(preloads.add(resources, writeFile(dir + "/empty.png", "")));
+  CHECK(preloads.update(resources, true, 0.0));
+  CHECK(!preloads.active());
+
+  // The sounds of a scene are for the audio to read
+  CHECK(preloads.add(resources, writeScene(dir + "/loud.json",
+                                           Json::array({{{"name", "Loud"},
+                                                         {"components", {{"AudioSource", {{"path", "a.wav"}}}}}}}))));
+  CHECK(preloads.update(resources, true, 0.0) || preloads.active());
+  CHECK(preloads.takeSounds() == std::vector<std::string>{"a.wav"});
+  CHECK(preloads.takeSounds().empty());
+}
+
+// Prefabs that have each other are read once each
+TEST_CASE(preload_of_prefabs_in_a_circle_ends) {
+  AssetPreloads preloads;
+  CHECK(preloads.add(resourcesOf(engine), "../tests/fixtures/prefabs/cycle_a.json"));
+  CHECK(preloads.update(resourcesOf(engine), true, 0.0));
 }
