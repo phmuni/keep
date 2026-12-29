@@ -144,6 +144,12 @@ public:
     for (SunShadowMap &map : m_sunShadowMaps)
       map.forget();
     m_sunTurn.cascade = -1;
+    for (SunFit &fit : m_sunFits)
+      fit.drawn = 0.0f;
+    m_sunWide.end();
+    m_sunWide.settled = 0.0f;
+    m_lampFov = 0.0f;
+    m_lampsRush = 0;
     m_casterMotions.clear();
   }
   // The player's: how detailed the shadows are, and how bright the finished picture is shown (see GameGraphics)
@@ -515,6 +521,9 @@ private:
     LampShadowFace faces[6];
   };
   LampShadowMap m_lampShadowMaps[EngineConfig::MAX_POINT_SHADOWS];
+  float m_lampFov = 0.0f;    // the last frame's field of view
+  glm::vec3 m_lampEye{0.0f}; // and where it was from
+  int m_lampsRush = 0;       // for how many more frames after it opened at once lamps come a few a frame
   int m_pointShadowCount = 0;
   int m_pointShadowUpdates = 0;
 
@@ -544,12 +553,47 @@ private:
       maps[i].layer = static_cast<int>(i);
     return maps;
   }();
+  // How far around the middle of what it covers each cascade is drawn for. As far as it has to be now, but for a while
+  // after that changed: a zoom changes it every frame.
+  struct SunFit {
+    float drawn = 0.0f, now = 0.0f;
+    int still = 0; // the frames since `now` changed
+  };
+  SunFit m_sunFits[EngineConfig::SHADOW_CASCADES];
+  // While the camera is zoomed in, the cascades of the wider view it came from, kept as they should be a few tiles a
+  // frame: it goes back to that all at once, and their shadows are ready
+  struct SunWide {
+    glm::vec3 eye{0.0f};  // the last frame's
+    float settled = 0.0f; // the field of view that lasted
+    float fov = 0.0f;     // theirs; 0: there are none
+    int turn = 0;         // whose tiles are next
+    std::array<SunShadowMap, EngineConfig::SHADOW_CASCADES> maps = [] {
+      std::array<SunShadowMap, EngineConfig::SHADOW_CASCADES> all;
+      for (size_t i = 0; i < all.size(); ++i)
+        all[i].layer = EngineConfig::SHADOW_CASCADES + 1 + static_cast<int>(i);
+      return all;
+    }();
+    float radius[EngineConfig::SHADOW_CASCADES] = {}; // each is drawn for
+    void drop(size_t i) {
+      maps[i].forget();
+      maps[i].grid = ShadowGrid();
+    }
+    void end() {
+      fov = 0.0f;
+      for (size_t i = 0; i < maps.size(); ++i)
+        drop(i);
+    }
+  };
+  SunWide m_sunWide;
   // The sun as it turns, and the cascade that is being drawn as it is now, in the layer to spare
   struct SunTurn {
     glm::vec3 light{0.0f}; // where its light went the last frame
     float step = 0.0f;     // and how far it had turned
     int fast = 0;          // for how many more frames it is taken to turn fast
     int cascade = -1;      // none
+    float radius = 0.0f;   // it is drawn for
+    bool zoomed = false;   // it is drawn because that changed
+    bool wide = false;     // it is one of m_sunWide's
     bool done = false;     // all of it is drawn
     TileRect area;         // that is
     // Its casters that are not drawn yet, by their hash: where their shadow is, and their level of detail

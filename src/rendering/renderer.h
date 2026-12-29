@@ -69,6 +69,9 @@ public:
   void beginSunShadow(int layer, bool moving, bool keep);
   // The second set of the sun's maps, for what moves over the kept ones: made the first time. False without the memory.
   bool reserveMovingSunShadows();
+  // Room for the sun's maps of a wider view besides those of the one seen, SHADOW_CASCADES layers more: made the first
+  // time, with what the others have. False without the memory.
+  bool reserveWideSunShadows();
   // The same for the lamps', as many as there are of the kept ones
   bool reserveMovingPointShadows();
   // Makes room for the shadows of this many lamps; true when the maps were made again, and show nothing yet
@@ -144,6 +147,7 @@ private:
   RenderStats m_stats, m_lastStats;
   gpu::OwnedTexture m_sunShadows, m_movingSunShadows, m_movingPointShadows;
   bool m_noMovingPointShadows = false;
+  bool m_wideSunShadows = false, m_noWideSunShadows = false;
   bool m_noMovingSunShadows = false; // there is no memory for them
   ShadowQuality m_shadowQuality = ShadowQuality::Medium;
   gpu::OwnedTexture m_pointShadows; // a cube per slot: layer slot * 6 + face

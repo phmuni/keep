@@ -887,6 +887,12 @@ void RenderSystem::setShadowQuality(ShadowQuality quality) {
     return;
   m_renderer.setShadowQuality(quality);
   resetCaches(); // the new maps show nothing yet
+  int layer = 0; // and there are fewer of them, without those of a wide view
+  for (SunShadowMap &map : m_sunShadowMaps)
+    map.layer = layer++;
+  m_sunTurn.map.layer = layer++;
+  for (SunShadowMap &map : m_sunWide.maps)
+    map.layer = layer++;
 }
 
 void RenderSystem::setVolumetricFogQuality(VolumetricFogQuality quality) {

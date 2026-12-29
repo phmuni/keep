@@ -70,6 +70,7 @@ public:
   void drawn(const TileRect &rect);
   // Changes every time the tile is drawn; 0 when it shows nothing
   uint32_t version(const glm::ivec2 &at) const;
+  int shown(const TileRect &rect) const; // how many of them show something
 
   static int slotOf(const glm::ivec2 &at);
   // `rect` in the parts that lie together in the texture. Calls fn(part, page, place): the tile the texture begins with

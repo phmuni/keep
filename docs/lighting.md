@@ -158,8 +158,13 @@ shadow stays so for the few frames it takes to make one.
 The maps are kept from frame to frame, so that walking costs about as much as standing still. The sun's lie on a grid
 that does not move with the camera: walking or turning, only the tiles that come into view are drawn. What moves (a
 character, a door) is drawn each frame over a copy of the tiles it is in, and the scenery around it is not. For a lamp
-it is the same, by the faces of its cube. All of the sun's maps are drawn each frame while the camera's
-field of view changes.
+it is the same, by the faces of its cube. While the camera zooms (its field
+of view changes) the sun's maps go on being used as long as they cover what is seen, and finer ones are made over the
+next frames. The maps of the view it zoomed in from are kept meanwhile, as they should be, so aiming and coming back,
+gradually or at once, as with a sniper's scope, costs no long frame. The first zoom takes the memory for them: 15 MB
+at Low, 61 MB at Medium and 243 MB at High, until the quality changes. A cut to a view wider than any before it, or to
+another place, still draws the maps whole in that frame. Lamps that come into view as it zooms out at once get their
+shadows one a frame.
 
 The sun can turn, for a day that goes by. Up to about a degree a second (a day of six minutes) its shadows follow at a
 small and even cost: one map at a time is drawn again, a part of it each frame, in one kept to spare, and is seen when it

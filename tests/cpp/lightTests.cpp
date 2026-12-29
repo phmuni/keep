@@ -809,11 +809,12 @@ TEST_CASE(light_sun_shadows_follow_a_sun_that_turns) {
 }
 
 // What comes, goes, or goes and comes back while a cascade is being drawn for the sun as it is now neither leaves a
-// shadow nor loses it, whichever moment of the work it falls in
-TEST_CASE(light_sun_shadows_of_what_changes_while_the_sun_turns) {
+// shadow nor loses it, whichever moment of the work it falls in: `first` and the six after it. In four tests, for one
+// would take a slow machine too long.
+static void changeWhileTheSunTurns(Engine &engine, testing::Steps &steps, int first) {
   const std::string dir = testing::tempDir("turning_sun_changes");
   auto &render = engine.getSystemManager().getSystem<RenderSystem>();
-  static constexpr int kPosts = 24, kRounds = 28; // (the work takes a frame for each post, and a few more)
+  static constexpr int kPosts = 24, kRounds = 7; // (the work takes a frame for each post, and a few more)
   const auto turn = [&engine](float angle) {
     engine.get<Light>(engine.find("Sun").id()).direction = glm::vec3(std::sin(angle), -std::cos(angle), 0.0f);
   };
@@ -836,9 +837,10 @@ TEST_CASE(light_sun_shadows_of_what_changes_while_the_sun_turns) {
     render.setSunTurnTriangles(1); // a model a frame
   });
   steps.step(24, []() {});
-  for (int round = 0; round < kRounds; ++round) {
+  for (int round = first; round < first + kRounds; ++round) {
     const std::string shot = dir + "/" + std::to_string(round) + ".bmp";
-    steps.step(1, [turn, round]() { turn(0.5f + 0.004f * static_cast<float>(round + 1)); });
+    // Far enough for every cascade to be drawn again, so that each round finds them as the one before did
+    steps.step(1, [turn, round, first]() { turn(0.5f + 0.01f * static_cast<float>(round - first + 1)); });
     steps.step(round + 1, [&engine]() {
       engine.create("Guest", Desc("models/box/box.obj").at(2, 1, 1).size(0.6f, 2, 0.6f));
       engine.get<Transform>(engine.find("Pillar").id()).position.y = 30.0f;
@@ -857,6 +859,222 @@ TEST_CASE(light_sun_shadows_of_what_changes_while_the_sun_turns) {
     });
   }
   steps.step(1, [&render]() { render.setLazyShadows(false); });
+}
+
+TEST_CASE(light_sun_shadows_of_what_changes_while_the_sun_turns_1) { changeWhileTheSunTurns(engine, steps, 0); }
+TEST_CASE(light_sun_shadows_of_what_changes_while_the_sun_turns_2) { changeWhileTheSunTurns(engine, steps, 7); }
+TEST_CASE(light_sun_shadows_of_what_changes_while_the_sun_turns_3) { changeWhileTheSunTurns(engine, steps, 14); }
+TEST_CASE(light_sun_shadows_of_what_changes_while_the_sun_turns_4) { changeWhileTheSunTurns(engine, steps, 21); }
+
+// While the camera zooms the kept shadows go on being used, a little coarser, and once it stops they are as if drawn
+// anew
+TEST_CASE(light_sun_shadows_are_kept_while_the_camera_zooms) {
+  const std::string dir = testing::tempDir("zoomed_sun");
+  auto &render = engine.getSystemManager().getSystem<RenderSystem>();
+  auto whole = std::make_shared<int>(0);
+  static constexpr int kFrames = 60;
+  const auto zoom = [&engine](float fov) { engine.get<Camera>(engine.find("TestCamera").id()).fov = fov; };
+  // In to a third, and out again
+  const auto fovAt = [](int frame) {
+    return 40.0f + 20.0f * std::cos(static_cast<float>(frame) * 6.2831853f / kFrames);
+  };
+  steps.step(0, [&engine, &render, zoom]() {
+    engine.setWindowSize(640, 360);
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 8.0f, 8.0f), glm::vec3(0.0f));
+    engine.entities()
+        .create("Sun")
+        .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
+        .withLight(Light::directional(glm::vec3(0.6f, -1.0f, 0.0f)))
+        .build();
+    engine.create("Ground", Desc("models/box/box.obj").at(0, -0.5f, 0).size(40, 1, 40));
+    for (int i = 0; i < 9; ++i)
+      engine.create("Post", Desc("models/box/box.obj").at(-8.0f + 2.0f * i, 1, 0).size(0.5f, 2, 0.5f));
+    zoom(60.0f);
+    render.setLazyShadows(true);
+  });
+  steps.step(24, []() {});
+  for (int i = 1; i <= kFrames; ++i) {
+    const std::string shot = dir + "/" + std::to_string(i) + ".bmp";
+    steps.step(1, [&engine, zoom, fovAt, i, shot]() {
+      zoom(fovAt(i));
+      engine.captureScreenshot(shot);
+    });
+    steps.step(1, [&engine, &render, whole, shot]() {
+      *whole += render.getSunShadowUpdates();
+      const Shot seen = readShot(engine, shot);
+      const float lit = brightness(seen.at({-1.0f, 0.0f, 1.5f}));
+      CHECK(lit > 0.0f);
+      CHECK_NEAR(brightness(seen.at({1.0f, 0.0f, 1.5f})), lit, lit * 0.1f);
+      CHECK(brightness(seen.at({0.8f, 0.0f, 0.0f})) < lit * 0.8f); // a post's shadow
+    });
+  }
+  steps.step(0, [whole]() { CHECK(*whole < kFrames * EngineConfig::SHADOW_CASCADES / 2); });
+  for (const float fov : {24.0f, 60.0f}) {
+    const std::string name = dir + "/" + std::to_string(static_cast<int>(fov));
+    steps.step(1, [zoom, fov]() { zoom(fov); });
+    steps.step(60, [&engine, &render, name]() {
+      CHECK_EQ(render.getSunShadowUpdates(), 0);
+      engine.captureScreenshot(name + "kept.bmp");
+    });
+    steps.step(1, [&engine, &render, name]() {
+      render.setLazyShadows(false);
+      render.resetCaches();
+      engine.captureScreenshot(name + "anew.bmp");
+    });
+    steps.step(1, [&engine, &render, name]() {
+      render.setLazyShadows(true);
+      const Shot kept = readShot(engine, name + "kept.bmp"), anew = readShot(engine, name + "anew.bmp");
+      CHECK(!kept.pixels.empty() && kept.pixels == anew.pixels);
+    });
+    steps.step(20, []() {});
+  }
+}
+
+namespace {
+// A camera with a scope over a field of posts, and pictures of it
+struct ScopeScene {
+  Engine &engine;
+  std::string dir;
+  RenderSystem &render = engine.getSystemManager().getSystem<RenderSystem>();
+  int triangles = 0; // of the shadows, in the frame the view opened again
+
+  ScopeScene(Engine &engine, const char *name) : engine(engine), dir(testing::tempDir(name)) {}
+
+  void make() {
+    engine.setWindowSize(640, 360);
+    engine.entities()
+        .create("Sun")
+        .withTransform(glm::vec3(0.0f), glm::vec3(0.0f))
+        .withLight(Light::directional(glm::vec3(0.6f, -1.0f, 0.2f)))
+        .build();
+    engine.create("Ground", Desc("models/box/box.obj").at(0, -0.5f, 0).size(120, 1, 120));
+    for (int i = 0; i < 40; ++i) {
+      const float angle = 0.7f * static_cast<float>(i), far = 6.0f + 0.5f * static_cast<float>(i);
+      engine.create(
+          "Post", Desc("models/box/box.obj").at(far * std::sin(angle), 1, -far * std::cos(angle)).size(0.5f, 2, 0.5f));
+    }
+    look(80.0f, 0.0f);
+    render.setLazyShadows(true);
+    render.setSunTurnTriangles(100);
+  }
+  void look(float fov, float angle) {
+    Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
+    camera.fov = fov;
+    camera.lookAt(glm::vec3(0, 5, 0), glm::vec3(10.0f * std::sin(angle), 0, -10.0f * std::cos(angle)));
+  }
+  void turnSun(float by) { engine.get<Light>(engine.find("Sun").id()).direction = glm::vec3(0.6f + by, -1.0f, 0.2f); }
+  void shoot(const std::string &name) { engine.captureScreenshot(dir + "/" + name + ".bmp"); }
+  void exact(const std::string &name) {
+    render.setLazyShadows(false);
+    render.resetCaches();
+    shoot(name);
+  }
+  // The share of the pixels of two pictures that are plainly not the same
+  float apart(const std::string &a, const std::string &b) {
+    const Shot one = readShot(engine, dir + "/" + a + ".bmp"), other = readShot(engine, dir + "/" + b + ".bmp");
+    CHECK(!one.pixels.empty() && one.pixels.size() == other.pixels.size());
+    size_t differ = 0;
+    for (size_t i = 0; i < std::min(one.pixels.size(), other.pixels.size()); ++i)
+      differ += std::abs(brightness(one.pixels[i]) - brightness(other.pixels[i])) > 60.0f ? 1 : 0;
+    return static_cast<float>(differ) / static_cast<float>(std::max(one.pixels.size(), size_t(1)));
+  }
+};
+
+} // namespace
+
+// A scope: the field of view jumps in one frame. Going in, the shadows there are serve until finer ones are made;
+// coming back, those of the wide view are ready, wherever the camera turned meanwhile, with a sun that turns slowly and
+// something that moves too.
+TEST_CASE(light_sun_shadows_are_ready_when_the_camera_zooms_at_once) {
+  static constexpr int kIn = 160;
+  const auto scene = std::make_shared<ScopeScene>(engine, "scoped_sun");
+  steps.step(0, [scene]() { scene->make(); });
+  steps.step(30, []() {});
+  for (int round = 0; round < 3; ++round) { // still; with a sun that turns; with something that moves
+    const std::string name = std::to_string(round);
+    const float turned = 1.5f * static_cast<float>(round + 1);
+    const auto live = [&engine, scene, round](int frame) {
+      if (round == 1)
+        scene->turnSun(0.00005f * static_cast<float>(frame));
+      if (round == 2)
+        engine.find("Post").setPosition({0.02f * static_cast<float>(frame % 40), 1, -6});
+    };
+    for (int i = 0; i < kIn; ++i)
+      steps.step(1, [scene, live, name, turned, i]() {
+        live(i);
+        scene->look(20.0f, turned * std::min(static_cast<float>(i) / 40.0f, 1.0f)); // in, and it turns
+        if (i == 1)
+          CHECK(scene->render.getSunShadowUpdates() < 3); // nothing is drawn whole for it
+        if (i == kIn - 1)
+          scene->shoot("scoped" + name);
+      });
+    steps.step(1, [scene, live, name, turned]() {
+      live(kIn);
+      scene->look(80.0f, turned);
+      scene->shoot("back" + name);
+    });
+    steps.step(1, [scene, live, name]() {
+      scene->triangles = scene->render.getShadowTriangles();
+      live(kIn);
+      scene->exact("backExact" + name);
+    });
+    steps.step(1, [scene, live, name, turned]() {
+      CHECK(scene->triangles * 2 < scene->render.getShadowTriangles()); // little of it had to be drawn for that
+      live(kIn - 1);
+      scene->look(20.0f, turned);
+      scene->exact("scopedExact" + name);
+    });
+    steps.step(1, [scene, name]() {
+      CHECK(scene->apart("back" + name, "backExact" + name) < 0.004f);
+      CHECK(scene->apart("scoped" + name, "scopedExact" + name) < 0.004f);
+      scene->look(80.0f, 0.0f);
+      scene->render.setLazyShadows(true);
+    });
+    steps.step(30, []() {});
+  }
+}
+
+// Out again however soon: before the finer maps are made, between them and after; by way of another zoom; while the sun
+// turns and the work never ends, with the camera turning too
+TEST_CASE(light_sun_shadows_are_ready_after_a_quick_scope) {
+  struct Scope {
+    int frames;
+    bool twice, busy;
+  };
+  const auto scene = std::make_shared<ScopeScene>(engine, "quick_scope");
+  steps.step(0, [scene]() { scene->make(); });
+  for (const Scope &scope : {Scope{1, false, false}, Scope{3, false, false}, Scope{10, false, false},
+                             Scope{45, false, false}, Scope{90, true, false}, Scope{150, false, true}}) {
+    const std::string name = std::to_string(scope.frames);
+    const float turned = scope.busy ? 1.2f : 0.0f;
+    const auto sun = [scene, scope](int frame) {
+      if (scope.busy)
+        scene->turnSun(0.0001f * static_cast<float>(frame));
+    };
+    steps.step(1, [scene]() {
+      scene->render.setLazyShadows(true);
+      scene->look(80.0f, 0.0f);
+    });
+    steps.step(60, [scene, scope]() { scene->render.setSunTurnTriangles(scope.busy ? 1 : 100); });
+    for (int i = 0; i < scope.frames; ++i)
+      steps.step(1, [scene, sun, scope, turned, i]() {
+        sun(i);
+        scene->look(scope.twice && i < 40 ? 45.0f : 15.0f, turned * std::min(static_cast<float>(i) / 60.0f, 1.0f));
+      });
+    steps.step(1, [scene, sun, name, scope, turned]() {
+      sun(scope.frames);
+      scene->look(80.0f, turned);
+      scene->shoot(name);
+    });
+    steps.step(1, [scene, name]() {
+      scene->triangles = scene->render.getShadowTriangles();
+      scene->exact(name + "Exact");
+    });
+    steps.step(1, [scene, name]() {
+      CHECK(scene->triangles * 8 < scene->render.getShadowTriangles()); // next to nothing had to be drawn for it
+      CHECK(scene->apart(name, name + "Exact") < 0.004f);
+    });
+  }
 }
 
 // The kept shadows are told apart by what casts them and where, together: two different things that change places are

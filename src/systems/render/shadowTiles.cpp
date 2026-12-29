@@ -134,6 +134,14 @@ void ShadowTiles::drawn(const TileRect &rect) {
     }
 }
 
+int ShadowTiles::shown(const TileRect &rect) const {
+  int count = 0;
+  for (int y = rect.from.y; y < rect.to.y; ++y)
+    for (int x = rect.from.x; x < rect.to.x; ++x)
+      count += version({x, y}) != 0 ? 1 : 0;
+  return count;
+}
+
 uint32_t ShadowTiles::version(const glm::ivec2 &at) const {
   const Tile &tile = m_tiles[slotOf(at)];
   return shows(tile, at) ? tile.version : 0;

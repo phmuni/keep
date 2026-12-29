@@ -113,7 +113,7 @@ private:
   void drawSunTiles(SunCascade &cascade, const std::vector<TileRect> &rects);
   void drawMovingShadows(SunCascade &cascade);
   void drawWholeCascade(SunCascade &cascade);
-  void followSun(const glm::vec3 &light, bool (&follows)[EngineConfig::SHADOW_CASCADES]);
+  void followSun(const glm::vec3 &light, const SunCascade *wide, bool (&follows)[EngineConfig::SHADOW_CASCADES]);
   void drawTurnedCasters(const SunCascade &seen, float reach);
   static bool castsInto(const Frustum &seen, const ShadowCaster &caster);
   void drawPointShadows(const std::vector<PointShadowCaster> &lamps);

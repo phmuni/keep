@@ -471,6 +471,55 @@ TEST_CASE(clustered_light_shadows_never_come_late) {
   });
 }
 
+// The view opens in one frame, as when a scope is put away, onto more lamps than there were cubes ready for: they come
+// one a frame. After a cut to another place all are there at once.
+TEST_CASE(clustered_light_shadows_come_a_few_a_frame_when_the_view_opens) {
+  static constexpr int kMost = EngineConfig::MAX_POINT_SHADOWS;
+  const auto updates = std::make_shared<std::vector<int>>();
+  const auto look = [&engine](float fov, const glm::vec3 &eye) {
+    engine.get<Camera>(engine.find("TestCamera").id()).fov = fov;
+    aimCamera(engine, eye, eye + glm::vec3(0, -0.1f, -1));
+  };
+  steps.step(0, [&engine, look]() {
+    engine.setToggle(Toggle::Shadows, true);
+    makeFloor(engine);
+    // As many far ahead as can have shadows, and four near the sides that matter more once they are seen
+    for (int i = 0; i < kMost; ++i)
+      makeLight(engine, "Far", glm::vec3(-1.5f + 0.2f * static_cast<float>(i), 2, -40),
+                Light::point(glm::vec3(1.0f), 1.0f).withRange(3.0f).withShadows(3.0f));
+    for (const float x : {-9.0f, -6.0f, 6.0f, 9.0f}) {
+      makeLight(engine, "Near", glm::vec3(x, 2, -12),
+                Light::point(glm::vec3(1.0f), 1.0f).withRange(3.0f).withShadows(3.0f));
+      engine.create("Post", Desc("models/box/box.obj").at(x + 1, 0.5f, -12).size(0.3f, 1, 0.3f));
+    }
+    look(12.0f, glm::vec3(0, 2, 0));
+  });
+  steps.step(4, [&engine]() { renderOf(engine).setLazyShadows(true); });
+  steps.step(30, [&engine, look]() {
+    CHECK_EQ(renderOf(engine).getPointShadowCount(), kMost);
+    look(80.0f, glm::vec3(0, 2, 0));
+  });
+  for (int i = 0; i < 24; ++i)
+    steps.step(1, [&engine, updates]() { updates->push_back(renderOf(engine).getPointShadowUpdates()); });
+  steps.step(0, [&engine, updates]() {
+    for (const int each : *updates)
+      CHECK(each <= 2); // the lamp, and a face for its level of detail
+    CHECK_EQ((*updates)[0] >= 1, true);
+    for (const PointShadowCaster &caster : lightsOf(engine).pointShadows())
+      CHECK(!caster.joins);
+    int near = 0;
+    for (const PointShadowCaster &caster : lightsOf(engine).pointShadows())
+      near += caster.position.z > -20.0f ? 1 : 0;
+    CHECK_EQ(near, 4);
+  });
+  steps.step(0, [look]() { look(12.0f, glm::vec3(0, 2, 60)); }); // sees none
+  steps.step(30, [look]() { look(80.0f, glm::vec3(0, 2, 0)); });
+  steps.step(1, [&engine]() {
+    for (const PointShadowCaster &caster : lightsOf(engine).pointShadows())
+      CHECK(!caster.joins);
+  });
+}
+
 TEST_CASE(clustered_light_shadows_off_and_cube_array_size) {
   steps.step(0, [&engine]() {
     engine.setToggle(Toggle::Shadows, false);

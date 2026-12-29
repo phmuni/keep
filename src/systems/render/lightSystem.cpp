@@ -125,7 +125,7 @@ bool LightSystem::anySun(ComponentManager &componentManager, const EntityManager
 
 void LightSystem::collectLights(ComponentManager &componentManager, bool shadowsEnabled, int maxCasters,
                                 const glm::vec3 &viewPos, const glm::vec4 *frustumPlanes,
-                                const EntityManager *entityManager, int room) {
+                                const EntityManager *entityManager, int room, int atOnce) {
   m_directional.clear();
   m_clustered.clear();
   m_pointShadows.clear();
@@ -271,7 +271,7 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
             slot = i;
         const bool seenWithout =
             std::find(m_unshadowed.begin(), m_unshadowed.end(), candidate->entity) != m_unshadowed.end();
-        m_joining[slot] = seenWithout ? kJoiningLooks : 0;
+        m_joining[slot] = seenWithout || (!outOfView && atOnce-- <= 0) ? kJoiningLooks : 0;
       }
       if (outOfView || room <= 0) // out of view, or drawn at once
         m_joining[slot] = 0;

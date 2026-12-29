@@ -19,6 +19,10 @@ namespace {
 constexpr float kShadowLevelTexels = 0.5f;
 // For how many frames after it stopped a model still counts as moving
 constexpr int kMovingFrames = 14;
+// When the camera zooms out this much in one frame the lamps that come into view with it get their shadows this many a
+// frame, for so many frames: all at once would be seen as a hitch
+constexpr float kZoomsOut = 1.15f, kCut = 2.0f; // (moved farther than that it is a cut to another place)
+constexpr int kLampsAtOnce = 1, kRushFrames = 20;
 } // namespace
 
 // The shadow maps, and which lights reach the view
@@ -33,9 +37,18 @@ void RenderSystem::Frame::drawShadows() {
   {
     PROFILE_SCOPE("lights");
     lightSystem.setGammaCorrect(gammaCorrect);
-    lightSystem.collectLights(componentManager, shadowsEnabled, renderer.maxPointShadows(), eye,
-                              capture ? nullptr : frustum.planes, system.m_entityManager,
-                              system.m_lazyShadows && !capture ? renderer.pointShadowRoom() : 0);
+    if (!capture) {
+      const bool out = system.m_lampFov > 0.0f && camera.fov > system.m_lampFov * kZoomsOut &&
+                       glm::length(eye - system.m_lampEye) < kCut;
+      system.m_lampsRush = out ? kRushFrames : std::max(system.m_lampsRush - 1, 0);
+      system.m_lampFov = camera.fov;
+      system.m_lampEye = eye;
+    }
+    lightSystem.collectLights(
+        componentManager, shadowsEnabled, renderer.maxPointShadows(), eye, capture ? nullptr : frustum.planes,
+        system.m_entityManager, system.m_lazyShadows && !capture ? renderer.pointShadowRoom() : 0,
+        system.m_lampsRush > 0 && system.m_lazyShadows && !capture ? kLampsAtOnce
+                                                                   : static_cast<int>(EngineConfig::MAX_POINT_SHADOWS));
   }
   {
     PROFILE_GPU("point shadows");
@@ -395,6 +408,10 @@ void RenderSystem::Frame::drawPointShadows(const std::vector<PointShadowCaster> 
   for (size_t i = 0; i < lamps.size() && (next < 0 || !lamps[static_cast<size_t>(next)].joins); ++i)
     if (lamps[i].joins || (lamps[i].ahead && turn-- == 0))
       next = static_cast<int>(i);
+  // In a rush, a whole one
+  const bool rush = system.m_lampsRush > 0 && next >= 0 && lamps[static_cast<size_t>(next)].joins;
+  if (rush && system.m_lampsRush == kRushFrames)
+    next = -1; // this frame has the one that is made at once
   for (size_t i = 0; i < lamps.size(); ++i) {
     const PointShadowCaster &lamp = lamps[i];
     if (lamp.ahead && static_cast<int>(i) != next)
@@ -427,7 +444,7 @@ void RenderSystem::Frame::drawPointShadows(const std::vector<PointShadowCaster> 
       LampShadowFace &shown = system.m_lampShadowMaps[lamp.slot].faces[face];
       const LampShadowFace &now = seen[i].wanted[face];
       const glm::mat4 &matrix = seen[i].matrix[face];
-      if (lamp.ahead && (updated || now.signature == 0 || now.signature == shown.signature))
+      if (lamp.ahead && ((updated && !rush) || now.signature == 0 || now.signature == shown.signature))
         continue;
       if (now.signature != shown.signature ||
           (now.levels != shown.levels && (!system.m_lazyShadows || &shown == patient))) {
@@ -451,7 +468,7 @@ void RenderSystem::Frame::drawPointShadows(const std::vector<PointShadowCaster> 
       gpu::endPass();
     }
     if (lamp.joins && static_cast<int>(i) == next)
-      lightSystem.lookedAt(lamp.slot, !updated);
+      lightSystem.lookedAt(lamp.slot, !updated || rush);
     system.m_pointShadowUpdates += updated ? 1 : 0;
   }
 }

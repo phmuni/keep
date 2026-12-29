@@ -64,9 +64,11 @@ public:
   //    chosen.
   //  - with `room` (how many slots there is memory for already), the ones left over go to the lamps out of view that
   //    rank best (PointShadowCaster::ahead), so their cubes are ready when the camera turns or walks to them; and a
-  //    lamp that was in view without a shadow stays so until its cube is whole (PointShadowCaster::joins)
+  //    lamp that was in view without a shadow stays so until its cube is whole (PointShadowCaster::joins), as do those
+  //    that come into view in one frame past the first `atOnce`
   void collectLights(ComponentManager &componentManager, bool shadowsEnabled, int maxCasters, const glm::vec3 &viewPos,
-                     const glm::vec4 *frustumPlanes, const EntityManager *entityManager = nullptr, int room = 0);
+                     const glm::vec4 *frustumPlanes, const EntityManager *entityManager = nullptr, int room = 0,
+                     int atOnce = EngineConfig::MAX_POINT_SHADOWS);
   // The baked lighting in use (or null): the lights it holds whole do not shine, and the others learn where their
   // baked shadows are
   void setLightmaps(const Lightmaps *lightmaps) { m_lightmaps = lightmaps; }

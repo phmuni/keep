@@ -46,6 +46,25 @@ void Renderer::makeSunShadows() {
                                 EngineConfig::SHADOW_CASCADES + 1); // one to spare, see renderFrameSun.cpp
   m_movingSunShadows.reset();                                       // made when something moves
   m_noMovingSunShadows = false;
+  m_wideSunShadows = m_noWideSunShadows = false;
+}
+
+bool Renderer::reserveWideSunShadows() {
+  if (m_wideSunShadows || m_noWideSunShadows)
+    return m_wideSunShadows;
+  constexpr int kHad = EngineConfig::SHADOW_CASCADES + 1;
+  gpu::OwnedTexture maps = makeShadowMaps("sun shadows", gpu::TextureKind::Array, sunShadowMapSize(m_shadowQuality),
+                                          kHad + EngineConfig::SHADOW_CASCADES);
+  if (!maps) {
+    LOG_W("[Renderer] No memory to keep the sun's shadows of a wide view while the camera zooms in");
+    m_noWideSunShadows = true; // until the quality changes
+    return false;
+  }
+  for (int layer = 0; layer < kHad; ++layer)
+    gpu::copy(m_sunShadows, maps, gpu::Filter::Nearest, layer, 0, layer);
+  m_sunShadows = std::move(maps);
+  m_wideSunShadows = true;
+  return true;
 }
 
 bool Renderer::reserveMovingSunShadows() {
