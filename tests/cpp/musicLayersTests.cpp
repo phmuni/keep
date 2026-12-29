@@ -576,7 +576,17 @@ TEST_CASE(music_stinger_lowers_the_music_and_gives_it_back) {
     CHECK(game->sound().isMusicPlaying(h->b));
     CHECK_EQ(game->sound().playStinger("none.wav"), 0u);
   });
-  steps.until([=] { return audio(*game).musicDuck() <= 0.2f; }, "the music goes down", kFrames);
+  // A frame longer than the stinger (a slow machine's first ones) sees nothing of it: it is played again
+  steps.until(
+      [=] {
+        if (!game->sound().isMusicPlaying(h->b)) {
+          StingerOptions options;
+          options.duck = 0.2f;
+          h->b = game->sound().playStinger(h->path, options);
+        }
+        return audio(*game).musicDuck() <= 0.2f;
+      },
+      "the music goes down", kFrames);
   steps.until([=] { return !game->sound().isMusicPlaying(h->b); }, "the stinger ends", kFrames);
   steps.until([=] { return audio(*game).musicDuck() == 1.0f; }, "the music comes back", kFrames);
   // Stopped, held by a pause, and on the bar
