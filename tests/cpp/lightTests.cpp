@@ -1021,7 +1021,7 @@ TEST_CASE(light_shadow_quality) {
 TEST_CASE(light_lamp_shadows_wait_their_turn_for_a_new_level) {
   auto &render = engine.getSystemManager().getSystem<RenderSystem>();
   auto updates = std::make_shared<std::vector<int>>();
-  constexpr int kLamps = 4;
+  static constexpr int kLamps = 4;
   const auto look = [&engine](float far) {
     engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 2.0f, far), glm::vec3(0.0f));
   };

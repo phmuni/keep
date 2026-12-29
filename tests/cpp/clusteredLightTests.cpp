@@ -249,7 +249,7 @@ TEST_CASE(clustered_lights_over_the_cap) {
 }
 
 TEST_CASE(clustered_light_shadows_go_to_the_most_important) {
-  constexpr int kMost = EngineConfig::MAX_POINT_SHADOWS, kLights = kMost + 2;
+  static constexpr int kMost = EngineConfig::MAX_POINT_SHADOWS, kLights = kMost + 2;
   const auto lights = std::make_shared<std::vector<Entity>>();
   const auto slots = std::make_shared<std::vector<int>>(kLights, -1);
   const auto chosen = [&engine, lights](std::vector<int> &slotOf) {
