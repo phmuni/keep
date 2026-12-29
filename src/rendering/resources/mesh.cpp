@@ -266,6 +266,7 @@ bool Mesh::createGeometry(const MeshData &data, const std::vector<glm::vec2> &li
   m_skin = std::move(skin);
   m_lightmapUvs = std::move(uvs);
   m_vertexCount = static_cast<uint32_t>(data.vertices.size());
+  m_allVertices = static_cast<uint32_t>(data.vertices.size() + data.lodVertices.size());
   m_edges.reset();
   ++m_revision;
   return true;
@@ -282,10 +283,13 @@ template <typename T> std::vector<T> readBack(gpu::Buffer buffer, size_t count) 
 }
 } // namespace
 
-MeshGeometry Mesh::readGeometry() const {
+MeshGeometry Mesh::readGeometry(int level) const {
   if (!isLoaded())
     return {};
-  return {readBack<Vertex>(m_vertices, m_vertexCount), readBack<uint32_t>(m_indices, m_indexCount)};
+  if (level <= 0)
+    return {readBack<Vertex>(m_vertices, m_vertexCount), readBack<uint32_t>(m_indices, m_indexCount)};
+  const IndexRange range = lodRange(level);
+  return {readBack<Vertex>(m_vertices, m_allVertices), readBack<uint32_t>(m_indices, range.start + range.count)};
 }
 
 std::vector<VertexSkin> Mesh::readSkin() const {
@@ -312,10 +316,51 @@ uint64_t Mesh::lightmapHash(size_t vertexCount, const std::vector<uint32_t> &ind
   return hash;
 }
 
+namespace {
+// The triangles in groups of no more than `most`, each together in space: a number for each
+std::vector<uint32_t> groupTriangles(const MeshGeometry &geometry, uint32_t most) {
+  const uint32_t count = static_cast<uint32_t>(geometry.indices.size() / 3);
+  std::vector<glm::vec3> centers(count);
+  std::vector<uint32_t> order(count), groups(count);
+  for (uint32_t i = 0; i < count; ++i) {
+    order[i] = i;
+    for (uint32_t corner = 0; corner < 3; ++corner)
+      centers[i] += geometry.vertices[geometry.indices[i * 3 + corner]].position / 3.0f;
+  }
+  std::vector<std::pair<uint32_t, uint32_t>> parts{{0, count}};
+  uint32_t made = 0;
+  while (!parts.empty()) {
+    const auto [first, last] = parts.back();
+    parts.pop_back();
+    if (last - first <= most) {
+      for (uint32_t i = first; i < last; ++i)
+        groups[order[i]] = made;
+      ++made;
+      continue;
+    }
+    glm::vec3 low = centers[order[first]], high = low;
+    for (uint32_t i = first; i < last; ++i) {
+      low = glm::min(low, centers[order[i]]);
+      high = glm::max(high, centers[order[i]]);
+    }
+    const glm::vec3 extent = high - low;
+    const int axis = extent.x > extent.y ? (extent.x > extent.z ? 0 : 2) : (extent.y > extent.z ? 1 : 2);
+    const uint32_t middle = first + (last - first) / 2;
+    std::nth_element(order.begin() + first, order.begin() + middle, order.begin() + last,
+                     [&](uint32_t a, uint32_t b) { return centers[a][axis] < centers[b][axis]; });
+    parts.push_back({first, middle});
+    parts.push_back({middle, last});
+  }
+  return groups;
+}
+} // namespace
+
 std::shared_ptr<const LightmapUvs> Mesh::makeLightmapUvs(float texelsPerUnit) const {
-  if (m_lightmap)
-    return m_lightmap;
-  const MeshGeometry geometry = readGeometry();
+  return m_lightmap ? m_lightmap : makeLightmapUvs(readGeometry(), texelsPerUnit);
+}
+
+std::shared_ptr<const LightmapUvs> Mesh::makeLightmapUvs(const MeshGeometry &geometry, float texelsPerUnit,
+                                                         const std::atomic<bool> *stop) {
   if (geometry.indices.size() < 3)
     return nullptr;
   double area = 0.0;
@@ -340,6 +385,19 @@ std::shared_ptr<const LightmapUvs> Mesh::makeLightmapUvs(float texelsPerUnit) co
   mesh.indexCount = static_cast<uint32_t>(geometry.indices.size());
   mesh.indexData = geometry.indices.data();
   mesh.indexFormat = xatlas::IndexFormat::UInt32;
+  // The time it takes to find the pieces grows with the square of how many triangles go together: a house of 150
+  // thousand takes 49 s whole, and 1 s in groups, for a map 1.2 times as wide
+  constexpr uint32_t kTogether = 2000;
+  std::vector<uint32_t> groups;
+  if (geometry.indices.size() / 3 > kTogether) {
+    groups = groupTriangles(geometry, kTogether);
+    mesh.faceMaterialData = groups.data();
+  }
+  if (stop)
+    xatlas::SetProgressCallback(
+        atlas.get(),
+        [](xatlas::ProgressCategory, int, void *data) { return !static_cast<const std::atomic<bool> *>(data)->load(); },
+        const_cast<std::atomic<bool> *>(stop));
   if (xatlas::AddMesh(atlas.get(), mesh) != xatlas::AddMeshError::Success)
     return nullptr;
   xatlas::ChartOptions charts;
@@ -353,8 +411,11 @@ std::shared_ptr<const LightmapUvs> Mesh::makeLightmapUvs(float texelsPerUnit) co
   packing.padding = 2;
   packing.texelsPerUnit = static_cast<float>(across * std::sqrt(0.6 / area));
   packing.bruteForce = geometry.indices.size() < 3000;
-  xatlas::Generate(atlas.get(), charts, packing);
-  if (atlas->meshCount != 1 || atlas->width == 0 || atlas->height == 0 ||
+  xatlas::ComputeCharts(atlas.get(), charts);
+  if (stop && *stop)
+    return nullptr;
+  xatlas::PackCharts(atlas.get(), packing);
+  if ((stop && *stop) || atlas->meshCount != 1 || atlas->width == 0 || atlas->height == 0 ||
       atlas->meshes[0].indexCount != geometry.indices.size())
     return nullptr;
 
@@ -370,35 +431,43 @@ std::shared_ptr<const LightmapUvs> Mesh::makeLightmapUvs(float texelsPerUnit) co
   return made;
 }
 
+MeshData Mesh::withLightmapUvs(const MeshGeometry &geometry, const LightmapUvs &uvs, std::vector<Submesh> parts,
+                               std::vector<MtlMaterialData> materials) {
+  if (uvs.indices.size() != geometry.indices.size() || uvs.uvs.size() != uvs.vertices.size() ||
+      lightmapHash(geometry.vertices.size(), geometry.indices) != uvs.meshHash)
+    return {};
+  MeshData data;
+  data.vertices.reserve(uvs.vertices.size());
+  for (uint32_t vertex : uvs.vertices) {
+    if (vertex >= geometry.vertices.size())
+      return {};
+    data.vertices.push_back(geometry.vertices[vertex]);
+  }
+  for (uint32_t index : uvs.indices)
+    if (index >= data.vertices.size())
+      return {};
+  data.indices = uvs.indices;
+  data.submeshes = std::move(parts);
+  data.materials = std::move(materials); // which parts are cut out
+  generateLods(data);
+  return data;
+}
+
 bool Mesh::applyLightmapUvs(const std::shared_ptr<const LightmapUvs> &uvs) {
   if (!uvs || !isLoaded() || isSkinned())
     return false;
   if (m_lightmap) // the same ones, made by another bake (or read from another file)
     return m_lightmap == uvs || (m_lightmap->meshHash == uvs->meshHash && m_lightmap->uvs == uvs->uvs &&
                                  m_lightmap->vertices == uvs->vertices);
-  const MeshGeometry geometry = readGeometry();
-  if (uvs->indices.size() != geometry.indices.size() || uvs->uvs.size() != uvs->vertices.size() ||
-      lightmapHash(geometry.vertices.size(), geometry.indices) != uvs->meshHash)
-    return false;
-  MeshData data;
-  data.vertices.reserve(uvs->vertices.size());
-  for (uint32_t vertex : uvs->vertices) {
-    if (vertex >= geometry.vertices.size())
-      return false;
-    data.vertices.push_back(geometry.vertices[vertex]);
-  }
-  for (uint32_t index : uvs->indices)
-    if (index >= data.vertices.size())
-      return false;
-  data.indices = uvs->indices;
-  data.submeshes = m_submeshes;
-  data.materials = m_mtlMaterials; // which parts are cut out
-  generateLods(data);
+  return applyLightmapUvs(uvs, withLightmapUvs(readGeometry(), *uvs, m_submeshes, m_mtlMaterials));
+}
 
-  if (!createGeometry(data, uvs->uvs))
+bool Mesh::applyLightmapUvs(const std::shared_ptr<const LightmapUvs> &uvs, MeshData &&made) {
+  if (!uvs || m_lightmap || !isLoaded() || isSkinned() || made.vertices.empty() ||
+      made.vertices.size() != uvs->uvs.size() || !createGeometry(made, uvs->uvs))
     return false;
-  m_lods = std::move(data.lods);
-  m_lodLevels = data.lodLevels;
+  m_lods = std::move(made.lods);
+  m_lodLevels = made.lodLevels;
   m_lightmap = uvs;
   return true;
 }

@@ -120,6 +120,9 @@ struct LightBaker::Impl {
   // A grid's points: each with all its light, then with that of each light that flickers
   std::vector<std::vector<LightProbeData::Point>> gridLight;
 
+  const std::atomic<bool> &stop; // the baker's
+  explicit Impl(const std::atomic<bool> &stopping) : stop(stopping) {}
+
   void buildTree();
   void findPlaces(size_t surface);
   Hit trace(const glm::vec3 &origin, const glm::vec3 &direction, float far) const;
@@ -162,7 +165,7 @@ void LightBaker::Impl::buildTree() {
     int depth;
   };
   std::vector<Task> tasks{{0, 0, static_cast<uint32_t>(count), 0}};
-  while (!tasks.empty()) {
+  while (!tasks.empty() && !stop) {
     const Task task = tasks.back();
     tasks.pop_back();
     Box box, centerBox;
@@ -904,7 +907,7 @@ void LightBaker::Impl::finishGrid(size_t index, std::vector<LightProbeData::Poin
 
 LightBaker::LightBaker(LightBakeScene scene, LightBakeSettings settings, std::vector<LightBakeSurface> surfaces,
                        std::vector<LightBakeGrid> grids)
-    : m_impl(std::make_unique<Impl>()) {
+    : m_impl(std::make_unique<Impl>(m_stop)) {
   Impl &impl = *m_impl;
   impl.scene = std::move(scene);
   impl.settings = settings;
@@ -917,7 +920,6 @@ LightBaker::LightBaker(LightBakeScene scene, LightBakeSettings settings, std::ve
     light.flickerSlot = std::clamp(light.flickerSlot, 0, 3);
     impl.flickerCount = std::max(impl.flickerCount, light.flicker + 1);
   }
-  impl.buildTree();
   impl.directFlickers.resize(impl.surfaces.size());
   m_flickers.resize(impl.surfaces.size());
   impl.places.resize(impl.surfaces.size());
@@ -926,15 +928,6 @@ LightBaker::LightBaker(LightBakeScene scene, LightBakeSettings settings, std::ve
   m_texels.resize(impl.surfaces.size());
   for (size_t i = 0; i < impl.surfaces.size(); ++i) {
     const LightBakeSurface &surface = impl.surfaces[i];
-    const size_t count = static_cast<size_t>(surface.width) * surface.height;
-    impl.findPlaces(i);
-    impl.valid[i].assign(count, 0);
-    impl.direct[i].resize(count);
-    m_texels[i].resize(count);
-    if (impl.flickerCount > 0) {
-      impl.directFlickers[i].resize(count);
-      m_flickers[i].resize(count);
-    }
     for (int row = 0; row < surface.height; row += kRowsPerJob)
       impl.jobs.push_back({false, static_cast<uint32_t>(i), static_cast<uint32_t>(row),
                            static_cast<uint32_t>(std::min(row + kRowsPerJob, surface.height))});
@@ -955,13 +948,47 @@ LightBaker::LightBaker(LightBakeScene scene, LightBakeSettings settings, std::ve
   m_jobs = impl.jobs.size();
   // One core is left for the editor
   const int threads = std::max(static_cast<int>(std::thread::hardware_concurrency()) - 1, 1);
-  m_running = threads;
+  m_running = m_arriving = threads;
+  const std::lock_guard<std::mutex> lock(m_mutex); // none goes past the first meet() before all are here
   for (int i = 0; i < threads; ++i)
-    m_threads.emplace_back([this] { work(); });
+    m_threads.emplace_back([this, i] { work(i == 0); });
 }
 
-void LightBaker::work() {
+// Until all the threads are here
+void LightBaker::meet() {
+  std::unique_lock<std::mutex> lock(m_mutex);
+  if (--m_arriving == 0) {
+    m_arriving = static_cast<int>(m_threads.size());
+    ++m_meetings;
+    m_next = 0;
+    m_met.notify_all();
+    return;
+  }
+  m_met.wait(lock, [this, meeting = m_meetings] { return m_meetings != meeting; });
+}
+
+void LightBaker::prepareSurface(size_t index) {
   Impl &impl = *m_impl;
+  const size_t count = static_cast<size_t>(impl.surfaces[index].width) * impl.surfaces[index].height;
+  impl.findPlaces(index);
+  impl.valid[index].assign(count, 0);
+  impl.direct[index].resize(count);
+  m_texels[index].resize(count);
+  if (impl.flickerCount > 0) {
+    impl.directFlickers[index].resize(count);
+    m_flickers[index].resize(count);
+  }
+}
+
+void LightBaker::work(bool first) {
+  Impl &impl = *m_impl;
+  meet(); // (m_threads has them all)
+  if (first)
+    impl.buildTree();
+  for (size_t i = m_next++; i < m_texels.size() && !m_stop; i = m_next++)
+    prepareSurface(i);
+  meet();
+  m_tracing = true;
   for (size_t job = m_next++; job < m_jobs && !m_stop; job = m_next++) {
     const Impl::Job &part = impl.jobs[job];
     if (part.grid) {
@@ -976,6 +1003,12 @@ void LightBaker::work() {
     }
     ++m_finished;
   }
+  meet();
+  for (size_t i = m_next++; i < m_texels.size() + m_points.size() && !m_stop; i = m_next++)
+    if (const size_t grid = i - m_texels.size(); i < m_texels.size())
+      impl.finishSurface(i, m_texels[i], m_flickers[i]);
+    else
+      impl.finishGrid(grid, m_points[grid], m_gridFlickers[grid]);
   --m_running;
 }
 
@@ -991,12 +1024,6 @@ void LightBaker::wait() {
   for (std::thread &thread : m_threads)
     thread.join();
   m_threads.clear();
-  if (m_stop)
-    return;
-  for (size_t i = 0; i < m_texels.size(); ++i)
-    m_impl->finishSurface(i, m_texels[i], m_flickers[i]);
-  for (size_t i = 0; i < m_points.size(); ++i)
-    m_impl->finishGrid(i, m_points[i], m_gridFlickers[i]);
 }
 
 LightBaker::~LightBaker() {

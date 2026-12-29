@@ -153,6 +153,7 @@ private:
   std::unordered_map<std::string, Ahead> m_ahead; // by bakedPath
   std::map<Entity, Slot> m_slots;
   std::vector<std::pair<Entity, uint64_t>> m_active; // those in use, with the revision of their data
+  size_t m_open = 0;                                 // with a lightmap: more than can show, sometimes
   std::unordered_map<Entity, Found> m_surfaces;
   uint64_t m_pass = 0;
   std::unordered_map<std::string, std::string> m_meshPaths; // as resources have it, to as scenes have it

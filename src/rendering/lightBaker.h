@@ -9,9 +9,11 @@
 #include "rendering/lightProbes.h"
 #include <array>
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <glm/glm.hpp>
 #include <memory>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -100,8 +102,9 @@ public:
   LightBaker &operator=(const LightBaker &) = delete;
 
   bool done() const { return m_running.load() == 0; }
-  float progress() const; // 0 to 1
-  // Until it is done; call it before reading the results, which it puts the last touches to
+  float progress() const;                    // 0 to 1
+  bool tracing() const { return m_tracing; } // else it is still getting the scene ready
+  // Until it is done; call it before reading the results
   void wait();
 
   // Once wait() is through:
@@ -123,7 +126,12 @@ private:
   std::vector<std::thread> m_threads;
   std::atomic<size_t> m_next{0}, m_finished{0};
   std::atomic<int> m_running{0};
-  std::atomic<bool> m_stop{false};
+  std::atomic<bool> m_stop{false}, m_tracing{false};
   size_t m_jobs = 0;
-  void work();
+  std::mutex m_mutex;
+  std::condition_variable m_met;
+  int m_arriving = 0, m_meetings = 0; // see meet()
+  void meet();
+  void prepareSurface(size_t index);
+  void work(bool first);
 };

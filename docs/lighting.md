@@ -105,12 +105,18 @@ looks like a real-time one.
 3. Add a **Lightmap** (Add Entity > Effects), one per scene: the static models get a texture of the light on them. It sets
    the texels per unit, the light paths per texel (more is smoother and slower) and the bounces; a model's "Lightmap
    scale" gives it more or fewer texels, and 0 leaves it out. Without a Lightmap, baked lights shine in real time.
+   Plants (models mostly of cut-out leaves) take no part of it, and are lit by the probes: put a Light Probe Volume where
+   they are.
 4. Add a **Light Probe Volume** around each room (Add Entity > Effects; "Cubemap + Light Probes" makes one entity with
    both, the cubemap for the reflections): a grid of points, `spacing` apart, that remember the light reaching them, for
    what moves and for the models with no lightmap. It takes the place of the sky's and the cubemaps' diffuse light inside
    its box, fading in over `blendDistance` from its faces; where volumes overlap the smallest wins. The 8 nearest the
    camera are used.
-5. Lighting > **Bake Lighting** (Bake All also bakes the cubemaps afterwards), then save the scene. A window shows how far it is and can cancel it, and the menu bar says when it is done. The files go to
+5. Lighting > **Bake Lighting** (Bake All also bakes the cubemaps afterwards), then save the scene. When the scene has
+   nowhere to keep the light (no Lightmap nor Light Probe Volume, or Baked lights and no Lightmap), every light is
+   Realtime or no model is static, a window says so first and can add the Lightmap or set the lights. Then one
+   shows how far the bake is and about how long is left, and can cancel it: the editor goes on working meanwhile. The
+   menu bar says when it is done. The files go to
    `assets/lighting/<scene file name>/<entity name>.lightmap` and `.lightprobes`.
 
 A bake also remembers where the mixed lights' shadows fall on the lightmapped models, and uses it past the distance of the
@@ -129,9 +135,14 @@ Up to 32 lights flicker in a bake. On a lightmap any 4 can overlap over the same
 that light it most; of the others what is baked stays steady. Each adds to the size of the files, and a light that is
 moved or destroyed takes its flickering part with it.
 
+A lightmap has up to 8 pages of 2048 x 2048. A scene that needs more gets fewer texels per unit than it asks for, and
+the end of the bake says how many. The time goes with the texels and the samples: for a look at a large scene bake with
+32 samples first. A scene can also be split into areas, each a scene with a lightmap of its own (up to 8 open at a time).
+
 It is never redone by itself: the Lightmap's and the volume's sections say "Stale" when a static model, a light, the sky
 or their own settings changed, and Clear Lighting goes back to all real time. A model that moved loses its lightmap
-until the next bake. Textures count by their average color, and cut-out (alpha) textures block light as if solid. From
+until the next bake. Textures count by their average color, and cut-out (alpha) textures block light as if solid. A
+model that gets no lightmap blocks light in a simpler shape, up to 0.05 units off. From
 code: `engine.bakeLighting()`, `engine.clearLighting()`, `engine.isLightingStale(entity)`; not while the editor is
 testing.
 

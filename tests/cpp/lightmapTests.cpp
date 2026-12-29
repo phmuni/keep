@@ -10,6 +10,7 @@
 #include "describe.h"
 #include "engine/engine.h"
 #include "rendering/lightBaker.h"
+#include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
 #include "systems/render/lightSystem.h"
 #include "systems/render/lightmaps.h"
@@ -17,6 +18,8 @@
 #include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <SDL3/SDL.h>
+#include <atomic>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -516,5 +519,144 @@ TEST_CASE(lighting_bake_that_cannot_write_its_lightmap_changes_nothing) {
     CHECK_EQ(engine.bakeLighting(), 0);
     CHECK(!std::filesystem::exists(dir + "/room.lightprobes"));
     CHECK(renderOf(engine).lightProbes().data(volume) == nullptr);
+  });
+}
+
+// A dense mesh is cut up in groups of triangles, which takes a second and not a minute; its coordinates are as good
+TEST_CASE(mesh_lightmap_coordinates_of_a_dense_mesh) {
+  steps.step(0, []() {
+    constexpr int kAcross = 60;
+    MeshGeometry bumps;
+    for (int z = 0; z <= kAcross; ++z)
+      for (int x = 0; x <= kAcross; ++x) {
+        Vertex vertex{};
+        const glm::vec2 at = glm::vec2(x, z) * 0.1f;
+        vertex.position = {at.x, 0.3f * std::sin(at.x * 2.0f) * std::cos(at.y * 2.0f), at.y};
+        vertex.normal = {0.0f, 1.0f, 0.0f};
+        bumps.vertices.push_back(vertex);
+      }
+    for (uint32_t z = 0; z < kAcross; ++z)
+      for (uint32_t x = 0; x < kAcross; ++x) {
+        const uint32_t at = z * (kAcross + 1) + x;
+        for (uint32_t index : {at, at + kAcross + 1, at + 1, at + 1, at + kAcross + 1, at + kAcross + 2})
+          bumps.indices.push_back(index);
+      }
+    const auto uvs = Mesh::makeLightmapUvs(bumps, 16.0f);
+    CHECK(uvs != nullptr);
+    if (!uvs)
+      return;
+    CHECK_EQ(uvs->indices.size(), bumps.indices.size());
+    constexpr int kSize = 512;
+    std::vector<uint8_t> taken(kSize * kSize);
+    int overlaps = 0, covered = 0;
+    for (size_t t = 0; t + 2 < uvs->indices.size(); t += 3) {
+      const glm::vec2 a = uvs->uvs[uvs->indices[t]] * static_cast<float>(kSize),
+                      b = uvs->uvs[uvs->indices[t + 1]] * static_cast<float>(kSize),
+                      c = uvs->uvs[uvs->indices[t + 2]] * static_cast<float>(kSize);
+      const float area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+      if (std::abs(area) < 1e-6f)
+        continue;
+      const glm::vec2 lo = glm::min(a, glm::min(b, c)), hi = glm::max(a, glm::max(b, c));
+      for (int y = std::max(static_cast<int>(lo.y), 0); y <= std::min(static_cast<int>(hi.y), kSize - 1); ++y)
+        for (int x = std::max(static_cast<int>(lo.x), 0); x <= std::min(static_cast<int>(hi.x), kSize - 1); ++x) {
+          const glm::vec2 p(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
+          const float wb = ((p.x - a.x) * (c.y - a.y) - (c.x - a.x) * (p.y - a.y)) / area;
+          const float wc = ((b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y)) / area;
+          if (wb < 0.001f || wc < 0.001f || wb + wc > 0.999f)
+            continue;
+          uint8_t &spot = taken[static_cast<size_t>(y * kSize + x)];
+          overlaps += spot;
+          covered += 1 - spot;
+          spot = 1;
+        }
+    }
+    printf("[lightmap uvs] bumps: %.0f%% used\n", 100.0f * static_cast<float>(covered) / (kSize * kSize));
+    CHECK_EQ(overlaps, 0);
+    CHECK(covered > kSize * kSize / 4);
+    const std::atomic<bool> stop{true};
+    CHECK(Mesh::makeLightmapUvs(bumps, 4.0f, &stop) == nullptr);
+  });
+}
+
+// Plants take no part of the lightmap (they still block the light), and what a bake gets ready over some frames may
+// change meanwhile
+TEST_CASE(lightmap_leaves_plants_out_and_follows_the_scene) {
+  const std::string file = testing::tempDir("lightmap_plants") + "/room.lightmap";
+  steps.step(0, [&engine, file]() {
+    makeCorner(engine, LightMode::Mixed);
+    auto &resources = engine.getSystemManager().getSystem<ResourceSystem>();
+    float x = -4.0f;
+    for (const char *name : {"Bush", "Ball", "Gone"})
+      engine.get<Model>(engine.create(name, Desc("sphere").at(x += 2.0f, 1, 0)).id()).staticMode = StaticMode::Yes;
+    Model &bush = engine.get<Model>(engine.find("Bush").id());
+    CHECK(resources.getMesh(bush.meshHandle).lodTriangles(0) > 500);
+    bush.materialHandles = {resources.createMaterial()};
+    resources.getMaterial(bush.materialHandles[0]).setAlphaMode(AlphaMode::Mask);
+    makeLightmap(engine, file, 2.0f);
+    CHECK(engine.editing().startLightingBake());
+    CHECK(!engine.editing().lightingBakeStage().empty());
+    engine.find("Gone").destroy();
+    engine.get<Model>(engine.create("New", Desc("cylinder").at(4, 1, 0)).id()).staticMode = StaticMode::Yes;
+  });
+  steps.until([&engine]() { return engine.editing().lightingBakeProgress() < 0.0f; }, "the bake to end", 600);
+  steps.step(2, [&engine]() {
+    CHECK_EQ(mapsOf(engine).surfaceCount(), 4); // the floor, the wall, the ball and the new one
+    CHECK(mapsOf(engine).surfaceOf(engine.find("Bush").id()) == Lightmaps::kNone);
+    CHECK(!(mapsOf(engine).surfaceOf(engine.find("Ball").id()) == Lightmaps::kNone));
+    CHECK(engine.editing().lightingBakeStage().empty());
+  });
+}
+
+// More than the pages hold: the bake goes on with fewer texels for all, where it used to be refused
+TEST_CASE(lightmap_that_does_not_fit_gets_fewer_texels) {
+  const std::string file = testing::tempDir("lightmap_large") + "/room.lightmap";
+  steps.step(0, [&engine, file]() {
+    makeCorner(engine, LightMode::Mixed);
+    for (int i = 0; i < 50; ++i)
+      box(engine, "Box", {i, 0, 0}, glm::vec3(10.0f), glm::vec3(0.8f));
+    makeLightmap(engine, file, 200.0f);
+    CHECK(engine.editing().startLightingBake());
+  });
+  steps.until([&engine]() { return engine.editing().lightingBakeStage().find("follow") != std::string::npos; },
+              "the scene to be ready", 600,
+              [&engine]() {
+                CHECK(engine.editing().lightingBakeProgress() >= 0.0f);
+                CHECK(!engine.editing().takeBakeReport());
+                engine.editing().cancelLightingBake();
+              });
+}
+
+// Given up at each moment of its preparation, with models that go meanwhile, a bake leaves nothing behind
+TEST_CASE(lightmap_bake_given_up_while_it_is_prepared) {
+  const std::string file = testing::tempDir("lightmap_given_up") + "/room.lightmap";
+  steps.step(0, [&engine, file]() {
+    makeCorner(engine, LightMode::Mixed);
+    for (int i = 0; i < 300; ++i)
+      engine.get<Model>(engine.create("Ball", Desc("sphere").at(i % 20, 1, i / 20)).id()).staticMode = StaticMode::Yes;
+    makeLightmap(engine, file, 1.0f);
+  });
+  for (const char *stage : {"Preparing", "Putting", "Getting"}) {
+    steps.step(1, [&engine]() {
+      CHECK(engine.editing().startLightingBake());
+      engine.find("Ball").destroy();
+    });
+    steps.until(
+        [&engine, stage]() {
+          const std::string now = engine.editing().lightingBakeStage();
+          return now.find(stage) != std::string::npos || now.find("ollowing") != std::string::npos; // (or it went by)
+        },
+        "that moment", 600,
+        [&engine]() {
+          engine.editing().cancelLightingBake();
+          CHECK(engine.editing().lightingBakeProgress() < 0.0f);
+        });
+  }
+  steps.step(1, [&engine]() {
+    while (GameEntity ball = engine.find("Ball"))
+      ball.destroy();
+  });
+  steps.step(2, [&engine]() {
+    CHECK_EQ(engine.bakeLighting(), 1);
+    CHECK_EQ(mapsOf(engine).surfaceCount(), 2);
   });
 }

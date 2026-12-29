@@ -170,7 +170,7 @@ void EditorUISystem::drawBakedStatus(Engine &engine, Entity entity, const std::s
   const bool testing = engine.editing().isTesting();
   ImGui::BeginDisabled(testing || engine.editing().lightingBakeProgress() >= 0.0f);
   if (ImGui::Button("Bake Lighting"))
-    engine.editing().startLightingBake();
+    askLightingBake(engine, false);
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
     ImGui::SetTooltip(
@@ -275,7 +275,7 @@ void EditorUISystem::drawLightmap(Engine &engine, Entity entity, Lightmap &light
         "Resolution. Twice as much shows shadows twice as fine, and takes 4 times the memory and the time.");
   ImGui::DragInt("Samples", &lightmap.samples, 2.0f, 16, 4096);
   if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("Light paths per texel: more is smoother and takes longer");
+    ImGui::SetTooltip("Light paths per texel: more is smoother and takes longer. 32 are enough for a look.");
   ImGui::DragInt("Bounces", &lightmap.bounces, 0.05f, 1, 8);
   ImGui::DragFloat("Intensity##lightmap", &lightmap.intensity, 0.01f, 0.0f, 10.0f, "%.2f");
   drawBakedStatus(engine, entity, lightmap.bakedPath);

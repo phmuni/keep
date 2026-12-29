@@ -259,9 +259,14 @@ void Lightmaps::update(ComponentManager &componentManager, ResourceSystem &resou
   }
 
   std::vector<std::pair<Entity, uint64_t>> active;
+  size_t open = 0;
   for (const auto &[entity, slot] : m_slots)
-    if (slot.hasData && !slot.hidden && active.size() < static_cast<size_t>(shaders::kMaxLightmaps))
+    if (slot.hasData && !slot.hidden && ++open <= static_cast<size_t>(shaders::kMaxLightmaps))
       active.emplace_back(entity, slot.revision);
+  if (open > static_cast<size_t>(shaders::kMaxLightmaps) && open != m_open)
+    LOG_W("[Lighting] %zu lightmaps are open, and %d can show at a time: the other scenes have none", open,
+          shaders::kMaxLightmaps);
+  m_open = open;
   if (active != m_active) {
     m_active = std::move(active);
     m_surfaces.clear();

@@ -85,15 +85,12 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
 
   if (ImGui::BeginMenu("Lighting")) {
     const bool baking = engine.editing().lightingBakeProgress() >= 0.0f;
-    if (ImGui::MenuItem("Bake All", nullptr, false, !testing && !baking)) {
-      m_bakeCubemapsNext = engine.editing().startLightingBake(); // the cubemaps see the baked light: they come after
-      if (!m_bakeCubemapsNext)
-        engine.bakeCubemaps();
-    }
+    if (ImGui::MenuItem("Bake All", nullptr, false, !testing && !baking))
+      askLightingBake(engine, true);
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
       ImGui::SetTooltip("%s", testing ? SceneDialogs::kTestingTip : "Bakes the lighting, then the cubemaps");
     if (ImGui::MenuItem("Bake Lighting", nullptr, false, !testing && !baking))
-      engine.editing().startLightingBake();
+      askLightingBake(engine, false);
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
       ImGui::SetTooltip("%s", testing ? SceneDialogs::kTestingTip
                                       : "Works out the light of the mixed and baked lights and the sky for the open\n"
@@ -125,6 +122,7 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
     ImGui::EndMenu();
   }
 
+  drawLightingAsk(engine);
   drawBakeProgress(engine);
 
   if (ImGui::BeginMenu("View")) {
@@ -199,6 +197,8 @@ void EditorUISystem::drawBakeProgress(Engine &engine) {
   const double now = ImGui::GetTime();
   if (lighting < 0.0f)
     m_lightingBakeStart = now;
+  if (lighting <= 0.0f)
+    m_lightingTraceStart = now;
   if (!farModel)
     m_farModelBakeStart = now;
   if (lighting < 0.0f && !farModel)
@@ -213,6 +213,14 @@ void EditorUISystem::drawBakeProgress(Engine &engine) {
     if (lighting >= 0.0f) {
       ImGui::Text("Lighting, %.0f s", now - m_lightingBakeStart);
       ImGui::ProgressBar(lighting, bar);
+      const double tracing = now - m_lightingTraceStart;
+      if (lighting > 0.0f && tracing > 5.0) {
+        const double left = tracing / lighting * (1.0 - lighting);
+        ImGui::TextDisabled(left < 90.0 ? "About %.0f s left" : "About %.0f min left",
+                            left < 90.0 ? left : left / 60.0);
+      } else {
+        ImGui::TextDisabled("%s", engine.editing().lightingBakeStage().c_str());
+      }
       if (ImGui::Button("Cancel")) {
         engine.editing().cancelLightingBake();
         m_bakeCubemapsNext = false;

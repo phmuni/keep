@@ -501,3 +501,40 @@ static void bakeAll(Engine &engine, testing::Steps &steps, bool stopped) {
 
 TEST_CASE(lighting_bake_all_goes_on_to_the_cubemaps) { bakeAll(engine, steps, false); }
 TEST_CASE(lighting_bake_all_ends_with_a_stopped_bake) { bakeAll(engine, steps, true); }
+
+// Without a lightmap or a volume, and with every light in real time, the editor says so before it bakes, and adds what
+// is missing in one step
+TEST_CASE(lighting_bake_asks_for_what_is_missing) {
+  const auto asked = []() {
+    const ImGuiWindow *window = ImGui::FindWindowByName("Bake Lighting");
+    return window && window->WasActive;
+  };
+  const auto needs = [&engine]() { return engine.editing().lightingBakeNeeds(); };
+  steps.step(0, [&engine]() {
+    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
+    engine.get<Light>(makeRoom(engine)).mode = LightMode::Realtime;
+  });
+  steps.step(3, []() { testing::widgets::press("##MainMenuBar", {"##MenuBar", "Lighting"}); });
+  steps.step(3, []() { testing::widgets::press("##Menu_00", {"Bake Lighting"}); });
+  steps.step(3, [&engine, asked, needs]() {
+    CHECK(asked());
+    CHECK_NEAR(engine.editing().lightingBakeProgress(), -1.0f, 1e-6f);
+    CHECK_EQ(needs().lightmaps, 0);
+    CHECK_EQ(needs().mixedLights, 0);
+    CHECK_EQ(needs().models, 6);
+    testing::widgets::press("Bake Lighting", {"Bake"});
+  });
+  steps.step(3, [&engine, asked, needs]() {
+    CHECK(!asked());
+    CHECK_EQ(needs().lightmaps, 1);
+    CHECK_EQ(needs().mixedLights, 1);
+    CHECK(engine.editing().lightingBakeProgress() >= 0.0f);
+    engine.editing().cancelLightingBake();
+    engine.editing().undo();
+  });
+  steps.step(2, [&engine, needs]() {
+    CHECK_EQ(needs().lightmaps, 0);
+    CHECK_EQ(needs().mixedLights, 0);
+    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);
+  });
+}

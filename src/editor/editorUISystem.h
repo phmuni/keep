@@ -546,7 +546,17 @@ private:
   // Every NavArea's box, or only that one's
   void drawNavAreas(SystemManager &systemManager, ComponentManager &componentManager, Entity only);
   bool renderNavLinkSection(Engine &engine, ComponentManager &componentManager); // true when it removed the component
-  bool m_bakeCubemapsNext = false;                                               // Bake All: once the lighting is done
+  // Bakes the lighting (then the cubemaps), or says first what the scenes lack for it (editor/lightingBakeDialog.cpp)
+  void askLightingBake(Engine &engine, bool cubemapsToo);
+  void startLightingBake(Engine &engine, bool cubemapsToo);
+  void drawLightingAsk(Engine &engine);
+  struct LightingAsk {
+    bool request = false, cubemapsToo = false;
+    bool noLightmap = false, noModels = false, volumes = false;
+    int realtimeLights = 0; // all of them are
+    bool addLightmap = true, mixLights = true;
+  } m_lightingAsk;
+  bool m_bakeCubemapsNext = false; // Bake All: once the lighting is done
   TerrainWindow m_terrain;
   EditorView toolView() const;                       // the view as this frame's gizmos and brushes take it
   std::unordered_set<std::string> m_autoBoundsDirty; // area scenes dirty last frame (see updateAutoBounds)
@@ -641,6 +651,7 @@ private:
   PrefabTools m_prefabs{*this};
   void renderMainMenuBar(Engine &engine);
   void drawBakeProgress(Engine &engine);
+  double m_lightingTraceStart = 0.0;                           // when it had its first progress
   double m_lightingBakeStart = 0.0, m_farModelBakeStart = 0.0; // ImGui's clock
   void handleSceneShortcuts(Engine &engine, SystemManager &systemManager);
   // A scene dragged from the Assets panel onto the Scene Explorer is added to the open ones

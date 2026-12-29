@@ -195,8 +195,16 @@ public:
   // Engine::bakeLighting in the background (false: nothing to bake), with lightingBakeProgress() from 0 to 1 meanwhile
   // (-1: none)
   bool startLightingBake();
+  // What the open scenes have that a bake is for or needs, to say what is missing before it
+  struct LightingBakeNeeds {
+    int lightmaps = 0, volumes = 0;
+    int models = 0; // static
+    int lights = 0, mixedLights = 0, bakedLights = 0;
+  };
+  LightingBakeNeeds lightingBakeNeeds();
   void cancelLightingBake();
   float lightingBakeProgress() const;
+  std::string lightingBakeStage() const; // what it is doing, for people
 
   // Whether a bake takes this entity's model as one that never moves: as its Model::staticMode says, and when that is
   // Auto, if neither it nor what it hangs from has something that moves it (a script, an animation, a moving body...)

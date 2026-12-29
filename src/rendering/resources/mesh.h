@@ -7,6 +7,7 @@
 #include "rendering/resources/decodedImage.h"
 #include "rendering/resources/innerBlocks.h"
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -291,6 +292,7 @@ private:
   std::shared_ptr<const LightmapUvs> m_lightmap; // what m_lightmapUvs was made from
   uint64_t m_revision = 0;                       // how often its buffers changed
   uint32_t m_vertexCount = 0;                    // without the levels' own
+  uint32_t m_allVertices = 0;                    // with them
 
   void resetMesh();
   // Fills data.submeshes (in file order) and data.indices (grouped by material, in order of first use)
@@ -389,7 +391,8 @@ public:
   bool isSkinned() const { return m_animation != nullptr; }
 
   // Lightmaps (static meshes). The triangles as they are on the GPU now; main thread only.
-  MeshGeometry readGeometry() const;
+  // `level`: with the indices up to that level's as well, where partRange() says, and the vertices they need
+  MeshGeometry readGeometry(int level = 0) const;
   // A skinned mesh's joints and weights, a vertex each, as they are on the GPU (empty when it is not skinned)
   std::vector<VertexSkin> readSkin() const;
   // Makes lightmap coordinates for the mesh (null when it cannot: no triangles); the ones it already has, if it has.
@@ -397,6 +400,15 @@ public:
   // mesh's own units: the pieces are kept two texels apart there, so the light on one side of a thin wall does not show
   // on the other. 0: fine enough not to matter.
   std::shared_ptr<const LightmapUvs> makeLightmapUvs(float texelsPerUnit = 0.0f) const;
+  // The same from what readGeometry() gave, on any thread; it gives up (null) when `stop` turns true
+  static std::shared_ptr<const LightmapUvs> makeLightmapUvs(const MeshGeometry &geometry, float texelsPerUnit,
+                                                            const std::atomic<bool> *stop = nullptr);
+  // The slow part of applyLightmapUvs, on any thread: the mesh with these coordinates and its levels of detail. Empty
+  // when they are for another mesh.
+  static MeshData withLightmapUvs(const MeshGeometry &geometry, const LightmapUvs &uvs, std::vector<Submesh> parts,
+                                  std::vector<MtlMaterialData> materials);
+  // And the rest, with what that made (of the mesh as it is now)
+  bool applyLightmapUvs(const std::shared_ptr<const LightmapUvs> &uvs, MeshData &&made);
   // Gives the mesh these, once: false when they are for another mesh, or it has others. Its parts and their triangles
   // stay where they are; its levels of detail are made again.
   bool applyLightmapUvs(const std::shared_ptr<const LightmapUvs> &uvs);
