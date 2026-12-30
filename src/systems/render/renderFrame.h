@@ -51,6 +51,7 @@ private:
   bool shadowsEnabled = false;
   bool gammaCorrect = false;
   bool wireframe = false;
+  bool lodView = false; // each model in the color of its level of detail
   ParticleSystem::Seen particlesSeen;
   bool trailsSeen = false;
 
@@ -194,6 +195,7 @@ private:
     bool frontOnly = false; // what is double-sided too
     bool edges = false;
   };
+  uint32_t tintOf(const DrawPart &part); // for shaders::Draw
   void drawRuns(const std::vector<DrawRun> &runs, size_t from, size_t to, uint64_t pass, const RunStyle &style);
 
   void drawScene(const shaders::FrameData &data, uint64_t pass);

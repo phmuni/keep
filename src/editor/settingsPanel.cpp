@@ -14,6 +14,7 @@
 #include "foundation/config.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/logger.h"
+#include "rendering/lodColors.h"
 #include "rendering/renderer.h"
 #include "rendering/resources/textureUploader.h"
 #include "systems/app/cameraSystem.h"
@@ -39,6 +40,32 @@ const char *toggleKeyName(Toggle toggle) {
     if (bound == toggle)
       return SDL_GetScancodeName(scancode);
   return nullptr;
+}
+
+// Each model in the color of the level of detail it is drawn at, and which color is which
+void drawLodView(Engine &engine) {
+  bool lodView = engine.editing().lodView();
+  if (ImGui::Checkbox("Show LOD levels", &lodView))
+    engine.editing().setLodView(lodView);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Colors each model by the level of detail it is drawn at. Move away, or change the LOD bias, to "
+                      "see them change. The ground and the grass keep their own colors.");
+  if (!lodView)
+    return;
+  const auto entry = [](const char *label, const glm::vec3 &color) {
+    const float side = ImGui::GetTextLineHeight();
+    ImGui::ColorButton(label, ImVec4(color.x, color.y, color.z, 1.0f),
+                       ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop, ImVec2(side, side));
+    ImGui::SameLine();
+    ImGui::TextUnformatted(label);
+  };
+  ImGui::Indent();
+  entry("0: full detail", lodColors::kLevels[0]);
+  for (int level = 1; level <= Mesh::kMaxLodLevels; ++level)
+    entry(std::to_string(level).c_str(), lodColors::kLevels[level]);
+  entry("Impostor (a picture)", lodColors::kImpostor);
+  entry("Has no levels", lodColors::kNoLevels);
+  ImGui::Unindent();
 }
 } // namespace
 
@@ -358,6 +385,7 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
         ImGui::SetTooltip("The depth image the occlusion culling tests against, in the Game view's corner: brighter is "
                           "nearer, blue is where no occluder covers");
     }
+    drawLodView(engine);
     toggleCheckbox("Game UI debugger", Toggle::UIDebugger, "RmlUi's element inspector and log for the game UI");
   }
 

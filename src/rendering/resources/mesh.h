@@ -375,6 +375,8 @@ public:
   uint32_t lodTriangles(int level) const { return lodRange(level).count / 3; }
   // How far a level's surface can lie from the original, in model units (0 for level 0)
   float lodError(int level) const;
+  // The level a part drawn from this index is of
+  int lodLevelAt(uint32_t firstIndex) const;
   // Index of the first part with this name, or -1
   int findSubmesh(std::string_view name) const;
   const std::vector<MtlMaterialData> &getMtlMaterials() const { return m_mtlMaterials; }

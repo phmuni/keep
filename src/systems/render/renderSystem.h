@@ -233,6 +233,9 @@ public:
   // colors the scene by how many lights each pixel's cluster has (an editor aid).
   void setLightHeatMap(bool enabled) { m_lightHeatMap = enabled; }
   bool lightHeatMap() const { return m_lightHeatMap; }
+  // Colors each model by the level of detail it is drawn at (lodColors.h)
+  void setLodView(bool enabled) { m_lodView = enabled; }
+  bool lodView() const { return m_lodView; }
   const ClusteredLights::Stats &lightStats() const { return m_clusters.stats(); }
   const Ibl &ibl() const { return m_ibl; }
   // Area sky cache state (for tests and editor status)
@@ -405,6 +408,7 @@ private:
 
   ClusteredLights m_clusters;
   bool m_lightHeatMap = false;
+  bool m_lodView = false;
 
   OcclusionBuffer m_occlusionBuffer;
   bool m_occlusionEnabled = true;

@@ -159,7 +159,9 @@ engine.graphics().setLodLevels(4);    // engine.graphics().lodLevels(); in Lua e
 
 `engine.setLodBias` and `engine.lodBias` are in Lua too, and the player setting `lodBias` (0 to 4) is in the pause menu's
 settings service. In the editor, a model's inspector shows its levels' triangle counts and the level it is drawn at, with
-a "Level of detail" switch; Settings > Rendering has the LOD bias slider, and Settings > Performance and the stats overlay
+a "Level of detail" switch; Settings > Debug views > **Show LOD levels** colors every model by its level (white is full
+detail, then blue to pink as they get simpler, purple an impostor, gray a model too small to have any), which is the way to
+see them change, since the picture hardly does; Settings > Rendering has the LOD bias slider, and Settings > Performance and the stats overlay
 (F5) show the triangles drawn per frame (`RenderStats::triangles`).
 
 ## Impostors

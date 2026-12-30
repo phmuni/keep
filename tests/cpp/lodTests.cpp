@@ -10,6 +10,8 @@
 #include "describe.h"
 #include "engine/engine.h"
 #include "engine/playerSettings.h"
+#include "picture.h"
+#include "rendering/lodColors.h"
 #include "rendering/resources/mesh.h"
 #include "systems/animation/animationSystem.h"
 #include "systems/app/cameraSystem.h"
@@ -331,6 +333,74 @@ TEST_CASE(lod_a_near_model_draws_full_detail_and_a_far_one_a_coarser_level) {
   steps.step(3, [&engine, sphere]() {
     CHECK_EQ(engine.get<Model>(sphere->id()).lodLevel, 0);
     CHECK_EQ(statsOf(engine).triangles, int(meshOf(engine, sphere->id()).lodTriangles(0)));
+  });
+}
+
+// The editor's view of them: each model in its level's color, the same picture as before once it is off
+TEST_CASE(lod_view_colors_each_model_by_its_level) {
+  const std::string dir = testing::tempDir("lod_view");
+  auto spheres = std::make_shared<std::vector<GameEntity>>();
+  steps.step(0, [&engine, spheres]() {
+    plainScene(engine);
+    engine.graphics().setSkyColor(glm::vec3(0.0f));
+    engine.graphics().setAmbient(glm::vec3(1.0f), 0.5f);
+    engine.setToggle(Toggle::Bloom, false);
+    spheres->push_back(engine.create("Near", Desc(kSphere).at(-1.5f, 0, -4)));
+    spheres->push_back(engine.create("Far", Desc(kSphere).at(0, 0, -60).size(8)));
+    spheres->push_back(engine.create("Glass", Desc(kSphere).at(1.5f, 0.8f, -4).size(0.5f)));
+    engine.get<Model>(spheres->back().id()).opacity = 0.7f;
+    for (const GameEntity &sphere : *spheres)
+      engine.get<Model>(sphere.id()).impostor = ImpostorMode::No;
+    engine.get<Model>(spheres->front().id()).lod = false; // whole: the white one
+    engine.create("Box", Desc("box").at(1.5f, -0.8f, -4).size(0.5f));
+    GameEntity picture = engine.create("Picture", Desc(kSphere).at(0, 20, -60).size(8));
+    engine.get<Model>(picture.id()).impostor = ImpostorMode::Yes;
+  });
+  steps.step(90, [&engine, dir]() { engine.captureScreenshot(dir + "/before.bmp"); });
+  steps.step(2, [&engine]() { engine.editing().setLodView(true); });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/levels.bmp"); });
+  steps.step(2, [&engine]() { engine.editing().setLodView(false); });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/after.bmp"); });
+  steps.step(2, [&engine, spheres, dir]() {
+    const Picture before = readPicture(dir + "/before.bmp"), levels = readPicture(dir + "/levels.bmp"),
+                  after = readPicture(dir + "/after.bmp");
+    CHECK(after.pixels == before.pixels);
+    Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
+    auto &cameras = engine.getSystemManager().getSystem<CameraSystem>();
+    const glm::mat4 toClip = cameras.getProjectionMatrix(camera) * cameras.getViewMatrix(camera);
+    // The hue there is the color's: the nearest to it of all of them, whatever the light
+    const auto seenAt = [&](const char *name) {
+      const glm::vec4 clip = toClip * glm::vec4(engine.get<Transform>(engine.find(name).id()).position, 1.0f);
+      return levels.at(clip.x / clip.w * 0.5f + 0.5f, 0.5f - clip.y / clip.w * 0.5f);
+    };
+    const auto shows = [&](const char *name, const glm::vec3 &wanted) {
+      const glm::vec3 seen = seenAt(name);
+      const auto apart = [&](const glm::vec3 &color) {
+        return glm::distance(glm::normalize(seen + 1e-3f), glm::normalize(color));
+      };
+      std::vector<glm::vec3> others(std::begin(lodColors::kLevels), std::end(lodColors::kLevels));
+      others.push_back(lodColors::kImpostor);
+      for (const glm::vec3 &other : others)
+        if (apart(other) < apart(wanted) - 1e-3f) {
+          testing::context().fail(std::string(name) + " is drawn " + std::to_string(seen.x) + " " +
+                                  std::to_string(seen.y) + " " + std::to_string(seen.z));
+          return;
+        }
+    };
+    const auto colorOf = [&](size_t i) {
+      const Entity id = (*spheres)[i].id();
+      return lodColors::of(engine.get<Model>(id).lodLevel, meshOf(engine, id).lodCount());
+    };
+    const int farLevel = engine.get<Model>((*spheres)[1].id()).lodLevel;
+    CHECK(farLevel > engine.get<Model>((*spheres)[0].id()).lodLevel);
+    shows("Near", colorOf(0));
+    shows("Far", colorOf(1));
+    shows("Glass", colorOf(2));
+    shows("Box", lodColors::kNoLevels);
+    CHECK(seenAt("Box").y < 0.7f * seenAt("Near").y); // gray, not the white of full detail
+    CHECK(lodColors::of(0, 1) == lodColors::kNoLevels);
+    CHECK_EQ(renderOf(engine).impostorCount(), 1);
+    shows("Picture", lodColors::kImpostor);
   });
 }
 

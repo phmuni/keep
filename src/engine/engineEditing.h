@@ -262,6 +262,10 @@ public:
   void setLightHeatMap(bool enabled);
   bool lightHeatMap();
 
+  // Colors each model by the level of detail it is drawn at, for tuning them in the editor (off by default)
+  void setLodView(bool enabled);
+  bool lodView();
+
 private:
   friend class Engine;
   friend class GameSave;      // applies what was asked for between frames, and tells when a scene comes or goes

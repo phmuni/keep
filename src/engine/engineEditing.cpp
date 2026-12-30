@@ -416,3 +416,7 @@ void EngineEditing::setLightHeatMap(bool enabled) {
 }
 
 bool EngineEditing::lightHeatMap() { return m_engine.m_systemManager.getSystem<RenderSystem>().lightHeatMap(); }
+
+void EngineEditing::setLodView(bool enabled) { m_engine.m_systemManager.getSystem<RenderSystem>().setLodView(enabled); }
+
+bool EngineEditing::lodView() { return m_engine.m_systemManager.getSystem<RenderSystem>().lodView(); }

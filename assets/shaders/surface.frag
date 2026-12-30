@@ -218,6 +218,12 @@ void main() {
 #else
   vec3 specular;
   vec3 color = max(mix(frame.fog.color, lit(look, toEye, specular), seen), 0.0);
+  if (draw.tint != 0u) { // darker where it turns away, so its shape is seen in any light
+    const vec3 tint = toLinear(frame.gammaCorrect, unpackUnorm4x8(draw.tint).rgb);
+    color = mix(min(color, vec3(1.0)) * 0.4, tint * (0.25 + 0.75 * abs(dot(look.normal, toEye))), 0.7);
+    specular = vec3(0.0);
+    look.alpha = max(look.alpha, 0.5); // clear glass has a color to see too
+  }
   float alpha = (draw.coverage == 1 ? coverage : look.alpha) * draw.opacity;
 #ifdef TRANSPARENT
 #ifdef CUSTOM_REFRACTS

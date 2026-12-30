@@ -54,6 +54,7 @@ bool RenderSystem::Frame::begin() {
   shadowsEnabled = state.isToggled(Toggle::Shadows);
   gammaCorrect = state.isToggled(Toggle::GammaCorrect);
   wireframe = !capture && state.isToggled(Toggle::Wireframe);
+  lodView = !capture && system.m_lodView;
   anyBlend = resourceSystem.hasBlendMaterials();
   system.m_materials.begin(resourceSystem, gammaCorrect);
   {

@@ -619,6 +619,13 @@ IndexRange Mesh::lodRange(int level) const {
   return m_lods[std::min(static_cast<size_t>(level), m_lods.size()) - 1].range;
 }
 
+int Mesh::lodLevelAt(uint32_t firstIndex) const {
+  int level = 0;
+  while (level + 1 < lodCount() && firstIndex >= lodRange(level + 1).start)
+    ++level;
+  return level;
+}
+
 float Mesh::lodError(int level) const {
   if (level <= 0 || m_lods.empty())
     return 0.0f;

@@ -6,6 +6,7 @@
 #include "components/terrain.h"
 #include "foundation/profiler.h"
 #include "foundation/sortKey.h"
+#include "rendering/lodColors.h"
 #include "rendering/resources/material.h"
 #include "systems/render/renderFrame.h"
 #include <algorithm>
@@ -164,6 +165,13 @@ void RenderSystem::Frame::drawMotion(shaders::FrameData data) {
   system.m_taa.endMotion();
 }
 
+uint32_t RenderSystem::Frame::tintOf(const DrawPart &part) {
+  if (!lodView)
+    return 0;
+  const Mesh &mesh = resourceSystem.getMesh(part.mesh);
+  return lodColors::packed(lodColors::of(mesh.lodLevelAt(part.firstIndex), mesh.lodCount()));
+}
+
 void RenderSystem::Frame::drawRuns(const std::vector<DrawRun> &runs, size_t from, size_t to, uint64_t pass,
                                    const RunStyle &style) {
   shaders::Draw draw;
@@ -192,6 +200,7 @@ void RenderSystem::Frame::drawRuns(const std::vector<DrawRun> &runs, size_t from
     draw.extra = place.params;
     draw.alphaCutoff = holes ? material.getAlphaCutoff() : -1.0f;
     draw.coverage = coverage;
+    draw.tint = tintOf(run.part);
     renderer.drawMesh(resourceSystem.getMesh(run.part.mesh), run.part.firstIndex, run.part.indexCount, draw,
                       static_cast<int>(run.count), style.edges);
   }
@@ -373,6 +382,7 @@ void RenderSystem::Frame::drawImpostors(uint64_t pass, const Shader &shader, boo
   draw.pass = pass;
   draw.alphaCutoff = 0.5f;
   draw.coverage = coverage;
+  draw.tint = lodView ? lodColors::packed(lodColors::kImpostor) : 0;
 
   std::vector<shaders::Instance> instances;
   const Impostors::Atlas *atlas = nullptr;
@@ -522,6 +532,7 @@ void RenderSystem::Frame::drawTransparent(std::vector<TransparentDraw> &draws, u
     draw.extra = place.params;
     draw.opacity = first.opacity;
     draw.alphaCutoff = holes ? material.getAlphaCutoff() : -1.0f;
+    draw.tint = tintOf(first.part);
     renderer.drawMesh(resourceSystem.getMesh(first.part.mesh), first.part.firstIndex, first.part.indexCount, draw,
                       static_cast<int>(end - i), wireframe);
   }

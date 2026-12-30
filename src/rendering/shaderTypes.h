@@ -199,6 +199,7 @@ struct Draw {
   float opacity = 1.0f;
   float alphaCutoff = -1.0f;
   int coverage = 0;
+  uint32_t tint = 0; // the color to show it in, a byte each for red, green and blue (lodColors.h); 0: its own
 };
 
 // What `extra` is of: a far model's picture (impostor.glsl)
