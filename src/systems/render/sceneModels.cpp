@@ -26,7 +26,7 @@ void SceneModels::update(ComponentManager &components, ResourceSystem &resources
     if (!transform || components.has<Hidden>(entity)) {
       model.lodLevel = 0;
       model.drawnAsImpostor = false;
-      model.impostorFade = 0.0f;
+      model.impostorFade = -1.0f;
       return;
     }
     if (count == m_models.size())

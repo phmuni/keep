@@ -451,6 +451,7 @@ private:
   };
   static constexpr int kFadeSteps = 32;        // what is at the same step is drawn together
   std::vector<ImpostorModel> m_impostorModels; // this frame's
+  std::optional<glm::vec3> m_impostorEye;      // where the camera was in the last frame
   // Which models the frame draws as impostors (Model::drawnAsImpostor), and the pictures of those that ask for them
   void updateImpostors(ResourceSystem &resourceSystem, const glm::mat4 &view, const glm::mat4 &projection,
                        float deltaTime);

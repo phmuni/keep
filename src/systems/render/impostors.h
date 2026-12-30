@@ -31,6 +31,9 @@ public:
   static constexpr int kSupersample = 2;     // pictures are drawn at this many times kCell, then averaged
   static constexpr int kMaxAtlases = 16;     // about 11 MB each: for the kinds that save the most triangles
   static constexpr int kMinTriangles = 4000; // what a kind's far models must add up to on screen for an Auto atlas
+  // The same for a kind with nothing cut out (a crate, a barrel): its levels of detail look better than pictures, and
+  // cost little until there are a great many
+  static constexpr int kMinSolidTriangles = 1000000;
 
   // The pictures of one mesh with one set of materials
   struct Atlas {

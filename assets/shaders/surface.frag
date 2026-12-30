@@ -193,9 +193,18 @@ void main() {
   float coverage = 1.0;
 #endif
 #ifdef CUT_OUT
-  if (draw.coverage == 1)
+  // Leaves and twigs thinner than a texel of an impostor's pictures are a coverage under any cutoff: sharpened like the
+  // rest, they would be gone
+#ifdef IMPOSTOR
+  const bool thin = (draw.material.data.flags & SOLID) == 0u;
+#else
+  const bool thin = false;
+#endif
+  if (thin && draw.coverage == 1)
+    coverage = min(coverage, clamp(look.alpha, 0.0, 1.0));
+  else if (draw.coverage == 1)
     coverage = min(coverage, clamp((look.alpha - draw.alphaCutoff) / max(fwidth(look.alpha), 1e-4) + 0.5, 0.0, 1.0));
-  else if (look.alpha < draw.alphaCutoff)
+  else if (look.alpha < (thin ? 0.4 : draw.alphaCutoff))
     discard;
   if (coverage <= 0.0)
     discard; // covers no sample: not worth lighting

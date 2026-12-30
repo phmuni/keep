@@ -722,8 +722,9 @@ float lightmapScale{1.0f};
 ImpostorMode impostor{ImpostorMode::Auto};
 // Whether it was, in the last frame. Set by the render system; not saved.
 bool drawnAsImpostor{false};
-// How much of it is the impostor now: between 0 and 1 while one fades into the other
-float impostorFade{0.0f};
+// How much of it is the impostor now: between 0 and 1 while one fades into the other. Below 0 it is new: too little
+// time drawn as itself (it goes up to 0 meanwhile) for there to be something to fade from.
+float impostorFade{-1.0f};
 // Set each frame by the engine; not saved
 FarState farState{FarState::None};
 // The level it was drawn at in the last frame (0 is full detail). Set by the render system; not saved.

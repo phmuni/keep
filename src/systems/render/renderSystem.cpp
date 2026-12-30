@@ -119,9 +119,12 @@ void RenderSystem::updateImpostors(ResourceSystem &resourceSystem, const glm::ma
   const float limit = kImpostorPixels * m_lodBias;
   // Becomes one only when well under the limit, so one standing there does not change every frame
   constexpr float kEnterBelow = 0.9f;
-  // Becoming one or no longer takes this long (see impostorFade); at once when the size is far past the limit (a cut
-  // to another view, something new)
-  constexpr float kFadeSeconds = 0.5f, kCutBelow = 0.75f, kCutAbove = 1.25f;
+  // Becoming one or no longer takes this long (see impostorFade). At once for something new, after a cut to another
+  // view (the camera went this much of the way to the model in one frame), and when a zoom makes it far too large for
+  // one.
+  constexpr float kFadeSeconds = 0.5f, kCutMove = 0.15f, kCutAbove = 1.25f;
+  const float moved = m_impostorEye ? glm::length(viewPos - *m_impostorEye) : 0.0f;
+  m_impostorEye = viewPos;
   // A camera below one sees its underside, which no picture shows: this much of all that is seen of its box may be that
   constexpr float kMostUnderside = 0.1f;
 
@@ -131,10 +134,14 @@ void RenderSystem::updateImpostors(ResourceSystem &resourceSystem, const glm::ma
     const bool before = model.drawnAsImpostor;
     const float fadeBefore = model.impostorFade;
     model.drawnAsImpostor = false;
-    model.impostorFade = 0.0f;
+    model.impostorFade = active ? 0.0f : -1.0f;
     if (!active || model.impostor == ImpostorMode::No || !model.lod || model.opacity < kSoftOpacityEnter)
       continue;
-    if (model.hasHiddenParts() || leftOut(model) || mesh.isSkinned())
+    if (leftOut(model)) {
+      model.impostorFade = -1.0f; // not drawn at all
+      continue;
+    }
+    if (model.hasHiddenParts() || mesh.isSkinned())
       continue;
     const bool always = model.impostor == ImpostorMode::Yes;
     const uint32_t triangles = mesh.lodTriangles(drawLevel(model, mesh));
@@ -146,16 +153,19 @@ void RenderSystem::updateImpostors(ResourceSystem &resourceSystem, const glm::ma
     const float size = 2.0f * placed.radius * pixelsPerUnit / distance;
     const float hysteresis = before ? 1.0f : kEnterBelow;
     const bool wanted = size <= limit * hysteresis && undersideSeen(placed, viewPos) <= kMostUnderside * hysteresis;
-    if (!wanted && (fadeBefore <= 0.0f || size > limit * kCutAbove))
+    const bool atOnce = fadeBefore < 0.0f || moved > distance * kCutMove;
+    if (!wanted && (fadeBefore <= 0.0f || atOnce || size > limit * kCutAbove))
       continue;
     const Impostors::Atlas *atlas = m_impostors.request(model, resourceSystem, triangles, always);
-    if (!atlas)
+    if (!atlas) {
+      model.impostorFade = std::min(fadeBefore + deltaTime / kFadeSeconds, 0.0f); // new for that long
       continue;
+    }
     model.drawnAsImpostor = wanted;
     const float step = deltaTime / kFadeSeconds;
-    model.impostorFade = !wanted                                          ? std::max(fadeBefore - step, 0.0f)
-                         : fadeBefore <= 0.0f && size < limit * kCutBelow ? 1.0f
-                                                                          : std::min(fadeBefore + step, 1.0f);
+    model.impostorFade = !wanted  ? std::max(fadeBefore - step, 0.0f)
+                         : atOnce ? 1.0f
+                                  : std::min(fadeBefore + step, 1.0f);
     if (const int fade = impostorFade(model))
       m_impostorModels.push_back({&placed, atlas, distance, fade});
   }

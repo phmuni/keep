@@ -175,13 +175,16 @@ the surface (color, normal, depth), not the lit result, so the sun, point lights
 
 | `Model::impostor` | In scenes | |
 |---|---|---|
-| `Auto` (default) | | when the far models of its kind add up to 4000 triangles or more, and it has no lightmap |
+| `Auto` (default) | | when the far models of its kind add up to 4000 triangles or more (a million when no material of theirs is cut out, as leaves are), and it has no lightmap |
 | `Yes` | `"impostor": true` | always |
 | `No` | `"impostor": false` | never |
 
 Skinned models, see-through ones, and ones with a custom shader or a hidden part never are, nor those with the level of
 detail off. Their shadows are still the mesh's. Long thin parts (antennas, wings edge-on) are what the pictures show worst:
 say No for a model where it can be seen.
+
+So in Auto it is mostly plants that get pictures: a crate or a barrel looks better in its simpler levels of detail, which
+cost little. The change between a model and its picture takes half a second, except after a cut to another view.
 
 No picture shows a model from below, so one whose underside is a good part of what the camera sees (a crate on a ledge
 overhead) is drawn as itself.

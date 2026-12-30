@@ -63,6 +63,22 @@ float distanceForPixels(Engine &engine, const GameEntity &entity, float pixels) 
   return 2.0f * mesh.getBoundsRadius() * engine.get<Transform>(entity.id()).scale.x * pixelsPerUnit / pixels;
 }
 
+// A material of the test's own, as leaves have: what is cut out by its texture (here, nothing)
+uint32_t cutOutMaterial(Engine &engine) {
+  ResourceSystem &resources = engine.getSystemManager().getSystem<ResourceSystem>();
+  const uint32_t handle = resources.createMaterial();
+  Material &material = resources.getMaterial(handle);
+  material = resources.getMaterial(0);
+  material.setAlphaMode(AlphaMode::Mask);
+  material.setDoubleSided(true);
+  return handle;
+}
+
+void setMaterial(Engine &engine, const GameEntity &entity, uint32_t material) {
+  Model &model = modelOf(engine, entity);
+  model.materialHandles.assign(model.materialHandles.size(), material);
+}
+
 struct Image {
   int width = 0, height = 0;
   std::vector<glm::vec3> pixels;
@@ -401,7 +417,8 @@ TEST_CASE(impostor_kinds_that_hash_the_same_are_told_apart) {
   });
 }
 
-// Left on Auto, one far ball is not worth pictures; a field of them is, and then costs two triangles each
+// Left on Auto, one far ball is not worth pictures; a field of them is, and then costs two triangles each. Not while
+// nothing is cut out of them: their levels of detail do.
 TEST_CASE(impostor_auto_waits_for_enough_triangles) {
   steps.step(0, [&engine]() {
     plainScene(engine);
@@ -418,9 +435,23 @@ TEST_CASE(impostor_auto_waits_for_enough_triangles) {
   });
   steps.step(6, [&engine]() {
     CHECK_EQ(renderOf(engine).impostorCount(), 0);
+    const uint32_t leaves = cutOutMaterial(engine);
+    setMaterial(engine, engine.find("Ball0"), leaves);
     for (int i = 1; i < 200; ++i)
       engine.removeComponent<Hidden>(engine.find("Ball" + std::to_string(i)).id());
+    setMaterial(engine, engine.find("Ball1"), leaves);
   });
+  steps.step(40, [&engine]() {
+    CHECK_EQ(renderOf(engine).impostorCount(), 0); // two of leaves, and 198 solid ones
+    const uint32_t leaves = modelOf(engine, engine.find("Ball0")).materialHandles[0];
+    for (int i = 0; i < 200; ++i)
+      setMaterial(engine, engine.find("Ball" + std::to_string(i)), leaves);
+  });
+  steps.step(8, [&engine]() { // seen as themselves for long: they fade
+    const float fade = modelOf(engine, engine.find("Ball5")).impostorFade;
+    CHECK(fade > 0.0f && fade < 0.8f);
+  });
+  steps.step(40, []() {});
   steps.step(6, [&engine]() {
     CHECK_EQ(renderOf(engine).impostorCount(), 200);
     CHECK(statsOf(engine).triangles <= 400);
@@ -445,6 +476,23 @@ TEST_CASE(impostor_choice_and_view_distance_are_saved_with_the_scene) {
     CHECK_NEAR(engine.camera().viewDistance(), 750.0f, 1e-3f);
     engine.camera().setViewDistance(-5.0f); // ignored
     CHECK_NEAR(engine.camera().viewDistance(), 750.0f, 1e-3f);
+  });
+}
+
+// A kind with nothing cut out needs many more triangles before it gets pictures, unless it is to have them
+TEST_CASE(impostor_auto_of_solid_models_waits_for_a_great_many) {
+  steps.step(0, [&engine]() {
+    ResourceSystem &resources = engine.getSystemManager().getSystem<ResourceSystem>();
+    const Model &ball = modelOf(engine, engine.create("Ball", Desc(kSphere)));
+    const auto wants = [&](int triangles, bool always) {
+      Impostors impostors;
+      impostors.beginFrame();
+      impostors.request(ball, resources, triangles, always);
+      return impostors.hasWanted();
+    };
+    CHECK(!wants(Impostors::kMinSolidTriangles - 1, false));
+    CHECK(wants(Impostors::kMinSolidTriangles, false));
+    CHECK(wants(1, true));
   });
 }
 
@@ -502,6 +550,87 @@ TEST_CASE(impostor_fades_over_the_model_and_back) {
   });
 }
 
+// Something small that is no longer drawn as its impostor, or becomes one, fades as well: a camera that goes below it
+// and comes back does not make it jump. After a cut to another view there is nothing to fade from.
+TEST_CASE(impostor_fades_however_small_but_not_after_a_cut) {
+  auto ball = std::make_shared<GameEntity>();
+  const auto fade = [&engine, ball]() { return modelOf(engine, *ball).impostorFade; };
+  // Seen from this far below it, in steps small enough for a camera that moves
+  const auto seenFrom = [&engine, ball](float height) {
+    const float distance = distanceForPixels(engine, *ball, 40.0f);
+    look(engine, glm::vec3(0.0f, distance * height, distance), glm::vec3(0.0f));
+  };
+  steps.step(0, [&engine, ball, seenFrom]() {
+    plainScene(engine);
+    *ball = engine.create("Ball", Desc(kSphere));
+    modelOf(engine, *ball).impostor = ImpostorMode::Yes;
+    seenFrom(0.0f);
+  });
+  steps.step(6, [fade]() { CHECK_EQ(fade(), 1.0f); });
+  for (int i = 1; i <= 5; ++i)
+    steps.step(1, [seenFrom, i]() { seenFrom(-0.1f * static_cast<float>(i)); });
+  steps.step(6, [fade]() { CHECK(fade() > 0.2f && fade() < 1.0f); });
+  steps.step(40, [fade]() { CHECK_EQ(fade(), 0.0f); });
+  for (int i = 4; i >= 0; --i)
+    steps.step(1, [seenFrom, i]() { seenFrom(-0.1f * static_cast<float>(i)); });
+  steps.step(6, [fade]() { CHECK(fade() > 0.0f && fade() < 0.8f); });
+  steps.step(40, [fade, seenFrom]() {
+    CHECK_EQ(fade(), 1.0f);
+    seenFrom(-0.6f);
+  });
+  steps.step(2, [fade, seenFrom]() {
+    CHECK_EQ(fade(), 0.0f);
+    seenFrom(0.0f);
+  });
+  steps.step(2, [fade]() { CHECK_EQ(fade(), 1.0f); });
+}
+
+// Twigs thinner than a texel of the pictures are still there: as much light comes from them as from the model's
+TEST_CASE(impostor_keeps_what_is_thin) {
+  auto twigs = std::make_shared<GameEntity>();
+  const std::string dir = testing::tempDir("impostor_thin");
+  steps.step(0, [&engine, twigs, dir]() {
+    plainScene(engine);
+    engine.graphics().setAmbient(glm::vec3(1.0f), 1.0f);
+    engine.graphics().setMsaa(4);
+    {
+      std::ofstream file(dir + "/twigs.obj");
+      constexpr int kTwigs = 40;
+      for (int i = 0; i < kTwigs; ++i) {
+        const float x = -0.9f + 1.8f * static_cast<float>(i) / (kTwigs - 1), half = 0.005f;
+        for (const glm::vec2 &at : {glm::vec2(x - half, -1), {x + half, -1}, {x + half, 1}, {x - half, 1}})
+          file << "v " << at.x << ' ' << at.y << " 0\n";
+      }
+      file << "vn 0 0 1\n";
+      for (int i = 0; i < kTwigs; ++i) {
+        const int v = i * 4 + 1;
+        file << "f " << v << "//1 " << v + 1 << "//1 " << v + 2 << "//1 " << v + 3 << "//1\n";
+      }
+    }
+    *twigs = engine.create("Twigs", Desc(dir + "/twigs.obj"));
+    setMaterial(engine, *twigs, cutOutMaterial(engine));
+    modelOf(engine, *twigs).impostor = ImpostorMode::Yes;
+    look(engine, glm::vec3(0.0f, 0.0f, distanceForPixels(engine, *twigs, 80.0f)), glm::vec3(0.0f));
+  });
+  steps.step(6, [&engine, twigs, dir]() {
+    CHECK_EQ(modelOf(engine, *twigs).impostorFade, 1.0f);
+    engine.captureScreenshot(dir + "/on.bmp", 0.0f, false);
+  });
+  steps.step(2, [&engine]() { engine.graphics().setImpostors(false); });
+  steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/off.bmp", 0.0f, false); });
+  steps.step(2, [dir]() {
+    const auto light = [](const Image &image) {
+      double sum = 0.0;
+      for (const glm::vec3 &pixel : image.pixels)
+        sum += std::pow(std::max(pixel.g - image.pixels[0].g, 0.0f) / 255.0, 2.2);
+      return sum;
+    };
+    const double on = light(readImage(dir + "/on.bmp")), off = light(readImage(dir + "/off.bmp"));
+    CHECK(off > 1.0);
+    CHECK_NEAR(static_cast<float>(on / off), 1.0f, 0.25f);
+  });
+}
+
 // Seen as its impostor or not, a model casts the same shadow: one that changed on the way would show
 TEST_CASE(impostor_casts_the_shadow_of_the_model) {
   auto ball = std::make_shared<GameEntity>();
@@ -540,14 +669,11 @@ TEST_CASE(impostor_pictures_go_to_what_saves_the_most) {
   auto kinds = std::make_shared<std::vector<std::vector<GameEntity>>>();
   // `count` far balls of a material of their own
   const auto addKind = [&engine, kinds](int count) {
-    ResourceSystem &resources = engine.getSystemManager().getSystem<ResourceSystem>();
-    const uint32_t material = resources.createMaterial();
-    resources.getMaterial(material) = resources.getMaterial(0);
+    const uint32_t material = cutOutMaterial(engine);
     std::vector<GameEntity> balls;
     for (int i = 0; i < count; ++i) {
       GameEntity ball = engine.create("Ball", Desc(kSphere).at(0, 0, -5));
-      Model &model = modelOf(engine, ball);
-      model.materialHandles.assign(model.materialHandles.size(), material);
+      setMaterial(engine, ball, material);
       // The first kind below the others, to be seen alone
       engine.get<Transform>(ball.id()).position =
           glm::vec3(i % 10 - 5, kinds->empty() ? -4 : 0, -distanceForPixels(engine, ball, 50.0f));

@@ -16,6 +16,9 @@
 
 namespace {
 constexpr float kMinRoughness = 0.3f;
+// The pictures are larger than what is drawn of them. Where a texture cuts leaves out, it is read as blurred as the far
+// model reads it, or the impostor would have more leaves than the model it takes over from.
+constexpr float kCutOutTextureBias = 0.8f;
 constexpr int kAtlasSize = Impostors::kViews * Impostors::kCell;
 
 void hashIn(uint64_t &hash, uint64_t value) { hash ^= value + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2); }
@@ -189,6 +192,8 @@ const Impostors::Atlas *Impostors::request(const Model &model, ResourceSystem &r
     check(atlas, resources);
   }
   if (!atlas.eligible || m_frame < atlas.retryFrame)
+    return nullptr;
+  if (atlas.solid && !always && !atlas.ready() && atlas.triangles < kMinSolidTriangles)
     return nullptr;
   atlas.usedFrame = m_frame;
   if (atlas.ready())
@@ -397,6 +402,7 @@ void Impostors::drawViews(const Capture &capture, int rowsEnd, const Shader &sha
       frame.view = glm::lookAt(frame.eye, atlas.center, up);
       frame.projection = glm::ortho(-reach.x, reach.x, -reach.y, reach.y, reach.z * 0.9f, reach.z * 3.1f);
       frame.viewProjection = frame.projection * frame.view;
+      frame.textureBias = atlas.solid ? 0.0f : kCutOutTextureBias;
       shaders::CaptureData data;
       // How near the camera a point is, 0 to 1 across the model
       data.depth = glm::vec4(direction / (2.0f * reach.z), 0.5f - glm::dot(atlas.center, direction) / (2.0f * reach.z));

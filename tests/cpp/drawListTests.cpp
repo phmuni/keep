@@ -99,7 +99,7 @@ TEST_CASE(scene_models_follow_what_moves_hides_changes_mesh_and_goes) {
     CHECK(!find(state->models, state->first));
     CHECK_EQ(model.lodLevel, 0);
     CHECK(!model.drawnAsImpostor);
-    CHECK_NEAR(model.impostorFade, 0.0f, 0.0f);
+    CHECK_NEAR(model.impostorFade, -1.0f, 0.0f);
     checkPlaced(engine, state->models, state->second);
     checkPlaced(engine, state->models, state->third);
 
