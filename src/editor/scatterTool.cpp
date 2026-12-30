@@ -163,7 +163,8 @@ void ScatterTool::update(Engine &engine, SystemManager &systemManager, Component
 
   if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !m_stroke && !view.mouseOnGizmo) {
     m_stroke = true;
-    engine.editing().endCheckpoint(); // the scene before the stroke is the undo step's start; endEditTracking closes it
+    engine.editing()
+        .endCheckpointSoon(); // the scene before the stroke is the undo step's start; endEditTracking closes it
     engine.editing().beginCheckpoint();
     dab(engine, systemManager, componentManager, hit->point, erase);
     m_lastDab = hit->point;

@@ -2,6 +2,7 @@
 
 #include "foundation/pictureLook.h"
 #include <cstddef>
+#include <cstdint>
 #include <glm/vec3.hpp>
 #include <optional>
 #include <string>
@@ -134,6 +135,7 @@ public:
 
 private:
   Entity m_nextEntity = 0;
+  uint64_t m_revision = 0;
   std::unordered_set<Entity> m_activeEntities;
   // Entities the game made while it ran (see GameEntity::isRuntime); the rest belong to the scene or Game layer. Copied
   // with the manager, so undo and redo keep who is who.
@@ -205,4 +207,6 @@ public:
   bool isAlive(Entity entity) const { return m_activeEntities.count(entity) > 0; }
   std::size_t count() const { return m_activeEntities.size(); }
   const std::unordered_set<Entity> &entities() const { return m_activeEntities; }
+  // Another number each time an entity comes or goes, to keep what was made of the list until then
+  uint64_t revision() const { return m_revision; }
 };

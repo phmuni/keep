@@ -114,6 +114,9 @@ public:
   // the Animator a state machine drives, the machine's parameters at their initial values or read from the character,
   // and the Transform of what follows a bone.
   std::string fingerprint(int scene = -1) const;
+  // The same text of one entity, its parent by number: to compare two copies of the scene a few entities at a time.
+  // Which camera is active is not in it.
+  std::string entityFingerprint(Entity entity) const;
 
   // Prefabs: an entity and its descendants in a file of the same format, the root at the origin
   bool savePrefab(Entity root, const std::string &path) const;
@@ -178,8 +181,10 @@ public:
   // files (on their own now); a nested instance unpacked stays in place and the outer instance counts it as removed.
   void unpackInstance(Entity root);
   // Rereads the prefab files in use that changed on disk and updates their instances; returns how many it updated.
-  // Only a stat per file, but it is not free: the editor calls it a few times a second while it is open.
+  // It looks at each file: the editor calls it when a FileWatch of watchedFiles() says one changed.
   size_t refreshPrefabs();
+  // The prefab files in use, and those nested in them that were not there
+  std::vector<std::string> watchedFiles() const;
   // Undo of prefab files. While a journal is on, applyInstance and savePrefab note what each file held before they
   // wrote it; endFileJournal returns those files (first content before, content at the end after) and switches it
   // off. EngineEditing::beginCheckpoint/endCheckpoint use it, so an undo step also covers the prefab files it wrote.

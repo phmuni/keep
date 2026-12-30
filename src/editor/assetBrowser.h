@@ -4,10 +4,12 @@
 // does when dropped or opened is the editor's (EditorUISystem).
 //
 // The folder is listed again when asked (Refresh, reveal), when the window gets focus back, and every few seconds
-// while the panel is open, spaced out by how long the last listing took, so a big project is not scanned often.
+// while the panel is open, spaced out by how long the last listing took, so a big project is not scanned often. On
+// another thread: where files are slow to look at (Windows, with its antivirus) it would hold a frame.
 // Nothing is read while the panel is not drawn.
 
 #include <functional>
+#include <future>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -105,9 +107,15 @@ private:
     std::string name;   // the last part of it
     std::string folder; // the part before the name, "" at the top
     Kind kind = Kind::Other;
+    bool operator==(const Entry &other) const { return path == other.path && kind == other.kind; }
+  };
+  struct Listing {
+    std::vector<Entry> entries;
+    double seconds = 0.0; // that it took
   };
 
   std::vector<Entry> m_entries; // everything, folders first inside each folder
+  std::future<Listing> m_scan;  // under way
   bool m_scanned = false;
   bool m_dirty = true;
   bool m_wasFocused = true;
@@ -138,7 +146,9 @@ private:
   };
   std::unordered_map<std::string, OpenModel> m_open;
 
-  void scan();
+  static Listing list(const std::vector<std::string> &folders);
+  void startScan();
+  void finishScan();
   void rebuildRows();
   void readOpenModels();
   std::string pathOf(const Row &row) const;

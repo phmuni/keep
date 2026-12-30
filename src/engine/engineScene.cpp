@@ -388,8 +388,8 @@ void Engine::releaseClosedScenes() {
   // Not while a scene is on its way (it may have found these loaded), the editor is open (it shows assets), or a copy
   // of the scene that can come back refers to them: the wish stays for later
   if (!resources.releaseWanted() || !m_pendingScenes.empty() || m_newScenePending || m_editing.m_playSnapshot ||
-      m_editing.m_openCheckpoint || !m_editing.m_undoStack.empty() || !m_editing.m_redoStack.empty() ||
-      m_systemManager.getSystem<EditorUISystem>().m_renderUI)
+      m_editing.m_openCheckpoint || m_editing.isComparing() || !m_editing.m_undoStack.empty() ||
+      !m_editing.m_redoStack.empty() || m_systemManager.getSystem<EditorUISystem>().m_renderUI)
     return;
   const ResourceSystem::Released released = resources.releaseUnused(held);
   renderSystem.forgetReleasedImpostors(resources);

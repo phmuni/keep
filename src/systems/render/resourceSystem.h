@@ -197,6 +197,9 @@ public:
   // at once; an edit that does not compile is logged and the last good version keeps running). Returns whether any
   // shader changed.
   bool reloadChangedShaders();
+  // The files of the custom shaders in use; the engine's own are all in shaderFolder()
+  std::vector<std::string> watchedFiles() const;
+  static std::string shaderFolder();
   // The editor's live preview of a shader graph: `text` (surface shader text) runs for every material using `path`
   // instead of what the file says, until endShaderPreview. Returns whether it compiled; when it does not, the last
   // version that did keeps running and lastError says why.

@@ -1257,6 +1257,15 @@ void SceneSerializer::unpackInstance(Entity root) {
   m_componentManager.removeComponent<PrefabInstance>(root);
 }
 
+std::vector<std::string> SceneSerializer::watchedFiles() const {
+  std::vector<std::string> files;
+  for (const auto &[key, file] : m_prefabFiles) {
+    files.push_back(key);
+    files.insert(files.end(), file.missing.begin(), file.missing.end());
+  }
+  return files;
+}
+
 size_t SceneSerializer::refreshPrefabs() {
   std::vector<std::string> keys;
   keys.reserve(m_prefabFiles.size());

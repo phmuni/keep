@@ -18,6 +18,8 @@
 void EditorUISystem::commitAssetEdit(Engine &engine) {
   if (!m_assetHistory.editing() || ImGui::IsAnyItemActive() || ImGuizmo::IsUsing())
     return;
+  if (engine.editing().isComparing())
+    return; // its place among the scene's steps is known in a moment
   const AssetHistory::Step &step = m_assetHistory.pending();
   bool pushed = false;
   if (step.kind == "ragdoll") {
@@ -59,7 +61,9 @@ void EditorUISystem::commitAssetEdit(Engine &engine) {
 // Ctrl+Z / Ctrl+Y and the Undo / Redo buttons: the newest of the asset edits and the scene's edits goes first
 void EditorUISystem::undoOrRedo(Engine &engine, bool redo) {
   if (engine.editing().isTesting())
-    return; // like the scene's undo: the snapshot taken at Play brings the scene back on Stop
+    return;                        // like the scene's undo: the snapshot taken at Play brings the scene back on Stop
+  engine.editing().undoSequence(); // finishes the comparison an asset edit may be waiting for
+  commitAssetEdit(engine);
   m_assetHistory.sync(engine.editing().undoSequence());
   const AssetHistory::Apply apply = [this, &engine](const AssetHistory::Step &step, bool undo) {
     applyAssetStep(engine, step, undo);

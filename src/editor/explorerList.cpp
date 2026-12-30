@@ -7,6 +7,7 @@
 #include "components/light.h"
 #include "components/model.h"
 #include "components/name.h"
+#include "components/parent.h"
 #include "components/particleEmitter.h"
 #include "components/prefabInstance.h"
 #include "components/skybox.h"
@@ -24,6 +25,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <imgui/imgui.h>
+#include <imgui/imgui_internal.h>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -56,11 +58,9 @@ struct EditorUISystem::ExplorerList {
       : editor(owner), engine(ownerEngine), systems(systemManager), components(componentManager),
         transforms(systemManager.getSystem<TransformSystem>()), serializer(systemManager.getSystem<SceneSerializer>()),
         entities(ownerEngine.getEntityManager()), testing(ownerEngine.editing().isTesting()),
-        scroll(owner.m_scrollToSelection), all(entities.entities().begin(), entities.entities().end()),
+        scroll(owner.m_scrollToSelection), all(owner.sortedEntities(entities)),
         shadowSun(systemManager.getSystem<LightSystem>().shadowSun(componentManager, &entities)),
-        usedSky(findSceneSkyEntity(componentManager, &entities, true)) {
-    std::sort(all.begin(), all.end());
-  }
+        usedSky(findSceneSkyEntity(componentManager, &entities, true)) {}
 
   void drawTree();
   void drawMatches(const sceneFilter::Query &query);
@@ -78,7 +78,7 @@ private:
 
   // Every entity of the scene, in creation order. Nothing is left out: Hidden only turns the entity's drawing off, and
   // the editor keeps no entities of its own.
-  std::vector<Entity> all;
+  const std::vector<Entity> &all;
   const Entity shadowSun; // the one that casts the sun shadow
   const Entity usedSky;   // the active scene's; another in it does nothing
 
@@ -86,9 +86,18 @@ private:
   std::vector<Entity> visible;
   Entity rangeTarget = -1;
 
-  // The tree: children by parent, built once for the frame (asking the TransformSystem per row would be quadratic)
-  std::unordered_map<Entity, std::vector<Entity>> children;
-  std::vector<Entity> roots;
+  // The tree: children by parent (asking the TransformSystem per row would be quadratic), kept by the editor between
+  // frames until an entity comes, goes or changes parent
+  std::vector<std::pair<Entity, Entity>> &children = editor.m_treeChildren; // parent and child, in the order of both
+  auto childrenOf(Entity entity) const {
+    return std::equal_range(children.begin(), children.end(), std::pair<Entity, Entity>(entity, -1),
+                            [](const auto &a, const auto &b) { return a.first < b.first; });
+  }
+  bool hasChildren(Entity entity) const {
+    const auto [from, to] = childrenOf(entity);
+    return from != to;
+  }
+  std::vector<Entity> &roots = editor.m_treeRoots;
   std::unordered_set<Entity> openPath; // the way to the selected entity, to open
 
   // Any row
@@ -101,6 +110,8 @@ private:
 
   // The tree
   void findRoots();
+  static constexpr size_t kAllOpen = 200; // entities up to which every row starts open
+  bool skipUnseen(Entity entity, bool parent);
   void drawEntity(Entity entity, int depth);
   void drawChildren(Entity entity, int depth);
   void drawRename(Entity entity);
@@ -127,6 +138,15 @@ private:
   std::string pathTo(Entity entity) const;
   void drawMatch(Entity entity);
 };
+
+const std::vector<Entity> &EditorUISystem::sortedEntities(const EntityManager &entities) {
+  if (m_sortedRevision != entities.revision() || m_sorted.size() != entities.count()) {
+    m_sorted.assign(entities.entities().begin(), entities.entities().end());
+    std::sort(m_sorted.begin(), m_sorted.end());
+    m_sortedRevision = entities.revision();
+  }
+  return m_sorted;
+}
 
 // The tag in front of the name: what the entity is
 const char *EditorUISystem::ExplorerList::iconOf(Entity entity) const {
@@ -199,12 +219,26 @@ void EditorUISystem::ExplorerList::drawTree() {
 }
 
 void EditorUISystem::ExplorerList::findRoots() {
-  for (Entity entity : all) {
-    const Entity parent = transforms.getParent(components, entity);
-    if (parent == -1 || !entities.isAlive(parent))
-      roots.push_back(entity);
-    else
-      children[parent].push_back(entity);
+  // Who hangs from whom, whatever the order they are kept in
+  uint64_t links = 0;
+  components.forEachComponent<Parent>([&links](Entity entity, const Parent &parent) {
+    uint64_t link = (static_cast<uint64_t>(static_cast<uint32_t>(entity)) << 32) | static_cast<uint32_t>(parent.entity);
+    link = (link ^ (link >> 31)) * 0x9E3779B97F4A7C15ull;
+    links += link ^ (link >> 29);
+  });
+  if (editor.m_treeRevision != entities.revision() || editor.m_treeLinks != links) {
+    editor.m_treeRevision = entities.revision();
+    editor.m_treeLinks = links;
+    roots.clear();
+    children.clear();
+    for (Entity entity : all) {
+      const Entity parent = transforms.getParent(components, entity);
+      if (parent == -1 || !entities.isAlive(parent))
+        roots.push_back(entity);
+      else
+        children.emplace_back(parent, entity);
+    }
+    std::sort(children.begin(), children.end());
   }
   if (scroll && editor.selectedEntity != -1)
     for (Entity up = transforms.getParent(components, editor.selectedEntity); up != -1 && openPath.size() < 256;
@@ -212,8 +246,30 @@ void EditorUISystem::ExplorerList::findRoots() {
       openPath.insert(up);
 }
 
+// A row scrolled out of sight with none inside it shown takes its place in the list and nothing more: a scene can have
+// thousands. (Some near the edges are drawn, for the arrow keys.)
+bool EditorUISystem::ExplorerList::skipUnseen(Entity entity, bool parent) {
+  constexpr float kRowsNear = 4.0f;
+  if (scroll || all.size() <= kAllOpen || editor.m_renamingEntity == entity)
+    return false;
+  const ImVec2 at = ImGui::GetCursorScreenPos();
+  const float height = ImGui::GetTextLineHeight(), near = kRowsNear * ImGui::GetTextLineHeightWithSpacing();
+  if (ImGui::IsRectVisible(ImVec2(at.x, at.y - near), ImVec2(at.x + 1e4f, at.y + height + near)))
+    return false;
+  const ImGuiID id = ImGui::GetID(("###tree" + std::to_string(entity)).c_str());
+  if (parent && ImGui::GetStateStorage()->GetInt(id, 0) != 0)
+    return false;
+  if (ImGui::GetActiveID() == id || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup)) // being dragged, or its menu
+    return false;
+  visible.push_back(entity);
+  ImGui::Dummy(ImVec2(0.0f, height));
+  return true;
+}
+
 void EditorUISystem::ExplorerList::drawEntity(Entity entity, int depth) {
-  const bool hasChildren = children.count(entity) > 0;
+  const bool parent = hasChildren(entity);
+  if (skipUnseen(entity, parent))
+    return;
   const bool linked = serializer.instanceRoot(entity) != -1;
   const bool runtime = engine.entity(entity).isRuntime();
   const std::string label = std::string(iconOf(entity)) + prefabMark(entity) + displayName(components, entity) +
@@ -229,9 +285,9 @@ void EditorUISystem::ExplorerList::drawEntity(Entity entity, int depth) {
   }
 
   ImGuiTreeNodeFlags flags = kRow;
-  if (all.size() <= 200) // in a big scene every row starts closed, or opening a group would list all it has inside
+  if (all.size() <= kAllOpen) // in a big scene every row starts closed, or opening a group would list all it has inside
     flags |= ImGuiTreeNodeFlags_DefaultOpen;
-  if (!hasChildren)
+  if (!parent)
     flags |= ImGuiTreeNodeFlags_Leaf;
   if (editor.isSelected(entity))
     flags |= ImGuiTreeNodeFlags_Selected;
@@ -260,10 +316,9 @@ void EditorUISystem::ExplorerList::drawEntity(Entity entity, int depth) {
 }
 
 void EditorUISystem::ExplorerList::drawChildren(Entity entity, int depth) {
-  const auto found = children.find(entity);
-  if (found != children.end())
-    for (Entity child : found->second)
-      drawEntity(child, depth + 1);
+  const auto [from, to] = childrenOf(entity);
+  for (auto it = from; it != to; ++it)
+    drawEntity(it->second, depth + 1);
 }
 
 // The row as a text field: Enter or a click elsewhere keeps the name, Escape does not
@@ -307,7 +362,7 @@ void EditorUISystem::ExplorerList::drawGameLayer(const Scene &game) {
   const std::string file =
       game.path.empty() ? std::string("game.json") : std::filesystem::path(game.path).filename().string();
   const std::string label =
-      "Game  (" + file + ")" + (engine.editing().isSceneDirty(game.path) ? "  *" : "") + "###gameLayer";
+      "Game  (" + file + ")" + (engine.editing().showsUnsaved(game.path) ? "  *" : "") + "###gameLayer";
   ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.65f, 0.88f, 1.0f, 1.0f));
   const bool open = ImGui::TreeNodeEx(label.c_str(), kOpenRow | ImGuiTreeNodeFlags_Framed);
   ImGui::PopStyleColor();
@@ -333,7 +388,7 @@ void EditorUISystem::ExplorerList::drawGameLayer(const Scene &game) {
 }
 
 void EditorUISystem::ExplorerList::drawScene(const Scene &scene) {
-  const std::string label = "Scene: " + stemOf(scene.path) + (engine.editing().isSceneDirty(scene.path) ? "  *" : "") +
+  const std::string label = "Scene: " + stemOf(scene.path) + (engine.editing().showsUnsaved(scene.path) ? "  *" : "") +
                             "###scene" + std::to_string(scene.id);
   ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.82f, 0.4f, 1.0f));
   const bool open =
@@ -430,8 +485,7 @@ void EditorUISystem::ExplorerList::sceneDrop(const Scene &scene) {
 // children), which it returns; a sun with a model, or one under another entity, stays where it is, marked [Sun].
 // Clicking the row opens the Environment panel, which edits the sky and every sun either way.
 std::vector<Entity> EditorUISystem::ExplorerList::drawEnvironment() {
-  const std::vector<Entity> members =
-      environmentGroup(engine, [&](Entity entity) { return children.count(entity) > 0; });
+  const std::vector<Entity> members = environmentGroup(engine, [&](Entity entity) { return hasChildren(entity); });
   ImGuiTreeNodeFlags flags = kOpenRow;
   if (members.empty())
     flags |= ImGuiTreeNodeFlags_Leaf;
@@ -458,7 +512,7 @@ void EditorUISystem::ExplorerList::drawArea(const Scene &scene, int index) {
   const int openId = entities.findSceneByKey(SceneSerializer::sceneKey(area.scene));
   const bool loaded = openId != -1;
   const bool pinned = engine.editing().isStreamingAreaPinned(area.scene);
-  const bool dirty = loaded && engine.editing().isSceneDirty(area.scene);
+  const bool dirty = loaded && engine.editing().showsUnsaved(area.scene);
   const bool selected = editor.m_selectedSceneArea == index;
   const std::string label = "Area: " + std::filesystem::path(area.scene).stem().string() + "   " +
                             areaLoadModeName(area.load) + (loaded ? "   [loaded]" : "   [unloaded]") +
@@ -522,7 +576,7 @@ void EditorUISystem::ExplorerList::areaMenu(const Scene &scene, int index, bool 
 void EditorUISystem::ExplorerList::drawScriptScene(const Scene &active, const Scene &other) {
   const std::string id = std::to_string(other.id);
   const std::string label = "Area: " + stemOf(other.path) + "   script   [loaded]" +
-                            (engine.editing().isSceneDirty(other.path) ? " *" : "") + "###dynArea" + id;
+                            (engine.editing().showsUnsaved(other.path) ? " *" : "") + "###dynArea" + id;
   const bool open =
       ImGui::TreeNodeEx(label.c_str(), kRow | (editor.m_selectedSceneId == other.id ? ImGuiTreeNodeFlags_Selected : 0));
   if (rowClicked())

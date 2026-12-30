@@ -1365,6 +1365,23 @@ std::string SceneSerializer::fingerprint(int scene) const {
   return text;
 }
 
+std::string SceneSerializer::entityFingerprint(Entity entity) const {
+  json list = entitiesToJson({entity}, -1);
+  if (list.empty())
+    return {};
+  json &components = list[0]["components"];
+  if (const Parent *parent = m_componentManager.tryGet<Parent>(entity)) {
+    json link = {{"parent", parent->entity}, {"local", parent->local}};
+    if (!parent->bone.empty())
+      link["bone"] = parent->bone;
+    components["Parent"] = std::move(link);
+  }
+  if (components.contains("Camera") && components["Camera"].is_object())
+    components["Camera"].erase("active");
+  withoutDerivedState(list);
+  return list.dump(-1, ' ', false, json::error_handler_t::replace);
+}
+
 std::string SceneSerializer::sceneKey(const std::string &path) {
   if (path.empty())
     return {};

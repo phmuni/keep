@@ -345,15 +345,18 @@ void Engine::updateEditor() {
   }
   m_entityManager.setCreatingRuntime(true);
 
-  // Prefab files edited while the editor is open: their linked instances follow. A stat per prefab in use, a few
-  // times a second, and never in a game without the editor up.
+  // Prefab and shader files edited while the editor is open: the linked instances follow, and the shaders compile again
+  // with what is drawn with them. Looked at a few times a second, and never in a game without the editor up.
   if (editorUI.m_renderUI && !m_editing.isTesting()) {
-    m_prefabPollTime += timeSystem.getUnscaledDeltaTime();
-    if (m_prefabPollTime >= kPrefabPollSeconds) {
-      m_prefabPollTime = 0.0f;
-      getSceneSerializer().refreshPrefabs();
-      // Shader files edited while the editor is open: they compile again and what is drawn with them follows
-      m_systemManager.getSystem<ResourceSystem>().reloadChangedShaders();
+    m_filePollTime += timeSystem.getUnscaledDeltaTime();
+    if (m_filePollTime >= kFilePollSeconds) {
+      PROFILE_SCOPE("changed files");
+      m_filePollTime = 0.0f;
+      if (m_prefabWatch.poll(getSceneSerializer().watchedFiles()))
+        getSceneSerializer().refreshPrefabs();
+      auto &resources = m_systemManager.getSystem<ResourceSystem>();
+      if (m_shaderWatch.poll(resources.watchedFiles(), ResourceSystem::shaderFolder()))
+        resources.reloadChangedShaders();
     }
   }
   // Custom shaders' `time` while the game is frozen in the editor, so a water surface still moves there; a running

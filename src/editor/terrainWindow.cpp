@@ -325,7 +325,7 @@ void TerrainWindow::updateGroundBrush(Engine &engine, SystemManager &systemManag
   const float unitsPerHeight = 65535.0f / std::max(ground->height, 0.01f);
   if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !view.mouseOnGizmo) {
     engine.editing()
-        .endCheckpoint(); // the ground before the stroke is the undo step's start; endEditTracking closes it
+        .endCheckpointSoon(); // the ground before the stroke is the undo step's start; endEditTracking closes it
     engine.editing().beginCheckpoint();
     m_stroke = true;
     m_strokeOn = target;

@@ -32,7 +32,7 @@ void EditorUISystem::updateAutoBounds(Engine &engine) {
   // its box follows it either way, so undoing a scene move brings the box back too
   std::unordered_set<std::string> dirtyNow;
   for (SceneArea &area : edited.areas) {
-    const bool dirty = engine.editing().isSceneDirty(area.scene);
+    const bool dirty = engine.editing().showsUnsaved(area.scene);
     if (dirty)
       dirtyNow.insert(area.scene);
     if (!area.autoBounds || !(dirty || m_autoBoundsDirty.count(area.scene)))

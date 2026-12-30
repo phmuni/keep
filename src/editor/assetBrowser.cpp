@@ -218,15 +218,13 @@ std::vector<std::string> AssetBrowser::listFiles(Kind kind) {
   return files;
 }
 
-void AssetBrowser::scan() {
+AssetBrowser::Listing AssetBrowser::list(const std::vector<std::string> &folders) {
   const auto start = std::chrono::steady_clock::now();
-  m_entries.clear();
-  // The examples' folder too, when there is one: the game's own file or folder wins over one of the same path
-  std::vector<fs::path> roots;
-  for (const std::string &folder : EngineConfig::resolveFolders(EngineConfig::ASSETS_PREFIX))
-    roots.push_back(fs::path(folder).lexically_normal());
+  Listing listing;
+  std::vector<Entry> &entries = listing.entries;
   std::unordered_set<std::string> known;
-  for (const fs::path &root : roots) {
+  for (const std::string &folder : folders) {
+    const fs::path root = fs::path(folder).lexically_normal();
     std::error_code error;
     for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, error), end;
          !error && it != end; it.increment(error)) {
@@ -246,16 +244,31 @@ void AssetBrowser::scan() {
       const size_t slash = entry.path.rfind('/');
       entry.folder = slash == std::string::npos ? std::string() : entry.path.substr(0, slash);
       entry.kind = directory ? Kind::Folder : classify(entry.path);
-      m_entries.push_back(std::move(entry));
-      if (m_entries.size() >= kMaxEntries)
+      entries.push_back(std::move(entry));
+      if (entries.size() >= kMaxEntries)
         break;
     }
   }
+  listing.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  return listing;
+}
+
+void AssetBrowser::startScan() {
+  m_dirty = false; // what changes from here on asks for another
+  // The examples' folder too, when there is one: the game's own file or folder wins over one of the same path
+  m_scan =
+      std::async(std::launch::async, &AssetBrowser::list, EngineConfig::resolveFolders(EngineConfig::ASSETS_PREFIX));
+}
+
+void AssetBrowser::finishScan() {
+  Listing listing = m_scan.get();
   m_scanned = true;
-  m_dirty = false;
-  ++m_generation;
-  m_scanSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  m_scanSeconds = listing.seconds;
   m_lastScanTime = ImGui::GetTime();
+  if (listing.entries == m_entries)
+    return; // nothing to draw anew
+  m_entries = std::move(listing.entries);
+  ++m_generation;
 }
 
 void AssetBrowser::rebuildRows() {
@@ -334,9 +347,9 @@ std::string AssetBrowser::pathOf(const Row &row) const {
 }
 
 std::vector<std::string> AssetBrowser::shownRows(const std::string &folder, int filter, const std::string &search) {
-  if (m_dirty || !m_scanned) {
-    scan();
-    m_dirty = false;
+  if (m_dirty || !m_scanned || m_scan.valid()) {
+    startScan();
+    finishScan();
   }
   m_folder = folder;
   m_filter = filter;
@@ -379,8 +392,11 @@ AssetBrowser::Event AssetBrowser::draw(bool appFocused) {
   if (appFocused && !m_wasFocused)
     m_dirty = true;
   m_wasFocused = appFocused;
-  if (!m_scanned || m_dirty || ImGui::GetTime() - m_lastScanTime > std::max(5.0, m_scanSeconds * 50.0))
-    scan();
+  if (m_scan.valid() && m_scan.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+    finishScan();
+  if (!m_scan.valid() &&
+      (!m_scanned || m_dirty || ImGui::GetTime() - m_lastScanTime > std::max(5.0, m_scanSeconds * 50.0)))
+    startScan();
   readOpenModels();
 
   if (ImGui::SmallButton("+ Create"))

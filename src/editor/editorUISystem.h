@@ -342,6 +342,14 @@ private:
   // Selection: a set with a primary. Everything that changes it goes through these, which keep selectedEntity the
   // last of m_selection.
   std::vector<Entity> m_selection;
+  // Every entity in creation order, sorted again when one comes or goes
+  const std::vector<Entity> &sortedEntities(const EntityManager &entities);
+  std::vector<Entity> m_sorted;
+  uint64_t m_sortedRevision = 0;
+  // The Scene Explorer's tree, and what it was made from (ExplorerList::findRoots)
+  std::vector<std::pair<Entity, Entity>> m_treeChildren;
+  std::vector<Entity> m_treeRoots;
+  uint64_t m_treeRevision = 0, m_treeLinks = 0;
   Entity m_selectionAnchor = -1; // where a Shift+click range starts: the entity last clicked without Shift
   void toggleSelected(Entity entity);
   // A click on a row of a list shown in `order`: Ctrl/Cmd toggles, Shift selects from the anchor, plain selects it
@@ -438,6 +446,8 @@ private:
   std::optional<ViewportMarker> m_markerHovered;
   std::set<std::pair<Entity, OffsetHandle>> m_markersBehind; // drawn dim
   size_t m_markerRay = 0;                                    // the last one looked at for that
+  glm::vec3 m_markersEye{0.0f};                              // where they were looked at from
+  size_t m_markersLooked = 0;                                // how many were, from there
   Entity m_markerCamera = -1;                                // the camera being dragged by its marker
   void drawSelectionBoxes(SystemManager &systemManager, ComponentManager &componentManager);
   void drawDecalBox(SystemManager &systemManager, ComponentManager &componentManager, Entity entity);

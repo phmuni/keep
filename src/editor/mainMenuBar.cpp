@@ -152,7 +152,7 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
   }
 
   // Title at the right: `lordran *` or `area_b (lordran)` when editing an area alone
-  const bool dirty = engine.editing().isSceneDirty();
+  const bool dirty = engine.editing().showsUnsaved();
   const EntityManager &entities = engine.getEntityManager();
   const EntityManager::Scene *activeScene = entities.findScene(entities.activeScene());
   std::string name = engine.activeScene().empty() ? "untitled" : sceneFiles::stem(engine.activeScene());
@@ -265,7 +265,7 @@ bool EditorUISystem::saveChanges(Engine &engine) {
 
 bool EditorUISystem::hasUnsavedEdits(Engine &engine) const {
   const std::vector<std::string> items = unsavedChanges(engine);
-  const EngineEditing &editing = engine.editing();
+  EngineEditing &editing = engine.editing();
   if (editing.playMode() != EngineEditing::PlayMode::Running || editing.canUndo())
     return !items.empty();
   return items.size() > editing.dirtyScenes().size();

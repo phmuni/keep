@@ -30,6 +30,7 @@ std::optional<AreaLoadMode> areaLoadModeFromName(std::string_view name) {
 Entity EntityManager::createEntity() {
   Entity entity = m_nextEntity++;
   m_activeEntities.insert(entity);
+  ++m_revision;
   if (m_creatingRuntime) {
     m_runtimeEntities.insert(entity);
   } else {
@@ -43,12 +44,14 @@ Entity EntityManager::createEntity() {
 
 void EntityManager::destroyEntity(Entity entity) {
   m_activeEntities.erase(entity);
+  ++m_revision;
   m_runtimeEntities.erase(entity);
   m_sceneOf.erase(entity);
 }
 
 void EntityManager::restore(const EntityManager &saved, bool wholeScenes) {
   const Entity next = std::max(m_nextEntity, saved.m_nextEntity);
+  const uint64_t revision = std::max(m_revision, saved.m_revision) + 1;
   const int nextScene = std::max(m_nextScene, saved.m_nextScene);
   const bool creatingRuntime = m_creatingRuntime;
   const int creatingInto = m_creatingInto;
@@ -57,6 +60,7 @@ void EntityManager::restore(const EntityManager &saved, bool wholeScenes) {
   const int active = m_activeScene;
   *this = saved;
   m_nextEntity = next;
+  m_revision = revision;
   m_nextScene = nextScene;
   m_creatingRuntime = creatingRuntime;
   m_creatingInto = creatingInto;

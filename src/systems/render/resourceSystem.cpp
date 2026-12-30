@@ -1163,7 +1163,7 @@ std::filesystem::file_time_type modifiedTime(const std::string &path) {
 std::filesystem::file_time_type newestShaderFile() {
   std::filesystem::file_time_type newest{};
   std::error_code error;
-  for (const auto &file : std::filesystem::directory_iterator(EngineConfig::resolvePath("../assets/shaders"), error))
+  for (const auto &file : std::filesystem::directory_iterator(ResourceSystem::shaderFolder(), error))
     newest = std::max(newest, modifiedTime(file.path().string()));
   return newest;
 }
@@ -1375,6 +1375,15 @@ std::optional<ShaderValue> ResourceSystem::getShaderParam(Entity entity, int sub
   if (decl)
     return shaderParamDefault(*decl);
   return std::nullopt;
+}
+
+std::string ResourceSystem::shaderFolder() { return EngineConfig::resolvePath("../assets/shaders"); }
+
+std::vector<std::string> ResourceSystem::watchedFiles() const {
+  std::vector<std::string> files;
+  for (const auto &entry : m_customShaders)
+    files.push_back(entry.second.diskPath);
+  return files;
 }
 
 bool ResourceSystem::reloadChangedShaders() {

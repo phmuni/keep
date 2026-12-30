@@ -198,6 +198,7 @@ public:
   // (MSVC's standard library does), which fails on the pools' unique_ptrs
   struct Snapshot {
     std::vector<std::unique_ptr<ecs_detail::IComponentPool>> pools;
+    bool complete = true; // false: a type that cannot be copied was left out
 
     Snapshot() = default;
     Snapshot(Snapshot &&) = default;
@@ -212,14 +213,19 @@ public:
       if (!m_pools[id])
         continue;
       result.pools[id] = m_pools[id]->clone();
-      if (!result.pools[id])
+      if (!result.pools[id]) {
+        result.complete = false;
         LOG_W("[ComponentManager] A component type cannot be copied, so snapshots leave it out");
+      }
     }
     return result;
   }
   // Replaces every component with the snapshot's. References to components taken before are invalid afterwards.
   // Types first used after the snapshot come back empty, created again on their next use.
   void restore(Snapshot snapshot) { m_pools = std::move(snapshot.pools); }
+  // Trades every component with the snapshot's, to read a copy as if it were the scene; swapped again, all is as it
+  // was, and references taken before stay valid.
+  void swap(Snapshot &snapshot) { m_pools.swap(snapshot.pools); }
 
   template <typename T> void insert(Entity entity, std::unique_ptr<T> component) {
     pool<T>().emplace(entity, std::move(*component));

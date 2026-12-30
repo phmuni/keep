@@ -19,6 +19,7 @@
 #include "engine/streamingSystem.h"
 #include "foundation/config.h"
 #include "foundation/logger.h"
+#include "foundation/profiler.h"
 #include "foundation/typeName.h"
 #include "mcp/mcpService.h"
 #include "scripting/scriptSystem.h"
@@ -147,6 +148,13 @@ Entity EngineEditing::moveLightToChild(Entity entity) {
   return child;
 }
 
+namespace {
+// How much of a frame goes to comparing the scene before and after an edit (see endCheckpointSoon)
+// for each edit waiting, and how many may wait
+constexpr double kCompareMilliseconds = 1.0;
+constexpr size_t kMostComparisons = 4;
+} // namespace
+
 EngineEditing::SceneSnapshot EngineEditing::captureScene() {
   SceneSnapshot snapshot;
   snapshot.components = m_engine.m_componentManager.snapshot();
@@ -205,7 +213,11 @@ void EngineEditing::refreshPinnedMaterials() {
   if (m_playSnapshot)
     add(*m_playSnapshot);
   if (m_openCheckpoint)
-    add(m_openCheckpoint->snapshot);
+    add(*m_openCheckpoint);
+  for (const Comparison &comparison : m_comparisons) {
+    add(comparison.before);
+    add(comparison.after);
+  }
   for (const SceneSnapshot &snapshot : m_undoStack)
     add(snapshot);
   for (const SceneSnapshot &snapshot : m_redoStack)
@@ -222,6 +234,7 @@ void EngineEditing::applyPlayModeRequest() {
   m_requestedPlayMode.reset();
 
   if (requested == PlayMode::Testing && !isTesting()) {
+    settle(); // the edits before it are recorded
     // Play: everything as it is now, to come back to. An edit still open is not recorded: the history is not used
     // while testing, and Stop brings back the scene as it is now.
     m_openCheckpoint.reset();
@@ -291,8 +304,8 @@ void EngineEditing::beginCheckpoint() {
   if (isTesting() || m_openCheckpoint)
     return;
   markUnmarkedScenes();
-  m_openCheckpoint =
-      std::make_unique<Checkpoint>(Checkpoint{captureScene(), m_engine.getSceneSerializer().fingerprint()});
+  m_openCheckpoint = std::make_unique<SceneSnapshot>(captureScene());
+  m_openText = m_openCheckpoint->components.complete ? std::string() : m_engine.getSceneSerializer().fingerprint();
   m_engine.getSceneSerializer().beginFileJournal(); // prefab files the edit writes belong to the step
   refreshPinnedMaterials();
 }
@@ -300,26 +313,167 @@ void EngineEditing::beginCheckpoint() {
 void EngineEditing::endCheckpoint() {
   if (!m_openCheckpoint)
     return;
-  const bool applyWorld = m_pendingApplySceneWorld;
-  m_pendingApplySceneWorld = false;
-  std::unique_ptr<Checkpoint> checkpoint = std::move(m_openCheckpoint);
-  checkpoint->snapshot.files = m_engine.getSceneSerializer().endFileJournal();
-  if (checkpoint->fingerprint != m_engine.getSceneSerializer().fingerprint() || !checkpoint->snapshot.files.empty()) {
-    m_redoStack.clear();
-    checkpoint->snapshot.sequence = ++m_undoSequence;
-    m_undoStack.push_back(std::move(checkpoint->snapshot));
-    if (m_undoStack.size() > kMaxUndoSteps)
-      m_undoStack.pop_front();
-    ++m_editRevision;
+  endCheckpointSoon();
+  settle();
+}
+
+void EngineEditing::endCheckpointSoon(const std::vector<Entity> &likely) {
+  if (!m_openCheckpoint)
+    return;
+  Comparison comparison;
+  comparison.before = std::move(*m_openCheckpoint);
+  m_openCheckpoint.reset();
+  comparison.before.files = m_engine.getSceneSerializer().endFileJournal();
+  comparison.after = captureScene();
+  const SceneSnapshot &before = comparison.before, &after = comparison.after;
+  const auto differsIn = [&comparison](int scene) {
+    comparison.changed = true;
+    if (scene != -1)
+      comparison.scenes.insert(scene);
+  };
+
+  comparison.elsewhere = !before.files.empty();
+  if (!before.components.complete || !after.components.complete) // the copies cannot tell: the scene itself, at once
+    comparison.elsewhere = comparison.elsewhere || !(m_openText == m_engine.getSceneSerializer().fingerprint());
+  comparison.changed = comparison.elsewhere;
+  if (before.activeCamera != after.activeCamera) {
+    differsIn(before.entities.sceneOf(before.activeCamera));
+    differsIn(after.entities.sceneOf(after.activeCamera));
   }
+  // Which entities there are and the scene each is in; what they hold is compared later
+  for (Entity entity : before.entities.entities()) {
+    const int scene = before.entities.sceneOf(entity);
+    if (after.entities.isAlive(entity) && after.entities.sceneOf(entity) == scene) {
+      comparison.entities.push_back(entity);
+      continue;
+    }
+    differsIn(scene);
+    if (after.entities.isAlive(entity))
+      differsIn(after.entities.sceneOf(entity));
+  }
+  for (Entity entity : after.entities.entities())
+    if (!before.entities.isAlive(entity))
+      differsIn(after.entities.sceneOf(entity));
+  // The areas, focus and kind of each scene
+  const auto compareScenes = [&](const EntityManager &one, const EntityManager &other) {
+    for (const EntityManager::Scene &scene : one.scenes()) {
+      const EntityManager::Scene *match = other.findScene(scene.id);
+      if (scene.kind != (match ? match->kind : std::string()) || scene.world != (match ? match->world : SceneWorld{}))
+        differsIn(scene.id);
+    }
+  };
+  compareScenes(before.entities, after.entities);
+  compareScenes(after.entities, before.entities);
+
+  const std::unordered_set<Entity> first(likely.begin(), likely.end());
+  std::partition(comparison.entities.begin(), comparison.entities.end(),
+                 [&first](Entity entity) { return first.count(entity) > 0; });
+  m_comparisons.push_back(std::move(comparison));
+  // Clicks faster than they are compared: the backlog, which an undo or a save would wait for, stays short
+  while (m_comparisons.size() > kMostComparisons)
+    compareCheckpoints(std::numeric_limits<double>::infinity(), 1);
   refreshPinnedMaterials();
-  if (applyWorld)
+  if (std::exchange(m_pendingApplySceneWorld, false))
     m_engine.m_streaming.applySceneWorld();
 }
 
+void EngineEditing::compareCheckpoints(double milliseconds, size_t most) {
+  using Clock = std::chrono::steady_clock;
+  const Clock::time_point start = Clock::now();
+  const SceneSerializer &serializer = m_engine.getSceneSerializer();
+  // The serializers read the scene's components: a copy is read by putting it in their place for a moment
+  const auto textIn = [&](SceneSnapshot &snapshot, Entity entity) {
+    struct Swapped {
+      ComponentManager &live;
+      ComponentManager::Snapshot &copy;
+      Swapped(ComponentManager &manager, ComponentManager::Snapshot &other) : live(manager), copy(other) {
+        live.swap(copy);
+      }
+      ~Swapped() { live.swap(copy); }
+    } swapped(m_engine.m_componentManager, snapshot.components);
+    return serializer.entityFingerprint(entity);
+  };
+  for (; most > 0 && !m_comparisons.empty(); --most) {
+    Comparison &comparison = m_comparisons.front();
+    while (comparison.next < comparison.entities.size()) {
+      if (std::chrono::duration<double, std::milli>(Clock::now() - start).count() >= milliseconds)
+        return;
+      const Entity entity = comparison.entities[comparison.next++];
+      const int scene = comparison.before.entities.sceneOf(entity);
+      if (comparison.changed && (scene == -1 || comparison.scenes.count(scene) > 0))
+        continue; // nothing more to learn from it
+      if (textIn(comparison.before, entity) == textIn(comparison.after, entity))
+        continue;
+      comparison.changed = true;
+      if (scene != -1)
+        comparison.scenes.insert(scene);
+    }
+    finishComparison();
+  }
+}
+
+void EngineEditing::settle() { compareCheckpoints(std::numeric_limits<double>::infinity()); }
+
+void EngineEditing::finishComparison() {
+  Comparison comparison = std::move(m_comparisons.front());
+  m_comparisons.pop_front();
+  if (comparison.changed) {
+    const bool known = m_dirtyValid && m_dirtyRevision == m_editRevision && !comparison.elsewhere;
+    m_redoStack.clear();
+    comparison.before.sequence = ++m_undoSequence;
+    m_undoStack.push_back(std::move(comparison.before));
+    if (m_undoStack.size() > kMaxUndoSteps)
+      m_undoStack.pop_front();
+    ++m_editRevision;
+    // The scenes that changed have unsaved changes: known without writing out all of them again
+    if (known) {
+      for (int scene : comparison.scenes)
+        if (m_engine.m_entityManager.findScene(scene) || scene == m_engine.m_entityManager.gameSceneId())
+          m_dirtyScenes.insert(scene);
+      m_dirtyRevision = m_editRevision;
+      m_dirtyAssumed = true;
+    }
+  }
+  refreshPinnedMaterials();
+}
+
+bool EngineEditing::canUndo() {
+  settle();
+  return !isTesting() && !m_undoStack.empty();
+}
+
+bool EngineEditing::canRedo() {
+  settle();
+  return showsRedo();
+}
+
+bool EngineEditing::showsUndo() const {
+  return !isTesting() && (!m_undoStack.empty() || std::any_of(m_comparisons.begin(), m_comparisons.end(),
+                                                              [](const Comparison &one) { return one.changed; }));
+}
+
+uint64_t EngineEditing::undoSequence() {
+  settle();
+  return m_undoSequence;
+}
+
+uint64_t EngineEditing::newestUndoSequence() {
+  settle();
+  return m_undoStack.empty() ? 0 : m_undoStack.back().sequence;
+}
+
+uint64_t EngineEditing::newestRedoSequence() {
+  settle();
+  return m_redoStack.empty() ? 0 : m_redoStack.back().sequence;
+}
+
 void EngineEditing::applyHistoryRequest() {
-  if (!m_historyRequest)
+  if (!m_historyRequest) {
+    PROFILE_SCOPE("undo compare");
+    compareCheckpoints(kCompareMilliseconds * static_cast<double>(m_comparisons.size()));
     return;
+  }
+  settle();
   const bool undoing = *m_historyRequest == HistoryRequest::Undo;
   m_historyRequest.reset();
   // The active scene's world before the step: only a change of it (an undone or redone world edit) starts or stops
@@ -386,6 +540,7 @@ void EngineEditing::clearHistory() {
   m_pendingApplySceneWorld = false;
   m_engine.getSceneSerializer().endFileJournal();
   m_historyRequest.reset();
+  m_comparisons.clear();
   m_undoStack.clear();
   m_redoStack.clear();
   refreshPinnedMaterials();

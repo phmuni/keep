@@ -99,22 +99,40 @@ void EngineEditing::refreshDirty() const {
   for (const EntityManager::Scene &scene : m_engine.m_entityManager.scenes())
     checkScene(scene);
   m_dirtyValid = true;
+  m_dirtyAssumed = false;
   m_dirtyRevision = m_editRevision;
 }
 
-bool EngineEditing::isSceneDirty() const {
+void EngineEditing::settleDirty() {
+  settle();
+  if (m_dirtyAssumed)
+    m_dirtyValid = false;
+  refreshDirty();
+}
+
+bool EngineEditing::isSceneDirty() {
+  settleDirty();
+  return showsUnsaved();
+}
+
+bool EngineEditing::isSceneDirty(std::string_view path) {
+  settleDirty();
+  return showsUnsaved(path);
+}
+
+bool EngineEditing::showsUnsaved() const {
   refreshDirty();
   return !m_dirtyScenes.empty();
 }
 
-bool EngineEditing::isSceneDirty(std::string_view path) const {
+bool EngineEditing::showsUnsaved(std::string_view path) const {
   refreshDirty();
   const int id = m_engine.m_entityManager.findAnySceneByKey(SceneSerializer::sceneKey(std::string(path)));
   return id != -1 && m_dirtyScenes.count(id) > 0;
 }
 
-std::vector<std::string> EngineEditing::dirtyScenes() const {
-  refreshDirty();
+std::vector<std::string> EngineEditing::dirtyScenes() {
+  settleDirty();
   std::vector<std::string> paths;
   if (const EntityManager::Scene *game = m_engine.m_entityManager.gameScene())
     if (m_dirtyScenes.count(game->id))
@@ -126,6 +144,7 @@ std::vector<std::string> EngineEditing::dirtyScenes() const {
 }
 
 bool EngineEditing::saveSceneTo(int scene, std::string_view path) {
+  settle(); // an edit made before the save is not a change after it
   const std::string key = SceneSerializer::sceneKey(std::string(path));
   const int other = m_engine.m_entityManager.findAnySceneByKey(key);
   if (other != -1 && other != scene) {
@@ -222,7 +241,7 @@ bool EngineEditing::renameScene(std::string_view path, std::string_view name, st
 
   // The areas of the open scenes, which may have edits of their own: those stay unsaved, the new name does not count
   endCheckpoint();
-  refreshDirty();
+  settleDirty();
   const std::unordered_set<int> dirty(m_dirtyScenes.begin(), m_dirtyScenes.end());
   std::vector<std::pair<int, SceneWorld>> worlds;
   std::vector<std::string> pinned;

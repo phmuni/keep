@@ -26,7 +26,6 @@
 #include <cmath>
 #include <imgui/imgui.h>
 #include <iterator>
-#include <unordered_set>
 
 namespace {
 // Nothing where the entity is not a place: the sky, the ground, the scene's baked light; a decal is clicked on the
@@ -59,10 +58,17 @@ std::optional<MarkerKind> kindOf(ComponentManager &components, Entity entity) {
 }
 
 // The entities a click on a model can get to: those with one, or with one somewhere below
-std::unordered_set<Entity> withModels(ComponentManager &components) {
-  std::unordered_set<Entity> found;
+std::vector<bool> withModels(ComponentManager &components) {
+  std::vector<bool> found; // by entity
+  const auto add = [&found](Entity entity) {
+    if (static_cast<size_t>(entity) >= found.size())
+      found.resize(static_cast<size_t>(entity) * 3 / 2 + 64);
+    const bool fresh = !found[static_cast<size_t>(entity)];
+    found[static_cast<size_t>(entity)] = true;
+    return fresh;
+  };
   components.forEachComponent<Model>([&](Entity entity, Model &) {
-    for (int hops = 0; entity >= 0 && hops < 256 && found.insert(entity).second; ++hops) {
+    for (int hops = 0; entity >= 0 && hops < 256 && add(entity); ++hops) {
       const Parent *parent = components.tryGet<Parent>(entity);
       entity = parent ? parent->entity : -1;
     }
@@ -90,12 +96,12 @@ glm::vec3 placeOf(ComponentManager &components, Entity entity, MarkerKind kind) 
 } // namespace
 
 std::vector<ViewportMarker> viewportMarkers(ComponentManager &components, const Camera *viewed) {
-  const std::unordered_set<Entity> clickable = withModels(components);
+  const std::vector<bool> clickable = withModels(components);
   std::vector<ViewportMarker> markers;
   const auto add = [&](Entity entity) {
     if (components.has<Hidden>(entity))
       return;
-    if (clickable.count(entity) == 0) {
+    if (static_cast<size_t>(entity) >= clickable.size() || !clickable[static_cast<size_t>(entity)]) {
       const std::optional<MarkerKind> kind = kindOf(components, entity);
       if (kind && !(*kind == MarkerKind::Camera && components.tryGet<Camera>(entity) == viewed))
         markers.push_back({entity, *kind, placeOf(components, entity, *kind), OffsetHandle::None});
@@ -322,11 +328,20 @@ void EditorUISystem::updateMarkers(Engine &engine, SystemManager &systemManager,
   }
 
   const std::vector<PlacedMarker> markers = placedMarkers(engine);
-  // What is behind something is found a few at a time: a ray each
-  constexpr size_t kRaysPerFrame = 12;
+  // What is behind something is found a few at a time: a ray each. Fewer once all were looked at from here (then only
+  // what moves in the scene can change it).
+  if (const Camera *camera = cameraSystem.viewCamera()) {
+    const glm::vec3 eye(glm::inverse(cameraSystem.getViewMatrix(*camera))[3]);
+    if (glm::distance(eye, m_markersEye) > 0.01f) {
+      m_markersEye = eye;
+      m_markersLooked = 0;
+    }
+  }
+  const size_t rays = m_markersLooked < markers.size() ? 3 : 1;
+  m_markersLooked = std::min(m_markersLooked + rays, markers.size());
   if (markers.empty())
     m_markersBehind.clear();
-  for (size_t i = 0; i < std::min(kRaysPerFrame, markers.size()); ++i) {
+  for (size_t i = 0; i < std::min(rays, markers.size()); ++i) {
     const ViewportMarker &marker = markers[++m_markerRay % markers.size()].marker;
     if (markerBehind(engine, marker))
       m_markersBehind.insert({marker.entity, marker.handle});

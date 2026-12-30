@@ -279,7 +279,7 @@ void EditorUISystem::renderSceneSection(Engine &engine, SystemManager &systemMan
   const bool active = entityManager.activeScene() == scene->id;
   const std::string name = scene->path.empty() ? std::string("untitled") : baseName(scene->path);
   ImGui::TextDisabled("Scene");
-  ImGui::Text("%s%s", name.c_str(), engine.editing().isSceneDirty(scene->path) ? " *" : "");
+  ImGui::Text("%s%s", name.c_str(), engine.editing().showsUnsaved(scene->path) ? " *" : "");
   if (!scene->path.empty())
     ImGui::TextDisabled("%s", scene->path.c_str());
   ImGui::Text("%zu entities%s", entityManager.entitiesOf(scene->id).size(),

@@ -45,6 +45,7 @@
 #include "foundation/ecs/componentRegistry.h"
 #include "foundation/ecs/entityManager.h"
 #include "foundation/ecs/systemManager.h"
+#include "foundation/fileWatch.h"
 #include "foundation/profiler.h"
 #include "rendering/dynamicResolution.h"
 #include "rendering/gpuFrameTimer.h"
@@ -717,8 +718,9 @@ private:
   uint64_t lightVolumeHash(Entity entity);
   int finishLightingBake();  // how many volumes and lightmaps it wrote
   void updateLightingBake(); // before the frame is drawn
-  static constexpr float kPrefabPollSeconds = 0.5f;
-  float m_prefabPollTime = 0.0f;
+  static constexpr float kFilePollSeconds = 0.5f;
+  float m_filePollTime = 0.0f;
+  FileWatch m_prefabWatch, m_shaderWatch;
   std::vector<std::function<void(const GameEntity &, const std::string &, const std::string &, const std::string &)>>
       m_animationListeners;
   std::vector<std::function<void(const GameEntity &, const AnimationEvent &)>> m_animationEventListeners;

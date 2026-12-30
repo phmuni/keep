@@ -14,6 +14,7 @@
 #include "engine/engine.h"
 #include "foundation/ecs/componentManager.h"
 #include "foundation/logger.h"
+#include "foundation/profiler.h"
 #include "rendering/renderer.h"
 #include "scripting/scriptSystem.h"
 #include "systems/app/cameraSystem.h"
@@ -459,9 +460,15 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   handleHistoryShortcuts(engine, systemManager);
   handleEditShortcuts(engine, systemManager, componentManager);
   m_explorerFocused = false; // set again as it is drawn, below
-  beginEditTracking(engine);
-  if (panels)
-    renderSettingsPanel(engine, entityManager, systemManager, componentManager);
+  {
+    PROFILE_SCOPE("undo copy");
+    beginEditTracking(engine);
+  }
+  {
+    PROFILE_SCOPE("settings");
+    if (panels)
+      renderSettingsPanel(engine, entityManager, systemManager, componentManager);
+  }
   if (m_showNavigation) {
     drawNavigation(engine, systemManager);
     drawNavLinks(engine, systemManager, componentManager, -1);
@@ -490,10 +497,16 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     drawRagdolls(systemManager, componentManager);
   if (engine.editing().occlusionDebugView())
     drawOcclusionBuffer(systemManager);
-  if (panels)
-    renderSceneExplorer(engine, systemManager, componentManager);
-  if (panels)
-    renderAssetPanel(engine, systemManager);
+  {
+    PROFILE_SCOPE("explorer");
+    if (panels)
+      renderSceneExplorer(engine, systemManager, componentManager);
+  }
+  {
+    PROFILE_SCOPE("assets");
+    if (panels)
+      renderAssetPanel(engine, systemManager);
+  }
   if (panels && m_showProfiler)
     m_profiler.draw(engine, m_uiScale);
   else
@@ -527,8 +540,11 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   renderPlayToolbar(engine, systemManager);
   m_gizmo.newFrame();
   m_gizmo.updateBodyGrab(engine, m_viewForEditor);
-  if (panels)
-    renderPropertiesPanel(engine, systemManager, componentManager); // always there, so its dock slot is not empty
+  {
+    PROFILE_SCOPE("properties");
+    if (panels)
+      renderPropertiesPanel(engine, systemManager, componentManager); // always there, so its dock slot is not empty
+  }
   if (!m_viewForEditor) {
     m_gizmo.letGo(); // the game plays: its picture as the player sees it, until Alt or a pause
   } else if (m_selectedSceneArea >= 0) {
@@ -554,7 +570,10 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   } else if (m_selectedSceneId != -1) {
     renderSceneGizmo(engine, systemManager, componentManager); // the selected scene: moves its roots
   }
-  updateMarkers(engine, systemManager, componentManager);
+  {
+    PROFILE_SCOPE("markers");
+    updateMarkers(engine, systemManager, componentManager);
+  }
   // The models of the Far Model whose count the Properties panel has under the mouse this frame
   for (Entity part : m_farModelHighlight)
     if (engine.entity(part).valid() && componentManager.has<Transform>(part))
@@ -571,7 +590,10 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
   // With a brush out, the view's clicks are the brush's
   m_terrain.updateBrushes(engine, systemManager, componentManager, selectedEntity, toolView());
   handleClickSelection(engine, systemManager, componentManager);
-  endEditTracking(engine);
+  {
+    PROFILE_SCOPE("undo copy");
+    endEditTracking(engine);
+  }
   commitAssetEdit(engine);
   m_animator.syncGraph(engine);
 }
@@ -617,7 +639,11 @@ void EditorUISystem::beginEditTracking(Engine &engine) {
     return;
   // A click while an edit is still open (a text field keeps it open until something else is clicked) closes it first,
   // so what the click does is a step of its own
-  engine.editing().endCheckpoint();
+  engine.editing().endCheckpointSoon(m_selection);
+  if (m_assetHistory.editing() && engine.editing().isComparing()) {
+    engine.editing().undoSequence(); // finishes the comparison the asset's edit waited for, so it is a step of its own
+    commitAssetEdit(engine);
+  }
   engine.editing().beginCheckpoint();
 }
 
@@ -625,7 +651,7 @@ void EditorUISystem::endEditTracking(Engine &engine) {
   const bool busy = ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsAnyItemActive() || ImGuizmo::IsUsing();
   if (busy || m_gizmo.resizing())
     return;
-  engine.editing().endCheckpoint();
+  engine.editing().endCheckpointSoon(m_selection);
 }
 
 void EditorUISystem::renderPlayToolbar(Engine &engine, SystemManager &systemManager) {
@@ -665,11 +691,11 @@ void EditorUISystem::renderPlayToolbar(Engine &engine, SystemManager &systemMana
   };
   const bool assetUndo = !engine.editing().isTesting() && m_assetHistory.undoCount() > 0;
   const bool assetRedo = !engine.editing().isTesting() && m_assetHistory.redoCount() > 0;
-  historyButton("Undo", engine.editing().canUndo() || assetUndo,
+  historyButton("Undo", engine.editing().showsUndo() || assetUndo,
                 "Undoes the last edit (Ctrl+Z); not available while testing", [&] { undoOrRedo(engine, false); });
   ImGui::SameLine();
-  historyButton("Redo", engine.editing().canRedo() || assetRedo, "Does the undone edit again (Ctrl+Shift+Z or Ctrl+Y)",
-                [&] { undoOrRedo(engine, true); });
+  historyButton("Redo", engine.editing().showsRedo() || assetRedo,
+                "Does the undone edit again (Ctrl+Shift+Z or Ctrl+Y)", [&] { undoOrRedo(engine, true); });
   ImGui::SameLine();
   if (ImGui::Button(m_panelsHidden ? "Restore" : "Maximize"))
     toggleMaximized();

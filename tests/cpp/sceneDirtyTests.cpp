@@ -3,9 +3,14 @@
 
 #include "components/animator.h"
 #include "components/camera.h"
+#include "describe.h"
+#include "editor/assetHistory.h"
 #include "engine/engine.h"
+#include "foundation/config.h"
 #include "systems/app/cameraSystem.h"
 #include "testing.h"
+#include <filesystem>
+#include <memory>
 
 namespace {
 const char *kScene = "../tests/fixtures/scenes/derived_state.json";
@@ -113,5 +118,124 @@ TEST_CASE(scene_dirty_sees_the_animator_of_a_machine_without_a_file) {
     const Entity hero = engine.find("Hero").id();
     edit(engine, [&engine, hero] { engine.get<Animator>(hero).speed = 2.0f; });
     CHECK(engine.editing().isSceneDirty());
+  });
+}
+
+namespace {
+// The editor's own way to end an edit: the scene is copied at once and compared over the next frames
+template <typename F> void editSoon(Engine &engine, F change) {
+  engine.editing().beginCheckpoint();
+  change();
+  engine.editing().endCheckpointSoon();
+}
+} // namespace
+
+TEST_CASE(checkpoint_compared_later_is_the_same_step) {
+  engine.loadScene(kScene);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  steps.until([&engine] { return engine.tryGet<Animator>(engine.find("Hero").id()) != nullptr; },
+              "the state machine to start", 600);
+  steps.step(2, [&engine] {
+    EngineEditing &editing = engine.editing();
+    CHECK(!editing.isSceneDirty());
+    editSoon(engine, [] {}); // a click that changes nothing
+    CHECK(editing.isComparing());
+    CHECK(!editing.canUndo()); // asking finishes the comparison
+    CHECK(!editing.isComparing());
+    CHECK(!editing.isSceneDirty());
+    // Two edits before either is compared: a step each, in order
+    editSoon(engine, [&engine] { engine.find("Hero").setPosition(glm::vec3(1.0f, 0.0f, 0.0f)); });
+    editSoon(engine, [&engine] { engine.find("Hero").setPosition(glm::vec3(2.0f, 0.0f, 0.0f)); });
+    CHECK(editing.isComparing());
+    CHECK_EQ(engine.find("Hero").position().x, 2.0f); // comparing leaves the scene alone
+    CHECK_EQ(editing.newestUndoSequence(), uint64_t(2));
+    CHECK(editing.showsUnsaved());
+    CHECK(editing.isSceneDirty());
+    CHECK_EQ(engine.find("Hero").position().x, 2.0f);
+    editSoon(engine, [&engine] { engine.find("Hero").setPosition(glm::vec3(3.0f, 0.0f, 0.0f)); });
+    editing.undo(); // with the last one still to compare
+  });
+  steps.step(1, [&engine] {
+    CHECK_EQ(engine.find("Hero").position().x, 2.0f);
+    engine.editing().undo();
+  });
+  steps.step(1, [&engine] {
+    CHECK_EQ(engine.find("Hero").position().x, 1.0f);
+    CHECK(engine.editing().canRedo());
+    engine.editing().undo();
+  });
+  steps.step(1, [&engine] {
+    CHECK(!engine.editing().isSceneDirty()); // back to the file
+    CHECK(engine.editing().canRedo());
+    editSoon(engine, [] {});
+    CHECK(engine.editing().canRedo()); // an empty click keeps what can be redone
+  });
+}
+
+TEST_CASE(checkpoint_compared_later_finishes_by_itself) {
+  engine.loadScene(kScene);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  auto made = std::make_shared<Entity>(-1);
+  steps.step(30, [&engine, made] {
+    CHECK(!engine.editing().isSceneDirty());
+    editSoon(engine, [&engine, made] {
+      engine.getEntityManager().setCreatingRuntime(false);
+      *made = engine.create("New", Desc("box")).id();
+      engine.getEntityManager().setCreatingRuntime(true);
+    });
+  });
+  steps.until([&engine] { return !engine.editing().isComparing(); }, "the comparison to finish", 300);
+  steps.step(1, [&engine, made] {
+    CHECK(engine.editing().showsUndo());
+    CHECK(engine.editing().showsUnsaved());
+    editSoon(engine, [&engine, made] { engine.entity(*made).setParent(engine.find("Hero")); });
+    CHECK_EQ(engine.editing().newestUndoSequence(), uint64_t(2)); // hanging it from another is a change
+    // Saving takes in an edit still to be compared
+    editSoon(engine, [&engine, made] { engine.entity(*made).destroy(); });
+    CHECK(engine.editing().saveScene("test_compared_later.json"));
+    CHECK(!engine.editing().isSceneDirty());
+    CHECK_EQ(engine.editing().newestUndoSequence(), uint64_t(3));
+    std::error_code error;
+    std::filesystem::remove(EngineConfig::resolveAsset("test_compared_later.json"), error);
+  });
+}
+
+TEST_CASE(checkpoint_compared_later_keeps_order_and_scenes) {
+  engine.loadScene(kScene);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  steps.step(30, [&engine] {
+    EngineEditing &editing = engine.editing();
+    // Empty clicks faster than they are compared, a real edit among them: one step
+    for (int i = 0; i < 12; ++i)
+      editSoon(engine, [&engine, i] {
+        if (i == 5)
+          engine.find("Hero").setPosition(glm::vec3(1.0f, 0.0f, 0.0f));
+      });
+    CHECK_EQ(editing.newestUndoSequence(), uint64_t(1));
+
+    // An asset's step taken between two scene edits is undone between them
+    AssetHistory history;
+    editSoon(engine, [&engine] { engine.find("Hero").setPosition(glm::vec3(2.0f, 0.0f, 0.0f)); });
+    AssetHistory::Step step;
+    step.kind = "test";
+    history.push(step, editing.undoSequence());
+    CHECK(history.nextUndo(editing.newestUndoSequence()) == AssetHistory::Next::Asset);
+    editSoon(engine, [&engine] { engine.find("Hero").setPosition(glm::vec3(3.0f, 0.0f, 0.0f)); });
+    CHECK(history.nextUndo(editing.newestUndoSequence()) == AssetHistory::Next::Scene);
+    CHECK_EQ(editing.newestUndoSequence(), uint64_t(3));
+
+    // What a scene says besides its entities
+    EntityManager &entities = engine.getEntityManager();
+    editSoon(engine, [&entities] {
+      SceneWorld world = entities.findScene(entities.activeScene())->world;
+      world.focus = "Hero";
+      entities.setSceneWorld(entities.activeScene(), world);
+    });
+    CHECK_EQ(editing.newestUndoSequence(), uint64_t(4));
+    editSoon(engine, [&engine, &entities] { // to another scene
+      const int other = entities.openScene("", "test other scene");
+      entities.setSceneOf(engine.find("Hero").id(), other);
+    });
+    CHECK_EQ(editing.newestUndoSequence(), uint64_t(5));
   });
 }

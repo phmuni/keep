@@ -144,7 +144,8 @@ void GrassTool::update(Engine &engine, SystemManager &systemManager, ComponentMa
   const bool begins = ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !m_stroke && !view.mouseOnGizmo;
   if (begins) {
     m_stroke = true;
-    engine.editing().endCheckpoint(); // the scene before the stroke is the undo step's start; endEditTracking closes it
+    engine.editing()
+        .endCheckpointSoon(); // the scene before the stroke is the undo step's start; endEditTracking closes it
     engine.editing().beginCheckpoint();
   }
   if (begins || (m_stroke && (m_more || glm::distance(hit->point, m_lastDab) > std::max(radius * 0.25f, 0.05f)))) {

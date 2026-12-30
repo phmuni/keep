@@ -169,7 +169,7 @@ void TransformGizmo::updateBodyGrab(Engine &engine, bool forEditor) {
   if (!m_bodyGrab.active && glm::distance(glm::vec2(io.MousePos.x, io.MousePos.y), m_bodyGrab.start) > 6.0f) {
     m_bodyGrab.active = m_bodyGrab.fresh = true;
     m_bodyGrab.collapseTo = -1;
-    engine.editing().endCheckpoint(); // the scene as it is before the drag is the undo step's start
+    engine.editing().endCheckpointSoon(); // the scene as it is before the drag is the undo step's start
     engine.editing().beginCheckpoint();
   }
 }

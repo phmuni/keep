@@ -149,28 +149,41 @@ public:
   static constexpr size_t kMaxUndoSteps = 50;
   void beginCheckpoint();
   void endCheckpoint();
+  // The same, without stopping the frame to compare a large scene: only a copy is taken now, and the two are compared
+  // a little each frame (`likely`: the entities to look at first). What reads the history or the unsaved changes below
+  // finishes the comparison first, except the shows...() ones.
+  void endCheckpointSoon(const std::vector<Entity> &likely = {});
+  bool isComparing() const { return !m_comparisons.empty(); }
   bool hasOpenCheckpoint() const { return m_openCheckpoint != nullptr; }
 
   // Whether the editor changed the scene since it was last saved or loaded (what an undo step covers; changes the
   // game makes while running do not count)
   // (any open scene; per scene: the overload, and dirtyScenes). A change undone back to what is saved counts as none.
-  bool isSceneDirty() const;
-  bool isSceneDirty(std::string_view path) const;
+  bool isSceneDirty();
+  bool isSceneDirty(std::string_view path);
 
   // The files of the open scenes with unsaved changes (an untitled one is "")
-  std::vector<std::string> dirtyScenes() const;
+  std::vector<std::string> dirtyScenes();
+
+  // The same for what the editor draws every frame: it never waits for a comparison, so an edit may show a few frames
+  // late, and a value typed back by hand still shows as a change
+  bool showsUnsaved() const;
+  bool showsUnsaved(std::string_view path) const;
 
   void undo() { m_historyRequest = HistoryRequest::Undo; }
   void redo() { m_historyRequest = HistoryRequest::Redo; }
-  bool canUndo() const { return !isTesting() && !m_undoStack.empty(); }
-  bool canRedo() const { return !isTesting() && !m_redoStack.empty(); }
+  bool canUndo();
+  bool canRedo();
+  // The same for a button drawn every frame (see showsUnsaved)
+  bool showsUndo() const;
+  bool showsRedo() const { return !isTesting() && !m_redoStack.empty(); }
 
   // Numbers of the scene's undo steps, for the editor's asset history (EditorUISystem): every step taken gets the next
   // number, undo and redo keep it, and the counter never goes back (loadScene clears the steps, not the count). The
   // newest undo is the largest number on the undo stack, the next redo the smallest on the redo stack; 0 for none.
-  uint64_t undoSequence() const { return m_undoSequence; }
-  uint64_t newestUndoSequence() const { return m_undoStack.empty() ? 0 : m_undoStack.back().sequence; }
-  uint64_t newestRedoSequence() const { return m_redoStack.empty() ? 0 : m_redoStack.back().sequence; }
+  uint64_t undoSequence();
+  uint64_t newestUndoSequence();
+  uint64_t newestRedoSequence();
 
   // Drops what could be redone, as a new edit does: the editor calls it when it records an edit the scene history does
   // not hold (an asset edit), so Ctrl+Y never brings back a scene step from before it
@@ -295,9 +308,14 @@ private:
     SceneSnapshot &operator=(const SceneSnapshot &) = delete;
   };
 
-  struct Checkpoint {
-    SceneSnapshot snapshot;
-    std::string fingerprint;
+  // The scene either side of an edit that ended, while it is found out whether they differ
+  struct Comparison {
+    SceneSnapshot before, after;
+    std::vector<Entity> entities; // those in both, in the order they are looked at
+    size_t next = 0;
+    bool changed = false;
+    bool elsewhere = false;         // changed in what `scenes` does not tell: a prefab file, a component with no copy
+    std::unordered_set<int> scenes; // those where a difference was found
   };
 
   std::optional<BakeReport> m_bakeReport;
@@ -305,6 +323,12 @@ private:
   enum class HistoryRequest { Undo, Redo };
 
   SceneSnapshot captureScene();
+
+  // Goes on with the comparisons, oldest first, for about `milliseconds` or until `most` are done; settle() finishes
+  // them all
+  void compareCheckpoints(double milliseconds, size_t most = SIZE_MAX);
+  void settle();
+  void finishComparison();
 
   // Replaces the scene with the snapshot's and refreshes what depends on it (camera, lights, render caches, physics)
   // `dropRuntime`: Stop, which leaves out what the game had created before Play
@@ -320,6 +344,7 @@ private:
   void applyPlayModeRequest();
   void markSceneClean(int scene);
   void refreshDirty() const;
+  void settleDirty(); // the exact answer: comparisons finished, nothing taken for granted
   void markUnmarkedScenes() const;
   void applyHistoryRequest();
   void clearHistory();
@@ -334,7 +359,9 @@ private:
   std::optional<PlayMode> m_requestedPlayMode;
   std::unique_ptr<SceneSnapshot> m_playSnapshot;
   std::optional<Camera> m_playView; // where the editor was looking from at Play (CameraSystem::editorView)
-  std::unique_ptr<Checkpoint> m_openCheckpoint;
+  std::unique_ptr<SceneSnapshot> m_openCheckpoint;
+  std::string m_openText;               // the scene's fingerprint then, only when a component type cannot be copied
+  std::deque<Comparison> m_comparisons; // oldest first
   std::unique_ptr<McpService> m_mcp;
   std::unique_ptr<CutscenePreview> m_cutscenePreview;
   bool m_pendingApplySceneWorld = false;
@@ -350,6 +377,7 @@ private:
   // what a load costs) is taken when the editor first asks whether they are dirty
   mutable std::unordered_set<int> m_unmarkedScenes;
   mutable bool m_dirtyValid = false;
+  mutable bool m_dirtyAssumed = false; // m_dirtyScenes has scenes an edit changed that were not compared with the file
   mutable uint64_t m_dirtyRevision = 0;
   mutable std::unordered_set<int> m_dirtyScenes;
   int m_playSlot = 0; // the save slot in use at Play, back at Stop
