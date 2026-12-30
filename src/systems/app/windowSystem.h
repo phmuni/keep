@@ -14,6 +14,8 @@ class WindowSystem : public BaseSystem {
 private:
   SDL_Window *m_window = nullptr;
   bool m_vsync = true;
+  float m_displayRate = 0.0f;
+  uint64_t m_displayAskedNs = 0; // when the system was last asked for it
   bool m_cursorVisible = true;
   bool m_ready = false; // SDL, the window and the GPU layer all came up
   static inline bool s_highDensity = true;
@@ -81,6 +83,12 @@ public:
   void setCursorVisible(bool visible);
   // No-op when the value is already applied
   void setVSync(bool enabled);
+  // How many pictures a second the display the window is on shows, while frames wait for it; 0 without vsync, without
+  // a display, or where the system does not tell
+  float vsyncRate();
+  // The rate of a display said to show `numerator` / `denominator` pictures a second. Windows may leave out the
+  // fraction: 143 is a display of 143.98, and frames paced by 143 would have it show one of them twice every second.
+  static float displayRate(int numerator, int denominator);
   // Borderless fullscreen at the desktop's size; the window comes back at its old size
   void setFullscreen(bool enabled);
   bool isFullscreen() const;

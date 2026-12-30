@@ -12,9 +12,10 @@ private:
   bool m_paused = false;
   uint64_t m_lastFrameNs = 0;
   int m_frameLimit = 0;
-  uint64_t m_nextFrameNs = 0; // when the frame limit lets the next one start
-  int m_settling = 0;         // for how many more frames the time that passes is kept short
-  float m_fixedStep = 0.0f;   // when set, every frame lasts exactly this long, whatever the clock says
+  uint64_t m_displayPeriodNs = 0; // of the display that the frames are to keep the pace of, 0: none
+  uint64_t m_nextFrameNs = 0;     // when the frame limit lets the next one start
+  int m_settling = 0;             // for how many more frames the time that passes is kept short
+  float m_fixedStep = 0.0f;       // when set, every frame lasts exactly this long, whatever the clock says
 
 public:
   TimeSystem() = default;
@@ -42,8 +43,13 @@ public:
   // The most frames in a second, 20 to 1000; 0, or any other number, for no limit
   void setFrameLimit(int framesPerSecond);
   int frameLimit() const { return m_frameLimit; }
-  // How long a frame that would start now has to wait, in nanoseconds, to keep to the limit. Asked once a frame. The
-  // pace is even: a frame a little late does not make the ones after it late, and a stall is not caught up on.
+  // With vsync: how many times a second the display shows a picture, 0 for not known. Frames then start no closer
+  // together than that. Left to run ahead they fill the driver's queue and stand still until it has emptied: as many
+  // are shown, but the time each one took, which all that moves goes by, is uneven.
+  void setDisplayRate(float perSecond);
+  // How long a frame that would start now has to wait, in nanoseconds, to keep to the limit and to the display. Asked
+  // once a frame. The pace is even: a frame a little late does not make the ones after it late, and a stall is not
+  // caught up on.
   uint64_t frameWait(uint64_t nowNs);
 
   // Repeatable runs: each frame advances time by `seconds` (0 goes back to real time)

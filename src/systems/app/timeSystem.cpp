@@ -36,10 +36,16 @@ void TimeSystem::setFrameLimit(int framesPerSecond) {
   m_nextFrameNs = 0;
 }
 
+void TimeSystem::setDisplayRate(float perSecond) {
+  m_displayPeriodNs =
+      perSecond >= 20.0f && perSecond <= 1000.0f ? static_cast<uint64_t>(1e9 / static_cast<double>(perSecond)) : 0;
+}
+
 uint64_t TimeSystem::frameWait(uint64_t nowNs) {
-  if (m_frameLimit == 0)
+  const uint64_t limit = m_frameLimit > 0 ? 1'000'000'000ull / static_cast<uint64_t>(m_frameLimit) : 0;
+  const uint64_t period = std::max(limit, m_displayPeriodNs);
+  if (period == 0)
     return 0;
-  const uint64_t period = 1'000'000'000ull / static_cast<uint64_t>(m_frameLimit);
   if (nowNs > m_nextFrameNs + period || m_nextFrameNs > nowNs + 2 * period)
     m_nextFrameNs = nowNs; // the first one, or after a stall
   const uint64_t wait = m_nextFrameNs > nowNs ? m_nextFrameNs - nowNs : 0;

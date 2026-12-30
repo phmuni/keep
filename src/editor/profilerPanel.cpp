@@ -140,9 +140,7 @@ void ProfilerPanel::drawTime(float uiScale) {
 
   drawGraph(m_frames, 90.0f * uiScale);
 
-  const ProfileEntry *frame = Profiler::find(m_rows, "frame");
-  const ProfileEntry *swap = Profiler::find(m_rows, "swap");
-  const double work = frame ? std::max(frame->cpuMs - (swap ? swap->cpuMs : 0.0), 1e-6) : 1.0;
+  const double work = std::max(Profiler::workMs(m_rows), 1e-6);
   if (ImGui::BeginTable("##stages", 6,
                         ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable |
                             ImGuiTableFlags_SizingFixedFit)) {
@@ -175,7 +173,7 @@ void ProfilerPanel::drawTime(float uiScale) {
       else
         ImGui::TextDisabled("-");
       ImGui::TableNextColumn();
-      if (row.name == "swap")
+      if (row.idle)
         ImGui::TextDisabled("(waits)");
       else if (row.depth == 0)
         ImGui::TextDisabled("-");

@@ -101,6 +101,7 @@ void EditorUISystem::applyUiScale() {
   m_uiScale = std::clamp(m_uiScaleUser > 0.0f ? m_uiScaleUser : automatic, kMinUiScale, kMaxUiScale);
   if (m_uiScale == m_appliedScale && density == m_appliedDensity)
     return;
+  PROFILE_SCOPE("fonts");
   m_appliedScale = m_uiScale;
   m_appliedDensity = density;
 
@@ -212,7 +213,10 @@ void EditorUISystem::beginFrame(Engine &engine) {
       picked.age = -1;
   }
   applyUiScale();
-  ImGui_ImplSDL3_NewFrame();
+  {
+    PROFILE_SCOPE("input");
+    ImGui_ImplSDL3_NewFrame();
+  }
   ImGui::NewFrame();
   ImGuizmo::BeginFrame();
   beginDockSpace(engine);

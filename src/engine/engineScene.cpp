@@ -14,6 +14,7 @@
 #include "engine/streamingSystem.h"
 #include "foundation/config.h"
 #include "foundation/logger.h"
+#include "foundation/profiler.h"
 #include "rendering/resources/textureProcessing.h"
 #include "scripting/scriptSystem.h"
 #include "systems/animation/animationGraph.h"
@@ -366,6 +367,7 @@ std::vector<int> Engine::noteOpenScenes() {
 }
 
 void Engine::prepareShaders() {
+  PROFILE_SCOPE("shaders");
   auto &resources = m_systemManager.getSystem<ResourceSystem>();
   m_systemManager.getSystem<RenderSystem>().prepareSceneShaders(m_componentManager, resources);
   m_systemManager.getSystem<ParticleSystem>().ensureShaders();
@@ -539,8 +541,12 @@ void Engine::openPending(PendingScene request) {
     m_save.collect(true); // the scenes that close now, as the game leaves them
   m_entityManager.setCreatingRuntime(false);
   const std::vector<int> closing = additive ? std::vector<int>{} : noteOpenScenes();
-  const bool loaded = additive ? serializer.loadAdditive(request.path, std::move(file))
-                               : serializer.load(request.path, std::move(file));
+  bool loaded = false;
+  {
+    PROFILE_SCOPE("create entities");
+    loaded = additive ? serializer.loadAdditive(request.path, std::move(file))
+                      : serializer.load(request.path, std::move(file));
+  }
   m_entityManager.setCreatingRuntime(true);
   if (!loaded)
     return;
@@ -580,6 +586,7 @@ void Engine::openPending(PendingScene request) {
     m_editing.m_unmarkedScenes.insert(id);
     m_editing.contentsChanged();
   } else {
+    PROFILE_SCOPE("note as saved");
     m_editing.markSceneClean(id);
   }
   if (request.streamed)

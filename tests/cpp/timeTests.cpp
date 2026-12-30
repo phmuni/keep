@@ -5,6 +5,7 @@
 #include "engine/engine.h"
 #include "rendering/resources/material.h"
 #include "systems/app/timeSystem.h"
+#include "systems/app/windowSystem.h"
 #include "systems/render/resourceSystem.h"
 #include "testing.h"
 #include <cmath>
@@ -294,6 +295,52 @@ TEST_CASE(time_frame_limit) {
   CHECK_EQ(time.frameWait(now), uint64_t(0));
   time.setFrameLimit(-5);
   CHECK_EQ(time.frameLimit(), 0);
+}
+
+// With vsync frames keep the display's pace: none runs ahead to wait longer later, and a slow one is not held back
+TEST_CASE(time_frames_keep_the_pace_of_the_display) {
+  TimeSystem time;
+  uint64_t now = 5'000'000'000ull;
+  time.setDisplayRate(125.0f); // 8 ms each
+  uint64_t last = now;
+  for (int i = 0; i < 100; ++i) {
+    now += time.frameWait(now);
+    CHECK(i == 0 || now - last == 8'000'000ull);
+    last = now;
+    now += i % 2 == 0 ? 5'000'000ull : 3'000'000ull;
+  }
+  now += 50'000'000ull;
+  for (int i = 0; i < 20; ++i) { // slower than the display: never made to wait
+    CHECK_EQ(time.frameWait(now), uint64_t(0));
+    now += 9'000'000ull;
+  }
+  // The slower of the two counts
+  now += 1'000'000'000ull;
+  time.setFrameLimit(50);
+  time.frameWait(now);
+  CHECK_EQ(time.frameWait(now), uint64_t(20'000'000));
+  time.setFrameLimit(500);
+  now += 1'000'000'000ull;
+  time.frameWait(now);
+  CHECK_EQ(time.frameWait(now), uint64_t(8'000'000));
+  // Without a display's pace (vsync off, or one the system does not tell) only the limit is left
+  time.setFrameLimit(0);
+  for (const float rate : {0.0f, 10.0f, 2000.0f, std::nanf("")}) {
+    time.setDisplayRate(rate);
+    CHECK_EQ(time.frameWait(now), uint64_t(0));
+    CHECK_EQ(time.frameWait(now), uint64_t(0));
+  }
+}
+
+// What a display says of itself: a whole number may have lost its fraction, and is never taken for less than it was
+TEST_CASE(time_rate_of_a_display) {
+  CHECK_NEAR(WindowSystem::displayRate(143, 1), 144.0f, 1e-3f);
+  CHECK_NEAR(WindowSystem::displayRate(164, 1), 165.0f, 1e-3f);
+  CHECK_NEAR(WindowSystem::displayRate(144, 1), 144.0f, 1e-3f);
+  CHECK_NEAR(WindowSystem::displayRate(60, 1), 60.0f, 1e-3f);
+  CHECK_NEAR(WindowSystem::displayRate(143981, 1000), 143.981f, 1e-3f);
+  CHECK_NEAR(WindowSystem::displayRate(60000, 1001), 59.94f, 1e-3f);
+  CHECK_NEAR(WindowSystem::displayRate(0, 0), 0.0f, 1e-6f);
 }
 
 // The first frames of a scene take long: the game's clock does not leap by what they take

@@ -1,6 +1,7 @@
 // The window's images: getting one to draw into, and showing it
 
 #include "foundation/logger.h"
+#include "foundation/profiler.h"
 #include "gpu/context.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -126,8 +127,12 @@ bool acquire() {
   for (int attempt = 0; attempt < 3; ++attempt) { // the window may change between making the images and asking for one
     if ((c.swapchainOutdated || !c.swapchain) && !createSwapchain())
       return false;
-    const VkResult result =
-        vkAcquireNextImageKHR(c.device, c.swapchain, UINT64_MAX, c.frame().acquired, VK_NULL_HANDLE, &c.imageIndex);
+    VkResult result = VK_SUCCESS;
+    {
+      PROFILE_IDLE("window image");
+      result =
+          vkAcquireNextImageKHR(c.device, c.swapchain, UINT64_MAX, c.frame().acquired, VK_NULL_HANDLE, &c.imageIndex);
+    }
     if (result == VK_ERROR_OUT_OF_DATE_KHR) {
       c.swapchainOutdated = true;
       continue;
@@ -246,7 +251,11 @@ void endFrame() {
     toShow.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
     recordBarriers(c.commands, {toShow});
   }
-  const bool sent = submit(present);
+  bool sent = false;
+  {
+    PROFILE_SCOPE("submit");
+    sent = submit(present);
+  }
   if (present && !sent) {
     c.imageAcquired = false; // nothing was drawn into it, and nothing will be
   } else if (present) {
@@ -256,7 +265,11 @@ void endFrame() {
     info.swapchainCount = 1;
     info.pSwapchains = &c.swapchain;
     info.pImageIndices = &c.imageIndex;
-    const VkResult result = vkQueuePresentKHR(c.queue, &info);
+    VkResult result = VK_SUCCESS;
+    {
+      PROFILE_SCOPE("present");
+      result = vkQueuePresentKHR(c.queue, &info);
+    }
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR)
       c.swapchainOutdated = true;
     else
@@ -265,6 +278,7 @@ void endFrame() {
   } else if (c.surface && c.presenting && windowSize() == glm::ivec2(0)) {
     SDL_Delay(10); // minimized: no image to wait for holds the frames back
   }
+  PROFILE_SCOPE("gpu wait");
   nextFrame();
 }
 

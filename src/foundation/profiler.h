@@ -26,6 +26,7 @@ struct ProfileEntry {
   double cpuMax = 0.0; // worst of the last kWindow frames
   double gpuMs = -1.0; // < 0: no GPU time (not a GPU scope, or it was inside a pass)
   double gpuMax = -1.0;
+  bool idle = false; // time spent waiting, or part of it
   bool hasGpu() const { return gpuMs >= 0.0; }
 };
 
@@ -85,6 +86,9 @@ public:
   // The entry with that path ("frame/render") or, failing that, the first with that name
   static const ProfileEntry *find(const std::vector<ProfileEntry> &list, const std::string &name);
 
+  // The frame's average CPU time without what it waited
+  static double workMs(const std::vector<ProfileEntry> &list);
+
   // A table of entries as text lines, indented by depth, for the log
   static std::vector<std::string> format(const std::vector<ProfileEntry> &entries);
 
@@ -100,6 +104,7 @@ private:
     int parent = -1;
     std::vector<int> children;
     bool gpuScope = false;
+    bool idle = false;
     double frameCpu = 0.0; // this frame so far
     double frameGpu = -1.0;
     double cpuAverage = 0.0, gpuAverage = -1.0;
@@ -113,7 +118,7 @@ private:
     int node = -1;
     int64_t startNs = 0;
     int gpuIndex = -1; // into the slot's scopes, -1 for none
-    bool idle = false;
+    bool idle = false; // its time is taken off the frame's work: not of one inside another
   };
   struct GpuScope {
     int node = -1;

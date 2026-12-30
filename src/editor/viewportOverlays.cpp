@@ -140,10 +140,9 @@ void EditorUISystem::renderStatsOverlay(Engine &engine, SystemManager &systemMan
     if (!m_overlayProfile || m_overlayProfile->empty())
       m_overlayProfile = engine.profile();
     const std::vector<ProfileEntry> &profile = *m_overlayProfile;
-    if (const ProfileEntry *frame = Profiler::find(profile, "frame")) {
-      const ProfileEntry *swap = Profiler::find(profile, "swap");
+    if (Profiler::find(profile, "frame")) {
       ImGui::Separator();
-      ImGui::Text("cpu    %6.2f ms", frame->cpuMs - (swap ? swap->cpuMs : 0.0));
+      ImGui::Text("cpu    %6.2f ms", Profiler::workMs(profile));
       const ProfileEntry *render = Profiler::find(profile, "frame/render");
       if (render && render->hasGpu())
         ImGui::Text("gpu    %6.2f ms", render->gpuMs);

@@ -141,6 +141,35 @@ TEST_CASE(profiler_idle_time_is_in_the_tree_but_not_in_the_work) {
   CHECK(history[0].cpu >= 1.9f && history[0].cpu < 7.0f); // the 8 ms wait is not work
 }
 
+TEST_CASE(profiler_a_wait_inside_another_counts_once) {
+  Profiler profiler;
+  profiler.setEnabled(true);
+  profiler.beginFrame();
+  {
+    ProfileScope render("render", false, false, profiler);
+    sleepMs(4);
+    ProfileScope image("image", false, true, profiler); // one inside work
+    sleepMs(4);
+  }
+  {
+    ProfileScope swap("swap", false, true, profiler);
+    ProfileScope image("image", false, true, profiler); // one inside another
+    ProfileScope part("part", false, false, profiler);
+    sleepMs(20);
+  }
+  profiler.endFrame();
+  const std::vector<ProfileEntry> rows = profiler.entries();
+  CHECK(!rowAt(rows, "frame/render")->idle);
+  CHECK(rowAt(rows, "frame/render/image")->idle);
+  CHECK(rowAt(rows, "frame/swap/image/part")->idle);
+  const double work =
+      rowAt(rows, "frame")->cpuMs - rowAt(rows, "frame/render/image")->cpuMs - rowAt(rows, "frame/swap")->cpuMs;
+  CHECK(work >= 3.9);
+  CHECK_NEAR(Profiler::workMs(rows), work, 1e-6);
+  CHECK_NEAR(profiler.history()[0].cpu, work, 0.01);
+  CHECK_NEAR(Profiler::workMs({}), 0.0, 1e-9);
+}
+
 TEST_CASE(profiler_disabled_records_nothing_and_costs_next_to_nothing) {
   Profiler profiler;
   CHECK(!profiler.enabled());

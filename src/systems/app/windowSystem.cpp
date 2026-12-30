@@ -12,6 +12,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <stb_image/stb_image.h>
 
@@ -105,6 +106,31 @@ void WindowSystem::setVSync(bool enabled) {
     return;
   m_vsync = enabled;
   gpu::setVsync(enabled);
+}
+
+float WindowSystem::displayRate(int numerator, int denominator) {
+  if (numerator <= 0 || denominator <= 0)
+    return 0.0f;
+  constexpr std::array kCutShort = {59, 74, 99, 119, 143, 164, 179, 239, 359}; // one below a rate displays are made for
+  if (denominator == 1 && std::find(kCutShort.begin(), kCutShort.end(), numerator) != kCutShort.end())
+    ++numerator;
+  return static_cast<float>(static_cast<double>(numerator) / denominator);
+}
+
+float WindowSystem::vsyncRate() {
+  if (!m_vsync || s_offscreen)
+    return 0.0f;
+  constexpr uint64_t kAskAgainNs = 500'000'000; // the window may go to another display, or that one change
+  const uint64_t now = SDL_GetTicksNS();
+  if (m_displayAskedNs == 0 || now - m_displayAskedNs > kAskAgainNs) {
+    m_displayAskedNs = now;
+    const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(m_window));
+    const float rate = mode ? displayRate(mode->refresh_rate_numerator, mode->refresh_rate_denominator) : 0.0f;
+    if (rate != m_displayRate)
+      LOG_I("[Window System] The display shows %.2f pictures a second", rate);
+    m_displayRate = rate;
+  }
+  return m_displayRate;
 }
 
 void WindowSystem::setCursor(bool boolean) { SDL_SetWindowRelativeMouseMode(m_window, boolean); }

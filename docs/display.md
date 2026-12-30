@@ -75,6 +75,10 @@ UI stays as it is. The frame limit is for less heat, noise and battery where VSy
 project's own is `"graphics": { "frameLimit": 60 }`. The dynamic resolution never aims above it.
 Benchmarks and deterministic runs ignore it.
 
+With VSync on, frames also keep the pace of the display the window is on: none starts sooner than one refresh after the
+one before it, so the time between them is even and what moves does not jerk. One that takes longer than a refresh is
+never held back. The editor has the limit too, in Settings > Performance > FPS limit, until the program closes.
+
 ## Antialiasing and upscaling
 
 The 3D scene is antialiased with **MSAA** (2x by default), and three options are off by default: **FXAA**,

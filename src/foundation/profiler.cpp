@@ -38,7 +38,9 @@ int Profiler::begin(const char *name, bool gpu, bool idle) {
   const int node = findChild(parent, name);
   Open open;
   open.node = node;
-  open.idle = idle;
+  const bool waiting = parent >= 0 && m_nodes[static_cast<size_t>(parent)].idle;
+  open.idle = idle && !waiting;
+  m_nodes[static_cast<size_t>(node)].idle = idle || waiting;
   if (gpu) {
     m_nodes[static_cast<size_t>(node)].gpuScope = true;
     if (m_slot >= 0) {
@@ -179,6 +181,7 @@ void Profiler::collect(std::vector<ProfileEntry> &out, int index, bool total) co
   entry.name = node.name;
   entry.path = node.path;
   entry.depth = node.depth;
+  entry.idle = node.idle;
   if (total) {
     entry.cpuMs = node.cpuFrames ? node.cpuSum / static_cast<double>(node.cpuFrames) : 0.0;
     entry.cpuMax = node.cpuTotalMax;
@@ -243,6 +246,22 @@ const ProfileEntry *Profiler::find(const std::vector<ProfileEntry> &list, const 
     if (entry.name == name)
       return &entry;
   return nullptr;
+}
+
+double Profiler::workMs(const std::vector<ProfileEntry> &list) {
+  const ProfileEntry *frame = find(list, "frame");
+  if (!frame)
+    return 0.0;
+  double work = frame->cpuMs;
+  int waiting = -1; // the depth of the wait the entries are inside of
+  for (const ProfileEntry &entry : list) {
+    if (waiting >= 0 && entry.depth > waiting)
+      continue;
+    waiting = entry.idle ? entry.depth : -1;
+    if (entry.idle && entry.path.rfind("frame/", 0) == 0)
+      work -= entry.cpuMs;
+  }
+  return std::max(work, 0.0);
 }
 
 std::vector<std::string> Profiler::format(const std::vector<ProfileEntry> &entries) {

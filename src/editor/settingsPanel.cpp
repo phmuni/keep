@@ -130,6 +130,12 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
     toggleCheckbox("Profiler panel", Toggle::ShowProfiler,
                    "CPU time per engine stage and GPU time per render pass (it records while it is open)");
     toggleCheckbox("VSync", Toggle::VSync, "Off shows how fast the engine can actually run");
+    int limit = engine.graphics().frameLimit();
+    if (ImGui::SliderInt("FPS limit", &limit, 0, 240, limit == 0 ? "None" : "%d"))
+      engine.graphics().setFrameLimit(limit);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("The most frames drawn in a second, from 20. Until the program closes: a project's own is "
+                        "graphics.frameLimit in its project.json.");
   }
 
   // What the scene looks like and what it costs: resolution, antialiasing, detail and lighting
