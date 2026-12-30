@@ -336,7 +336,8 @@ std::vector<uint32_t> groupTriangles(const MeshGeometry &geometry, uint32_t most
   std::vector<std::pair<uint32_t, uint32_t>> parts{{0, count}};
   uint32_t made = 0;
   while (!parts.empty()) {
-    const auto [first, last] = parts.back();
+    // Not a structured binding: MSVC 19.52 reads the pair as one 64-bit number and indexes with all of it
+    const uint32_t first = parts.back().first, last = parts.back().second;
     parts.pop_back();
     if (last - first <= most) {
       for (uint32_t i = first; i < last; ++i)
