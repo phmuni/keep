@@ -24,6 +24,7 @@ enum class MarkerKind {
   LightProbes,
   NavLink,
   NavArea,
+  WetArea,
   Empty
 };
 

@@ -28,6 +28,7 @@ struct MaterialData {
   float occlusionStrength;
   float heightScale; // 0: no height map
   float refraction;
+  float softEdge; // how deep, in meters, what is under it no longer shows by its edge; 0: it has none
   uint flags;
   Texture diffuse;
   Texture normal;            // only x and y are read

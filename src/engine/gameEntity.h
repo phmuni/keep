@@ -20,6 +20,7 @@
 #include "components/reverbZone.h"
 #include "components/rigidBody.h"
 #include "components/springBones.h"
+#include "components/wetArea.h"
 #include "foundation/ecs/entityManager.h"
 #include "rendering/resources/clipSharing.h"
 #include "rendering/resources/customShader.h"
@@ -128,9 +129,9 @@ public:
   bool hasScript() const;
   // Whether it has the component: an engine one ("Model", "RigidBody", "CharacterController", "Light", "Camera",
   // "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision",
-  // "ParticleEmitter", "Trail", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "NavArea", "Hitbox",
-  // "HandGrip", "Hurtboxes", "Ragdoll", "SpringBones", "Behavior", "Parent") or a game component registered with
-  // Engine::registerComponent, by its name
+  // "ParticleEmitter", "Trail", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "NavArea", "WetArea",
+  // "Hitbox", "HandGrip", "Hurtboxes", "Ragdoll", "SpringBones", "Behavior", "Parent") or a game component registered
+  // with Engine::registerComponent, by its name
   bool has(std::string_view component) const;
 
   // Tags (see components/tags.h): labels to find groups of entities by (Engine::findTagged). Each tag is kept once, an
@@ -199,6 +200,11 @@ public:
   void setScreenReflections(bool enabled, const std::string &part);
   void setRefraction(float refraction, int submesh = -1);
   void setRefraction(float refraction, const std::string &part);
+  // Water that ends softly on what stands in it: a transparent part (material alpha "blend") lets what is less than
+  // `meters` under its surface show, more the shallower it is (0 to 100; 0, the default: it ends in a line). Its
+  // reflections go only at the very edge.
+  void setSoftEdge(float meters, int submesh = -1);
+  void setSoftEdge(float meters, const std::string &part);
   // How deep the height map makes the surface look, in texture coordinates (0 to 0.2, default 0.02; 0 turns it off)
   void setHeightScale(float scale, int submesh = -1);
   void setHeightScale(float scale, const std::string &part);
@@ -324,6 +330,11 @@ public:
   // On a character that climbs one, navLink is its ladder and finishNavLink lets go of it.
   void setNavLink(const NavLink &link);
   void removeNavLink();
+  // WetArea (components/wetArea.h): what is in an ellipsoid around this entity is darker and shines, as after rain;
+  // setWetArea adds or replaces it
+  void setWetArea(const WetArea &area);
+  void removeWetArea();
+
   // NavArea (components/navArea.h): the walkable ground in a box around this entity costs more to walk on, or less, so
   // that agents (and Engine's navigation().findPath) go around it or keep to it. setNavArea adds or replaces it.
   void setNavArea(const NavArea &area);

@@ -28,6 +28,7 @@
 #include "components/terrain.h"
 #include "components/trail.h"
 #include "components/transform.h"
+#include "components/wetArea.h"
 #include "editor/editorUISystem.h"
 #include "editorWidgets.h"
 #include "engine/engine.h"
@@ -45,7 +46,7 @@ struct PanelProbe {
   float strength = 2.0f;
 };
 
-constexpr size_t kSections = 28;
+constexpr size_t kSections = 29;
 
 struct Section {
   std::string name;
@@ -77,6 +78,7 @@ TEST_CASE(properties_panel_draws_and_removes_each_component) {
     addSection<Trail>(all, engine, *entity, "Remove##trail");
     addSection<Collision>(all, engine, *entity, "Remove##collision");
     addSection<AudioSource>(all, engine, *entity, "Remove##audio");
+    addSection<WetArea>(all, engine, *entity, "Remove##wetarea");
     addSection<ReverbZone>(all, engine, *entity, "Remove##reverb");
     addSection<RigidBody>(all, engine, *entity, "Remove##body");
     addSection<Joint>(all, engine, *entity, "Remove##joint");

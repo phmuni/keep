@@ -12,7 +12,8 @@
 //   "metallic": 0, "roughness": 0.5, "occlusionStrength": 1,
 //   "emission": {"color": [0, 0, 0], "strength": 0},
 //   "alpha": "opaque" | "mask" | "blend", "alphaCutoff": 0.5,
-//   "doubleSided": false, "unlit": false, "screenReflections": true, "refraction": 0, "heightScale": 0.02
+//   "doubleSided": false, "unlit": false, "screenReflections": true, "refraction": 0, "softEdge": 0, "heightScale":
+//   0.02
 // }
 // Texture paths are relative to assets/, like a scene's.
 

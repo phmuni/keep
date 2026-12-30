@@ -484,11 +484,14 @@ class Village:
                 used, index = np.unique(np.stack([a, a + n, a + n + 1, a, a + n + 1, a + 1], 1), return_inverse=True)
                 mesh.add("cobbles", points.reshape(-1, 3)[used], normal.reshape(-1, 3)[used], np.stack([s, t], -1).reshape(-1, 2)[used], index.reshape(-1, 3))
                 name = f"street_{i + 13:02}_{j + 13:02}"
-                mesh.write(name, {"cobbles": surface("cobblestone_floor_04", (0.62, 0.59, 0.55)), "water": {"color": (0.035, 0.032, 0.028), "roughness": 0.03}})
-                names.append(name)
+                mesh.write(name, {"cobbles": surface("cobblestone_floor_04", (0.62, 0.59, 0.55)), "water": {"color": (0.035, 0.032, 0.028), "opacity": 0.94, "roughness": 0.03}})
+                names.append((name, "water" in mesh.parts))
         with self.inside(self.streets):
-            for name in names:
-                self.put(name, 0, 0, y=0.0, impostor=False)
+            for px, pz, r, level in puddles:  # the stones around stay wet
+                self.add("Wet Stones", {"position": [round(float(px), 2), round(float(level), 2), round(float(pz), 2)], "rotation": [0, 0, 0], "scale": [1, 1, 1]},
+                         WetArea={"size": [round(float(r) * 3.6, 2), 0.8, round(float(r) * 3.6, 2)], "amount": 0.7, "softness": 0.6})
+            for name, wet in names:  # the water ends softly on the stones (it is the first part)
+                self.put(name, 0, 0, y=0.0, impostor=False, **({"parts": [{"part": 0, "softEdge": 0.025}]} if wet else {}))
         return len(names)
 
     def terrain(self):

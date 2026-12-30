@@ -20,6 +20,7 @@
 #include "rendering/taa.h"
 #include "rendering/terrainRenderer.h"
 #include "rendering/volumetricFog.h"
+#include "rendering/wetAreas.h"
 #include "systems/render/decals.h"
 #include "systems/render/drawList.h"
 #include "systems/render/impostors.h"
@@ -473,6 +474,7 @@ private:
   bool m_bakedLightWaits = false; // see setSpreadWork
   LightProbes m_lightProbes;
   Lightmaps m_lightmaps;
+  WetAreas m_wetAreas;
   bool m_capturing = false; // a probe's capture is being drawn
   double m_lastCaptureMs = 0.0;
   std::string m_skyboxPath; // what m_skyboxTexture shows

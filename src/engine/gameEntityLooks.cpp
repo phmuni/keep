@@ -184,6 +184,16 @@ void GameEntity::setRefraction(float refraction, const std::string &part) {
     setRefraction(refraction, submesh);
 }
 
+void GameEntity::setSoftEdge(float meters, int submesh) {
+  if (hasModel())
+    system<ResourceSystem>().setSoftEdge(m_id, submesh, meters);
+}
+
+void GameEntity::setSoftEdge(float meters, const std::string &part) {
+  if (const int submesh = partNamed(part); submesh >= 0)
+    setSoftEdge(meters, submesh);
+}
+
 bool GameEntity::setMaterial(const std::string &path, int submesh) {
   if (!hasModel())
     return false;

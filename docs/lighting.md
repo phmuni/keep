@@ -288,6 +288,13 @@ refracted background itself while keeping specular reflections at full strength 
 shaders [`water.glsl`](../examples/assets/shaders/examples/water.glsl) and
 [`glass.glsl`](../examples/assets/shaders/examples/glass.glsl) demonstrate both refraction and transparent SSR.
 
+**Soft edge.** Water that meets what stands in it in a line looks like a sheet of paper. `entity:setSoftEdge(meters)`
+(material file and scene: `softEdge`; Inspector: **Soft edge**) lets what is less than that far under a transparent surface
+show, more the shallower it is, while its reflections go only at the very edge. The material has to blend (`"alpha":
+"blend"`). It works with refraction and without. Smooth water (roughness 0.15 or less, the standard shader, no refraction)
+reflects the last frame, as mirrors do, so it needs no copy of the picture: on an M5 at 2560x1440 the puddles of a village
+square cost the same as opaque ones.
+
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `quality` | `"medium"` | `"low"`, `"medium"` or `"high"`: a ray looks at 64, 128 or 256 places along the height of the screen (and at most), so on a 1440p one a post of 22, 11 or 6 pixels is not jumped over |

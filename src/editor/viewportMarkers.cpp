@@ -18,6 +18,7 @@
 #include "components/reverbZone.h"
 #include "components/skybox.h"
 #include "components/terrain.h"
+#include "components/wetArea.h"
 #include "editor/editorUISystem.h"
 #include "engine/engine.h"
 #include "systems/app/cameraSystem.h"
@@ -51,6 +52,8 @@ std::optional<MarkerKind> kindOf(ComponentManager &components, Entity entity) {
     return MarkerKind::NavLink;
   if (components.has<NavArea>(entity))
     return MarkerKind::NavArea;
+  if (components.has<WetArea>(entity))
+    return MarkerKind::WetArea;
   if (components.has<Skybox>(entity) || components.has<Terrain>(entity) || components.has<Grass>(entity) ||
       components.has<Lightmap>(entity) || components.has<Decal>(entity) || components.has<FarModel>(entity))
     return std::nullopt;
@@ -232,6 +235,11 @@ void drawShape(MarkerKind kind, const Pen &pen) {
     pen.box(-0.5f, -0.1f, 0.5f, 0.7f);
     pen.arc(0, 0.2f, 0.9f, -4.0f * kEighth, 0.0f);
     break;
+  case MarkerKind::WetArea: // a drop
+    pen.arc(0, 0.25f, 0.55f, 0.0f, 4.0f * kEighth);
+    pen.line(-0.55f, 0.25f, 0, -0.9f);
+    pen.line(0, -0.9f, 0.55f, 0.25f);
+    break;
   case MarkerKind::Empty: // a cross in a diamond
     pen.line(-0.4f, 0, 0.4f, 0);
     pen.line(0, -0.4f, 0, 0.4f);
@@ -268,6 +276,8 @@ glm::vec3 colorOf(ComponentManager &components, const ViewportMarker &marker) {
     return {0.35f, 0.75f, 1.0f};
   case MarkerKind::NavArea:
     return {0.9f, 0.6f, 0.3f};
+  case MarkerKind::WetArea:
+    return {0.4f, 0.65f, 1.0f};
   default:
     return {0.75f, 0.75f, 0.75f};
   }

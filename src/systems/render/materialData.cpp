@@ -18,6 +18,7 @@ shaders::MaterialData materialDataOf(const Material &material, const CustomShade
   data.occlusionStrength = material.getOcclusionStrength();
   data.heightScale = material.getHeight() ? material.getHeightScale() : 0.0f;
   data.refraction = material.getRefraction();
+  data.softEdge = material.getSoftEdge();
   data.normal = material.getNormal();
   data.emissionMap = material.getEmission();
   data.metallicRoughness = material.getMetallicRoughness();

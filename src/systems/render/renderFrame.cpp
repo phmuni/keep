@@ -192,6 +192,7 @@ shaders::FrameData RenderSystem::Frame::viewData() {
   data.probes = probes;
   system.m_lightProbes.fill(data);
   system.m_lightmaps.fill(data);
+  system.m_wetAreas.fill(data, eye);
 
   data.fog = fog;
   if (air.enabled)
@@ -211,7 +212,7 @@ void RenderSystem::Frame::prepareDepth(shaders::FrameData &data) {
   const bool aoWanted = system.m_ssaoEnabled && ssao.intensity > 0.0f;
   if (!ssrWanted)
     system.m_ssr.releaseReflections();
-  if (!aoWanted && !ssrWanted && !refractionWanted) {
+  if (!aoWanted && !ssrWanted && !refractionWanted && !softEdgeSeen) {
     system.m_depthPrepass.shutdown();
     return;
   }
@@ -227,6 +228,8 @@ void RenderSystem::Frame::prepareDepth(shaders::FrameData &data) {
   glm::ivec2 target(1);
   if (opaqueCopyWanted)
     target = size;
+  if (softEdgeSeen)
+    target = glm::max(target, (size + 1) / 2);
   if (aoWanted)
     target = glm::max(target, Ssao::sizeFor(size, ssao));
   if (ssrWanted)
@@ -245,9 +248,10 @@ void RenderSystem::Frame::prepareDepth(shaders::FrameData &data) {
     traceReflections();
     data.reflections = system.m_ssr.texture();
     data.reflectionDepths = system.m_ssr.depths();
-    if (mirrorsSeen && system.m_ssr.previousColor()) {
+    if ((mirrorsSeen || stillWaterSeen) && system.m_ssr.previousColor()) {
       data.opaqueColor = system.m_ssr.previousColor();
       data.opaqueDepth = system.m_depthPrepass.depth();
+      data.reflectsLastFrame = 1;
       data.viewToPreviousClip = system.m_ssr.viewToPreviousClip();
     }
     ssrActive = static_cast<bool>(data.reflections);

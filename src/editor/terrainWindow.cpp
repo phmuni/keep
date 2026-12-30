@@ -134,7 +134,8 @@ void TerrainWindow::drawGroundTab(Engine &engine, Terrain &terrain, Tab tab, SDL
                 {"Flatten", Brush::Flatten, "Drag in the view to bring the ground to the height where the drag began"},
                 {"Hole", Brush::Dig,
                  "Drag in the view to take the ground away, for the way into a cave; Shift puts it back.\n"
-                 "The edge goes by the ground's squares: cover it with rocks, or the entrance's model."}};
+                 "The edge goes by the ground's squares: cover it with rocks, or the entrance's model."},
+                {"Fill hole", Brush::Fill, "Drag in the view over a hole to put the ground back; Shift opens it"}};
   if (!paint)
     for (size_t i = 0; i < std::size(kTools); ++i) {
       if (i != 2)
@@ -145,7 +146,7 @@ void TerrainWindow::drawGroundTab(Engine &engine, Terrain &terrain, Tab tab, SDL
     }
   ImGui::SliderFloat("Radius##terrain", &m_tool.radius, 0.5f, std::max(terrain.size * 0.25f, 1.0f), "%.1f",
                      ImGuiSliderFlags_Logarithmic);
-  if (m_tool.tool != Brush::Dig) // all of it, or none
+  if (m_tool.tool != Brush::Dig && m_tool.tool != Brush::Fill) // all of it, or none
     ImGui::SliderFloat("Strength##terrain", &m_tool.strength, 0.02f, 1.0f, "%.2f");
   if (engine.editing().isTesting())
     ImGui::TextDisabled("Stop the game to use the brush");
@@ -309,6 +310,8 @@ void TerrainWindow::updateGroundBrush(Engine &engine, SystemManager &systemManag
     tool = tool == Brush::Raise ? Brush::Lower : Brush::Raise;
   else if (io.KeyShift && tool == Brush::Dig)
     tool = Brush::Fill;
+  else if (io.KeyShift && tool == Brush::Fill)
+    tool = Brush::Dig;
   const ImU32 color = tool == Brush::Paint ? ImGui::ColorConvertFloat4ToU32(ImVec4(1.0f, 0.85f, 0.3f, 0.9f))
                       : tool == Brush::Lower || tool == Brush::Dig ? IM_COL32(255, 90, 80, 230)
                                                                    : IM_COL32(110, 230, 120, 230);

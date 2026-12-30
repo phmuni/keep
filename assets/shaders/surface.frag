@@ -39,6 +39,9 @@
 #ifdef CUSTOM_SURFACE
 #include "customLook.glsl"
 #endif
+#if !defined(TRANSPARENT) && !defined(IMPOSTOR_CAPTURE)
+#include "wet.glsl"
+#endif
 
 #ifdef IMPOSTOR_CAPTURE
 layout(location = 0) out vec4 outColor;
@@ -196,6 +199,14 @@ void main() {
 #else
   float coverage = 1.0;
 #endif
+#if !defined(TRANSPARENT) && !defined(IMPOSTOR_CAPTURE)
+#if defined(TERRAIN) || defined(IMPOSTOR) || defined(DECAL)
+  makeWet(look);
+#else
+  if ((draw.material.data.flags & UNLIT) == 0u) // which has its own color, whatever is around
+    makeWet(look);
+#endif
+#endif
 #ifdef CUT_OUT
   // Leaves and twigs thinner than a texel of an impostor's pictures are a coverage under any cutoff: sharpened like the
   // rest, they would be gone
@@ -244,13 +255,25 @@ void main() {
 #else
   const bool refracts = look.refraction > 0.0;
 #endif
+  // Where it is shallow its body goes, and its reflections only at the very edge
+  const float soft = draw.material.data.softEdge;
+  float body = 1.0, rim = 1.0;
+  if (soft > 0.0 && frame.opaqueDepth.id != 0u) {
+    const float deep = depthUnder(look.at, look.flatNormal);
+    body = smoothstep(0.0, soft, deep);
+    rim = smoothstep(0.0, soft * 0.25, deep);
+  }
   if (frame.opaqueColor.id != 0u && refracts) {
     // The reflections stay whole and the rest covers what is behind as the blend would have: the surface's own color is
     // its alpha's share, so the background is not tinted again (tinting it by the albedo turned dark water opaque)
-    const float body = clamp(alpha, 0.0, 1.0);
+    body *= clamp(alpha, 0.0, 1.0);
     color = max(color - specular, 0.0) * body + refracted(look.normal, look.refraction) * (1.0 - body) +
-            max(specular, 0.0);
+            max(specular, 0.0) * rim;
     alpha = 1.0;
+  } else if (body < 1.0) {
+    // Blended: what is reflected is whole by the time the alpha, less than its, took its share
+    color = max(color - specular, 0.0) + max(specular, 0.0) * (rim / max(body, 1e-3));
+    alpha *= body;
   }
 #endif
   outColor = vec4(color, alpha);

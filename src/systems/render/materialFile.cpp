@@ -217,6 +217,8 @@ void apply(ResourceSystem &resources, uint32_t handle, const json &data, const s
     material.setScreenReflections(*v);
   if (const auto v = number(data, "refraction", source))
     material.setRefraction(*v);
+  if (const auto v = number(data, "softEdge", source))
+    material.setSoftEdge(*v);
   if (const auto v = number(data, "heightScale", source))
     material.setHeightScale(*v);
 
@@ -303,6 +305,8 @@ json toJson(ResourceSystem &resources, const Material &material, const std::stri
     data["screenReflections"] = false;
   if (material.getRefraction() > 0.0f)
     data["refraction"] = material.getRefraction();
+  if (material.getSoftEdge() > 0.0f)
+    data["softEdge"] = material.getSoftEdge();
   if (material.getHeight() || material.getHeightScale() != Material::kDefaultHeightScale)
     data["heightScale"] = material.getHeightScale();
   return data;

@@ -20,6 +20,7 @@ struct Behavior;
 struct ReflectedField;
 struct ReverbZone;
 struct NavArea;
+struct WetArea;
 struct RigidBody;
 struct Script;
 struct Skybox;
@@ -45,6 +46,7 @@ void draw(Skybox &sky, Engine &engine, Entity entity, SDL_Window *window);
 void draw(Trail &trail, const Hitbox *hitbox); // `hitbox`: the entity's own, null without one
 void draw(AudioSource &src, Engine &engine, Entity entity, SDL_Window *window);
 void draw(ReverbZone &zone, Engine &engine);
+void draw(WetArea &area);
 
 // sectionsBehavior.cpp
 void draw(Tags &component);

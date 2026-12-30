@@ -20,24 +20,39 @@ vec4 traceReflection(vec3 at, vec3 normal, float roughness) {
   ScreenHit hit = marchScreen(ray, (frame.view * vec4(at, 1.0)).xyz, normalize(mat3(frame.view) * normal));
   if (!hit.found)
     return vec4(0.0);
-#ifdef MIRROR
-  // The depth is smaller than the picture: beside something nearer the color may be that thing's, so a little away
-  const vec2 texel = 1.5 / vec2(textureSize(sampler2DOf(frame.opaqueDepth), 0));
-  const vec2 info = vec2(frame.projection[2][2], frame.projection[3][2]);
-  const vec2 sides[4] = vec2[](vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0));
-  vec2 aside = vec2(0.0);
-  for (int i = 0; i < 4; ++i) {
-    const float beside = textureLod(sampler2DOf(frame.opaqueDepth), hit.place + sides[i] * texel, 0.0).r;
-    if (viewDepth(info, beside) < -hit.at.z - max(frame.reflectionThickness, -hit.at.z * 0.05))
-      aside -= sides[i] * texel;
+  if (frame.reflectsLastFrame == 1) {
+    // The depth is smaller than the picture: beside something nearer the color may be that thing's, so a little away
+    const vec2 texel = 1.5 / vec2(textureSize(sampler2DOf(frame.opaqueDepth), 0));
+    const vec2 info = vec2(frame.projection[2][2], frame.projection[3][2]);
+    const vec2 sides[4] = vec2[](vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0));
+    vec2 aside = vec2(0.0);
+    for (int i = 0; i < 4; ++i) {
+      const float beside = textureLod(sampler2DOf(frame.opaqueDepth), hit.place + sides[i] * texel, 0.0).r;
+      if (viewDepth(info, beside) < -hit.at.z - max(frame.reflectionThickness, -hit.at.z * 0.05))
+        aside -= sides[i] * texel;
+    }
+    const vec4 clip = frame.viewToPreviousClip * vec4(hit.at, 1.0);
+    if (clip.w <= 1e-5)
+      return vec4(0.0);
+    hit.place = clamp(clip.xy / clip.w * 0.5 + 0.5 + aside, vec2(0.0), vec2(1.0));
   }
-  const vec4 clip = frame.viewToPreviousClip * vec4(hit.at, 1.0);
-  if (clip.w <= 1e-5)
-    return vec4(0.0);
-  hit.place = clamp(clip.xy / clip.w * 0.5 + 0.5 + aside, vec2(0.0), vec2(1.0));
-#endif
   const float sure = reflectionSureness(hit, hit.place, frame.reflectionReach, roughness, frame.reflectionRoughest);
   return vec4(colorBehind(hit.place), clamp(sure * frame.reflectionIntensity, 0.0, 1.0));
+}
+
+// How deep, across the surface, what is under it is around the pixel, but for what stands before it
+float depthUnder(vec3 at, vec3 normal) {
+  const vec4 behind = textureGather(sampler2DOf(frame.opaqueDepth), gl_FragCoord.xy * frame.pixel);
+  const vec2 info = vec2(frame.projection[2][2], frame.projection[3][2]);
+  float farther = 0.0, count = 0.0; // by how much of the way from the eye
+  for (int i = 0; i < 4; ++i) {
+    const float more = behind[i] < 1.0 ? viewDepth(info, behind[i]) * gl_FragCoord.w - 1.0 : 1e3;
+    if (more > 0.0) {
+      farther += more;
+      count += 1.0;
+    }
+  }
+  return abs(dot(at - frame.eye, normal)) * farther / max(count, 1.0);
 }
 
 // What is behind the surface, moved by how it bends the light: more the farther behind it is

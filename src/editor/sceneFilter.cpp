@@ -50,6 +50,7 @@ const std::vector<std::string> &builtInComponentNames() {
                                                  "NavAgent",
                                                  "NavLink",
                                                  "NavArea",
+                                                 "WetArea",
                                                  "Behavior",
                                                  "Trail"};
   return names;

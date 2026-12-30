@@ -37,6 +37,7 @@
 #include "components/terrain.h"
 #include "components/trail.h"
 #include "components/transform.h"
+#include "components/wetArea.h"
 #include "engine/engine.h"
 #include "foundation/ecs/componentManager.h"
 #include "systems/app/stateSystem.h"
@@ -243,6 +244,8 @@ bool EditorUISystem::renderComponentSections(Engine &engine, SystemManager &syst
   if (components.has<NavLink>(entity) && renderNavLinkSection(engine, components))
     return true;
   if (section<NavArea>(components, entity, "Nav Area", "navarea", [](NavArea &area) { draw(area); }))
+    return true;
+  if (section<WetArea>(components, entity, "Wet Area", "wetarea", [](WetArea &area) { draw(area); }))
     return true;
   if (section<NavAgent>(components, entity, "Nav Agent", "navagent",
                         [&](NavAgent &agent) { draw(agent, engine, entity); }))

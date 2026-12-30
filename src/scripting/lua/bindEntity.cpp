@@ -19,6 +19,7 @@
 #include "components/rigidBody.h"
 #include "components/script.h"
 #include "components/transform.h"
+#include "components/wetArea.h"
 #include "engine/engine.h"
 #include "engine/gameEntity.h"
 #include "engine/playerSettings.h"
@@ -186,6 +187,21 @@ NavLink luaToNavLink(const sol::table &table) {
     if (!std::isfinite(value))
       throw sol::error("setNavLink: values must be finite numbers");
   return link;
+}
+
+WetArea luaToWetArea(const sol::table &table) {
+  WetArea area;
+  if (const sol::optional<glm::vec3> size = optionalField<glm::vec3>(table, "size"))
+    area.size = *size;
+  if (const sol::optional<float> amount = optionalField<float>(table, "amount"))
+    area.amount = *amount;
+  if (const sol::optional<float> softness = optionalField<float>(table, "softness"))
+    area.softness = *softness;
+  if (const sol::optional<bool> enabled = optionalField<bool>(table, "enabled"))
+    area.enabled = *enabled;
+  if (!std::isfinite(area.size.x + area.size.y + area.size.z + area.amount + area.softness))
+    throw sol::error("setWetArea: values must be finite numbers");
+  return area;
 }
 
 NavArea luaToNavArea(const sol::table &table) {
@@ -444,6 +460,9 @@ void LuaBindings::bindEntity() {
       "setRefraction", [](GameEntity &e, float refraction, Optional<sol::object> part) {
         onPart(part, -1, [&](const auto &p) { return e.setRefraction(refraction, p); });
       },
+      "setSoftEdge", [](GameEntity &e, float meters, Optional<sol::object> part) {
+        onPart(part, -1, [&](const auto &p) { return e.setSoftEdge(meters, p); });
+      },
 
       // Collision boxes: fitCollision(fit, isStatic) sizes its box to its model; isTouching(other) tests it against another's
       "fitCollision", [](GameEntity &e, Optional<float> fit, Optional<bool> isStatic) {
@@ -534,6 +553,10 @@ void LuaBindings::bindEntity() {
       "removeNavLink", &GameEntity::removeNavLink,
       "setNavArea", [](GameEntity &e, const sol::table &options) { e.setNavArea(luaToNavArea(options)); },
       "removeNavArea", &GameEntity::removeNavArea,
+      "setWetArea", [](GameEntity &e, Optional<sol::table> options) {
+        e.setWetArea(options ? luaToWetArea(*options) : WetArea());
+      },
+      "removeWetArea", &GameEntity::removeWetArea,
       "navLink", [](const GameEntity &e) {
         const GameEntity link = e.navLink();
         return link.valid() ? std::optional<GameEntity>(link) : std::nullopt;

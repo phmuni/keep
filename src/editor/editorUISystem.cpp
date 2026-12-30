@@ -8,6 +8,7 @@
 #include "components/script.h"
 #include "components/terrain.h"
 #include "components/transform.h"
+#include "components/wetArea.h"
 #include "editor/editorShared.h"
 #include "editor/keepStyle.h"
 #include "editor/sceneFiles.h"
@@ -483,6 +484,8 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
     if (componentManager.has<NavArea>(selectedEntity))
       drawNavAreas(systemManager, componentManager, selectedEntity);
   }
+  if (selectedEntity != -1 && m_viewForEditor && componentManager.has<WetArea>(selectedEntity))
+    drawWetArea(systemManager, componentManager, selectedEntity);
   if (m_showAgents)
     drawAgents(engine, systemManager);
   if (m_showStreaming)

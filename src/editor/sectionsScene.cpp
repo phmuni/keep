@@ -9,6 +9,7 @@
 #include "components/reverbZone.h"
 #include "components/skybox.h"
 #include "components/trail.h"
+#include "components/wetArea.h"
 #include "editor/editorShared.h"
 #include "engine/engine.h"
 #include "foundation/config.h"
@@ -232,6 +233,17 @@ void ComponentSections::draw(AudioSource &src, Engine &engine, Entity entity, SD
     ImGui::DragFloat("Max distance##audio", &src.maxDistance, 0.5f, src.minDistance, 1000.0f);
     ImGui::DragFloat("Rolloff##audio", &src.rolloff, 0.05f, 0.0f, 10.0f);
   }
+}
+
+void ComponentSections::draw(WetArea &area) {
+  ImGui::Checkbox("Enabled##wetarea", &area.enabled);
+  ImGui::DragFloat3("Size##wetarea", &area.size.x, 0.05f, 0.01f, 10000.0f, "%.2f");
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Across the ellipsoid around the entity, which turns and scales with it. What is inside is wet.");
+  ImGui::SliderFloat("Amount##wetarea", &area.amount, 0.0f, 1.0f, "%.2f");
+  ImGui::SliderFloat("Softness##wetarea", &area.softness, 0.0f, 1.0f, "%.2f");
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("How much of the way out from the middle it dries over");
 }
 
 void ComponentSections::draw(ReverbZone &zone, Engine &engine) {

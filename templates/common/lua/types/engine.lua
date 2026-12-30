@@ -377,7 +377,7 @@ function Entity:addTrail() end
 function Entity:removeTrail() end
 
 ---Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator",
----"Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "HandGrip", "Hurtboxes", "Ragdoll", "SpringBones", "NavAgent", "NavLink", "NavArea", "Behavior", "Parent" or "Hidden", or a game component
+---"Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "HandGrip", "Hurtboxes", "Ragdoll", "SpringBones", "NavAgent", "NavLink", "NavArea", "WetArea", "Behavior", "Parent" or "Hidden", or a game component
 ---registered in C++ (by the name it was registered with).
 ---@param component string
 ---@return boolean
@@ -495,6 +495,12 @@ function Entity:setScreenReflections(enabled, part) end
 ---@param refraction number
 ---@param part? integer|string Submesh index or part name; omit for every part
 function Entity:setRefraction(refraction, part) end
+
+---Makes water end softly on what stands in it: a transparent part (material alpha "blend") lets what is less than
+---`meters` under its surface show, more the shallower it is (0 to 100; 0, the default: it ends in a line)
+---@param meters number
+---@param part? integer|string
+function Entity:setSoftEdge(meters, part) end
 
 ---Sets how deep a "height" texture makes the surface look, in texture coordinates (0 to 0.2, default 0.02; 0 turns it
 ---off). Standard shader only: not on parts with a custom shader or an alpha cutout.
@@ -792,6 +798,21 @@ function Entity:setNavArea(options) end
 
 ---Takes its area off: the ground is plain again.
 function Entity:removeNavArea() end
+
+---@class WetAreaOptions
+---@field size? vec3 Across the ellipsoid, in the entity's own space, with the entity in its middle (default vec3(3, 1, 3))
+---@field amount? number How wet it is, 0 (dry) to 1 (default 1)
+---@field softness? number How much of the way out from the middle it dries over, 0 (it ends in a line) to 1 (default 0.6)
+---@field enabled? boolean Off: as if it were not there (default true)
+
+---Makes what is in an ellipsoid around this entity wet, replacing the area it has: darker and smoother, so that it
+---shines and, with screen-space reflections, mirrors what is around. Models, characters and terrain; not grass blades,
+---transparent surfaces or particles.
+---@param options? WetAreaOptions
+function Entity:setWetArea(options) end
+
+---Takes its wet area off.
+function Entity:removeWetArea() end
 
 ---The link this NavAgent is crossing now (from onNavLink's "start" to its "end"), or the ladder it climbs, or nil.
 ---@return Entity?

@@ -236,8 +236,13 @@ void RenderSystem::Frame::drawScene(const shaders::FrameData &data, uint64_t pas
     PostProcess &post = renderer.postProcess();
     over.opaqueColor = post.interruptScene();
     over.opaqueDepth = system.m_depthPrepass.depth();
+    over.reflectsLastFrame = 0;
     ++system.m_opaqueCopyCount;
     post.resumeScene();
+  } else if (softEdgeSeen && prepassRan) {
+    over.opaqueDepth = system.m_depthPrepass.depth();
+    if (stillWaterSeen)
+      over.opaqueColor = data.opaqueColor;
   }
   const uint64_t overPass = gpu::allocateValue(over);
   drawTransparent(softDraws, overPass, true);
@@ -429,6 +434,14 @@ bool RenderSystem::Frame::wantsRefraction(uint32_t handle) {
   return material.getRefraction() > 0.0f || (custom && custom->code.usesRefraction);
 }
 
+// Still water with a soft edge blends as it is and reflects the last frame's picture, as mirrors do: a copy of this
+// frame's, in the middle of its pass, costs far more
+bool RenderSystem::Frame::isStillWater(uint32_t handle) {
+  const Material &material = resourceSystem.getMaterial(handle);
+  return material.getSoftEdge() > 0.0f && material.getSurface() == 0 && !wantsRefraction(handle) &&
+         material.getRoughness() <= Material::kMirrorRoughness;
+}
+
 bool RenderSystem::Frame::wantsReflections(uint32_t handle) {
   if (!ssrWanted)
     return false;
@@ -443,7 +456,7 @@ void RenderSystem::Frame::gatherTransparent() {
   softDraws.clear();
   transparentDraws.clear();
   transparentInstances.clear();
-  opaqueCopyWanted = refractionWanted = false;
+  opaqueCopyWanted = refractionWanted = softEdgeSeen = stillWaterSeen = false;
   for (const SceneModel &placed : system.m_models) {
     const Model &model = *placed.model;
     const Mesh &mesh = *placed.mesh;
@@ -481,8 +494,11 @@ void RenderSystem::Frame::gatherTransparent() {
           draw.part.indexCount = count;
           draws.push_back(draw);
           if (!capture) {
+            softEdgeSeen = softEdgeSeen || resourceSystem.getMaterial(material).getSoftEdge() > 0.0f;
             refractionWanted = refractionWanted || wantsRefraction(material);
-            opaqueCopyWanted = opaqueCopyWanted || refractionWanted || wantsReflections(material);
+            const bool still = isStillWater(material);
+            stillWaterSeen = stillWaterSeen || still;
+            opaqueCopyWanted = opaqueCopyWanted || refractionWanted || (!still && wantsReflections(material));
           }
         });
   }

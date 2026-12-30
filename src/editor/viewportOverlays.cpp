@@ -17,6 +17,7 @@
 #include "components/ragdoll.h"
 #include "components/reverbZone.h"
 #include "components/transform.h"
+#include "components/wetArea.h"
 #include "editor/jointHandles.h"
 #include "engine/engine.h"
 #include "foundation/ecs/componentManager.h"
@@ -604,6 +605,33 @@ void EditorUISystem::drawNavAreas(SystemManager &systemManager, ComponentManager
         drawList->AddLine(fromClip(a), fromClip(b), color, 1.5f);
       }
   });
+}
+
+void EditorUISystem::drawWetArea(SystemManager &systemManager, ComponentManager &componentManager, Entity entity) {
+  auto &cameraSystem = systemManager.getSystem<CameraSystem>();
+  const Camera *camera = cameraSystem.viewCamera();
+  const Transform *transform = componentManager.tryGet<Transform>(entity);
+  if (!camera || !transform)
+    return;
+  const WetArea &area = componentManager.get<WetArea>(entity);
+  const glm::mat4 toClip = cameraSystem.getProjectionMatrix(*camera) * cameraSystem.getViewMatrix(*camera) *
+                           TransformSystem::calculateModelMatrix(*transform);
+  const unsigned color = area.enabled ? IM_COL32(100, 165, 255, 220) : IM_COL32(150, 160, 180, 200);
+  constexpr int kPieces = 48;
+  for (int axis = 0; axis < 3; ++axis) { // a ring around each
+    const auto at = [&](int i) {
+      const float angle = glm::two_pi<float>() * static_cast<float>(i) / kPieces;
+      glm::vec3 side(0.0f);
+      side[(axis + 1) % 3] = std::cos(angle) * 0.5f;
+      side[(axis + 2) % 3] = std::sin(angle) * 0.5f;
+      return toClip * glm::vec4(side * area.size, 1.0f);
+    };
+    for (int i = 0; i < kPieces; ++i) {
+      const glm::vec4 a = at(i), b = at(i + 1);
+      if (a.w > 0.05f && b.w > 0.05f)
+        ImGui::GetBackgroundDrawList()->AddLine(fromClip(a), fromClip(b), color, 1.5f);
+    }
+  }
 }
 
 void EditorUISystem::drawAgents(Engine &engine, SystemManager &systemManager) {

@@ -8,6 +8,7 @@
 #include "components/particleEmitter.h"
 #include "components/reverbZone.h"
 #include "components/skybox.h"
+#include "components/wetArea.h"
 #include "describe.h"
 #include "editor/viewportMarkers.h"
 #include "engine/engine.h"
@@ -50,6 +51,9 @@ TEST_CASE(markers_are_of_what_has_no_model) {
   components.addInPlace<ReverbZone>(hall.id());
   CHECK(kindOf(radio) == MarkerKind::Sound);
   CHECK(kindOf(hall) == MarkerKind::ReverbZone);
+  GameEntity leak = engine.create("Leak", Desc());
+  leak.setWetArea({});
+  CHECK(kindOf(leak) == MarkerKind::WetArea);
 
   // A click on a model gets it, or the parents of it: none
   GameEntity box = engine.create("Box", Desc("box")), holder = engine.create("Holder", Desc());

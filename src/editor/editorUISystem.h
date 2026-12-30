@@ -556,6 +556,8 @@ private:
   void renderOffsetGizmo(SystemManager &systemManager, ComponentManager &componentManager, OffsetHandle handle);
   // Every NavLink, or only the one on `only` (the selection) when it is not -1
   void drawNavLinks(Engine &engine, SystemManager &systemManager, ComponentManager &componentManager, Entity only);
+  // Where the wet area of an entity ends
+  void drawWetArea(SystemManager &systemManager, ComponentManager &componentManager, Entity entity);
   // Every NavArea's box, or only that one's
   void drawNavAreas(SystemManager &systemManager, ComponentManager &componentManager, Entity only);
   bool renderNavLinkSection(Engine &engine, ComponentManager &componentManager); // true when it removed the component

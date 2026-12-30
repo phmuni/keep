@@ -132,7 +132,7 @@ Takes its trail off, ribbon and all.
 
 ### `Entity:has(component)`
 
-Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator", "Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "HandGrip", "Hurtboxes", "Ragdoll", "SpringBones", "NavAgent", "NavLink", "NavArea", "Behavior", "Parent" or "Hidden", or a game component registered in C++ (by the name it was registered with).
+Whether it has an engine component: "Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator", "Script", "Transform", "AudioSource", "ReverbZone", "Skybox", "Cubemap", "LightProbeVolume", "Lightmap", "Decal", "Collision", "ParticleEmitter", "Trail", "Hitbox", "HandGrip", "Hurtboxes", "Ragdoll", "SpringBones", "NavAgent", "NavLink", "NavArea", "WetArea", "Behavior", "Parent" or "Hidden", or a game component registered in C++ (by the name it was registered with).
 
 | Argument | Type | |
 | --- | --- | --- |
@@ -321,6 +321,15 @@ Sets the refraction strength (0 to 1, default 0) on a transparent part; bends wh
 | --- | --- | --- |
 | `refraction` | `number` |  |
 | `part` | `integer\|string` (optional) | Submesh index or part name; omit for every part |
+
+### `Entity:setSoftEdge(meters, part)`
+
+Makes water end softly on what stands in it: a transparent part (material alpha "blend") lets what is less than `meters` under its surface show, more the shallower it is (0 to 100; 0, the default: it ends in a line)
+
+| Argument | Type | |
+| --- | --- | --- |
+| `meters` | `number` |  |
+| `part` | `integer\|string` (optional) |  |
 
 ### `Entity:setHeightScale(scale, part)`
 
@@ -764,6 +773,27 @@ Makes the walkable ground in a box around this entity cost more to walk on, or l
 ### `Entity:removeNavArea()`
 
 Takes its area off: the ground is plain again.
+
+### WetAreaOptions
+
+| Field | Type | |
+| --- | --- | --- |
+| `size` | `vec3` (optional) | Across the ellipsoid, in the entity's own space, with the entity in its middle (default vec3(3, 1, 3)) |
+| `amount` | `number` (optional) | How wet it is, 0 (dry) to 1 (default 1) |
+| `softness` | `number` (optional) | How much of the way out from the middle it dries over, 0 (it ends in a line) to 1 (default 0.6) |
+| `enabled` | `boolean` (optional) | Off: as if it were not there (default true) |
+
+### `Entity:setWetArea(options)`
+
+Makes what is in an ellipsoid around this entity wet, replacing the area it has: darker and smoother, so that it shines and, with screen-space reflections, mirrors what is around. Models, characters and terrain; not grass blades, transparent surfaces or particles.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `options` | `WetAreaOptions` (optional) |  |
+
+### `Entity:removeWetArea()`
+
+Takes its wet area off.
 
 ### `Entity:navLink()`
 

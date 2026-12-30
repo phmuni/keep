@@ -673,6 +673,7 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
   if (systemManager.hasSystem<ParticleSystem>())
     systemManager.getSystem<ParticleSystem>().loadTextures(systemManager.getSystem<ResourceSystem>());
   m_lightProbes.updateFlickers(componentManager, m_shaderTime);
+  m_wetAreas.gather(componentManager);
   m_lightmaps.updateFlickers(componentManager, m_shaderTime);
   systemManager.getSystem<LightSystem>().setTime(m_shaderTime);
   systemManager.getSystem<LightSystem>().setLightmaps(m_lightmaps.empty() ? nullptr : &m_lightmaps);

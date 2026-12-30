@@ -9,6 +9,7 @@
 #include "components/parent.h"
 #include "components/prefabInstance.h"
 #include "components/saveId.h"
+#include "components/wetArea.h"
 #include "foundation/config.h"
 #include "foundation/ecs/componentRegistry.h"
 #include "foundation/engineName.h"
@@ -656,6 +657,7 @@ void SceneSerializer::registerBuiltIns() {
   registerComponent<NavAgent>("NavAgent");
   registerComponent<NavLink>("NavLink");
   registerComponent<NavArea>("NavArea");
+  registerComponent<WetArea>("WetArea");
   registerComponent<Behavior>("Behavior");
   registerComponent<Animator>("Animator");
   registerComponent<AnimationStateMachine>("AnimationStateMachine");
@@ -824,6 +826,8 @@ std::optional<SceneSerializer::json> SceneSerializer::saveModel(Entity entity) c
         part["screenReflections"] = now.screenReflections();
       if (now.getRefraction() > 0.0f || before.getRefraction() > 0.0f)
         part["refraction"] = now.getRefraction();
+      if (now.getSoftEdge() > 0.0f || before.getSoftEdge() > 0.0f)
+        part["softEdge"] = now.getSoftEdge();
       if (now.getHeightScale() != before.getHeightScale())
         part["heightScale"] = now.getHeightScale();
       if (now.getShaderPath() != before.getShaderPath() || !sameShaderParams(now, before)) {
@@ -922,8 +926,10 @@ void SceneSerializer::loadModel(Entity entity, const json &data) {
       resources.setHeightScale(entity, index, part["heightScale"].get<float>());
     if (part.contains("refraction") && part["refraction"].is_number())
       resources.setRefraction(entity, index, part["refraction"].get<float>());
+    if (part.contains("softEdge") && part["softEdge"].is_number())
+      resources.setSoftEdge(entity, index, part["softEdge"].get<float>());
     // Scenes saved before PBR have the Blinn-Phong exponent; "roughness" wins when both are there
-    else if (part.contains("shininess"))
+    if (part.contains("shininess") && !part.contains("roughness"))
       resources.setRoughness(entity, index, std::sqrt(2.0f / (std::max(part["shininess"].get<float>(), 0.0f) + 2.0f)));
     // The shader before its values; a shader that does not compile still keeps its path and values (see
     // ResourceSystem::setMaterialShader), so the scene saves again as it was

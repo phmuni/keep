@@ -38,6 +38,7 @@
 #include "components/terrain.h"
 #include "components/trail.h"
 #include "components/transform.h"
+#include "components/wetArea.h"
 #include "foundation/logger.h"
 #include <algorithm>
 #include <cstdio>
@@ -365,6 +366,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(NavLinkType,
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(NavLink, type, to, bidirectional, radius, jumpHeight, ledge, duration,
                                                 manual, enabled)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(NavArea, size, cost, enabled)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(WetArea, size, amount, softness, enabled)
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GravityLens, schwarzschildRadius, maxMagnification)
 

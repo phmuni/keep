@@ -219,6 +219,9 @@ private:
   bool mirrorsSeen = false;      // an opaque one traces its own reflections (Material::isMirror)
   bool opaqueCopyWanted = false; // one of them reflects or refracts what is behind it
   bool refractionWanted = false;
+  bool softEdgeSeen = false;   // one of them asks how deep what is under it is (Material::getSoftEdge)
+  bool stillWaterSeen = false; // and reflects the last frame
+  bool isStillWater(uint32_t material);
   void gatherTransparent();
   bool wantsRefraction(uint32_t material);
   bool wantsReflections(uint32_t material); // in screen space

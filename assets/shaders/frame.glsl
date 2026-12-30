@@ -72,6 +72,12 @@ layout(buffer_reference, scalar) readonly buffer LightList { LightData at[]; };
 layout(buffer_reference, scalar) buffer LampList { readonly LampData at[]; }; // (so that a function can be given one)
 layout(buffer_reference, scalar) readonly buffer ClusterList { uvec2 at[]; }; // where its lights begin, and how many
 layout(buffer_reference, scalar) readonly buffer IndexList { uint at[]; };    // of the clusters' lights
+struct WetAreaData {
+  vec4 toBall[3]; // the rows of the matrix from the world to a unit ball
+  float amount;
+  float softness; // how much of the way out it dries over
+};
+layout(buffer_reference, scalar) readonly buffer WetList { WetAreaData at[]; };
 layout(buffer_reference, scalar) readonly buffer ProbeList { ProbeData at[]; };
 layout(buffer_reference, scalar) readonly buffer JointList { mat3x4 at[]; }; // the rows of an affine matrix
 
@@ -174,6 +180,13 @@ struct FrameData {
   float near;
   mat4 viewToPreviousClip; // for mirrors: from the camera's space to the last frame's picture
   int reflectionSteps;
+  int reflectsLastFrame; // 1: opaqueColor is the last frame's picture
+
+  // The wet places around, by a grid over the ground (WetAreas, wet.glsl)
+  WetList wetAreas;
+  IndexList wetSquares; // up to four of them, a byte each, 255: none
+  vec2 wetCorner;       // where the grid begins, x and z
+  float wetSquare;      // the length of a square's side; 0: all is dry
 
   vec2 lens; // blurRadius's, for the particles that are drawn over the scene
 };

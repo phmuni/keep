@@ -29,6 +29,7 @@
 #include "components/terrain.h"
 #include "components/trail.h"
 #include "components/transform.h"
+#include "components/wetArea.h"
 #include "engine/engine.h"
 #include "engine/gameProgress.h"
 #include "foundation/logger.h"
@@ -240,6 +241,8 @@ bool GameEntity::has(std::string_view component) const {
     return m_engine->has<NavAgent>(m_id);
   if (component == "NavLink")
     return m_engine->has<NavLink>(m_id);
+  if (component == "WetArea")
+    return m_engine->has<WetArea>(m_id);
   if (component == "NavArea")
     return m_engine->has<NavArea>(m_id);
   if (component == "Behavior")
@@ -532,6 +535,16 @@ void GameEntity::setNavLink(const NavLink &link) {
 void GameEntity::removeNavLink() {
   if (m_engine)
     m_engine->removeComponent<NavLink>(m_id);
+}
+
+void GameEntity::setWetArea(const WetArea &area) {
+  if (m_engine)
+    m_engine->getComponentManager().addInPlace<WetArea>(m_id) = area;
+}
+
+void GameEntity::removeWetArea() {
+  if (m_engine)
+    m_engine->removeComponent<WetArea>(m_id);
 }
 
 void GameEntity::setNavArea(const NavArea &area) {

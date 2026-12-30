@@ -320,6 +320,7 @@ public:
   void setUnlit(Entity entity, int submesh, bool unlit);
   void setScreenReflections(Entity entity, int submesh, bool enabled);
   void setRefraction(Entity entity, int submesh, float refraction);
+  void setSoftEdge(Entity entity, int submesh, float meters);
   // How deep a height map makes the surface look (texture coordinates; clamped to 0..Material::kMaxHeightScale)
   void setHeightScale(Entity entity, int submesh, float scale);
   // The color a diffuse texture is multiplied by (glTF baseColorFactor; alpha multiplies its alpha). A part without a

@@ -655,6 +655,103 @@ TEST_CASE(refraction_of_almost_nothing_looks_like_blending) {
   }
 }
 
+// Water over a slope that comes out of it: with a soft edge it is less and less seen toward the shore, blended or
+// refracting, and as before where it is deeper than that
+TEST_CASE(soft_edge_ends_water_softly) {
+  const std::string dir = testing::tempDir("soft_edge");
+  auto water = std::make_shared<GameEntity>();
+  steps.step(0, [&engine, water]() {
+    engine.setWindowSize(640, 360);
+    engine.setToggle(Toggle::Bloom, false);
+    engine.get<Camera>(engine.find("TestCamera").id()).lookAt(glm::vec3(0.0f, 6.0f, 0.1f), glm::vec3(0.0f));
+    GameEntity shore = engine.create("Shore", Desc("box").at(0, -0.5f, 0).size(12.0f, 0.1f, 12.0f).color(1, 0, 0));
+    shore.setRotation(glm::vec3(0.0f, 0.0f, 15.0f)); // up to the right: out of the water at about x = 1.7
+    shore.setRoughness(1.0f);
+    *water = engine.create("Water", Desc("box").at(0, 0, 0).size(12.0f, 0.001f, 12.0f).color(0, 0, 1));
+    water->setRoughness(1.0f);
+    engine.get<Model>(water->id()).opacity = 0.9f;
+  });
+  const auto shot = [&](const std::string &name, float edge, float refraction) {
+    steps.step(3, [water, edge, refraction]() {
+      water->setSoftEdge(edge);
+      water->setRefraction(refraction);
+    });
+    steps.step(3, [&engine, dir, name]() { engine.captureScreenshot(dir + "/" + name + ".bmp"); });
+  };
+  shot("hard", 0.0f, 0.0f);
+  shot("soft", 0.5f, 0.0f);
+  shot("refracting", 0.5f, 0.0001f);
+  steps.step(1, [dir]() {
+    const Picture hard = readPicture(dir + "/hard.bmp"), soft = readPicture(dir + "/soft.bmp"),
+                  refracting = readPicture(dir + "/refracting.bmp");
+    const auto red = [](const Picture &picture, float x) { return picture.at(x, 0.5f).r; };
+    float shore = 0.5f; // where the water ends
+    while (shore < 0.95f && red(hard, shore) < 100.0f)
+      shore += 1.0f / 640.0f;
+    CHECK(shore > 0.55f && shore < 0.9f);
+    CHECK(red(soft, shore - 0.01f) > red(hard, shore - 0.01f) + 40.0f);
+    CHECK(red(soft, shore - 0.01f) > red(soft, shore - 0.05f) + 20.0f);
+    CHECK_NEAR(soft.at(0.2f, 0.5f), hard.at(0.2f, 0.5f), 3.0f);
+    for (float x = 0.2f; x < shore - 0.02f; x += 0.02f)
+      CHECK_NEAR(refracting.at(x, 0.5f), soft.at(x, 0.5f), 4.0f);
+  });
+}
+
+// Still water with a soft edge reflects the last frame, with no copy of this one; beside what refracts, which needs the
+// copy, it reflects that; and without SSR its edge is as soft
+TEST_CASE(soft_edge_still_water_needs_no_copy) {
+  const std::string dir = testing::tempDir("still_water");
+  auto water = std::make_shared<GameEntity>();
+  auto copies = std::make_shared<uint64_t>(0);
+  steps.step(0, [&engine, water]() {
+    engine.setWindowSize(640, 360);
+    engine.setToggle(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Shadows, false);
+    engine.graphics().setSkyColor(glm::vec3(0.1f, 0.1f, 1.0f));
+    Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
+    camera.lookAt(glm::vec3(0.0f, 1.2f, 6.0f), glm::vec3(0.0f, 0.9f, 0.0f));
+    camera.fov = 60.0f;
+    engine.create("Ground", Desc("box").at(0, -1.0f, -5).size(60, 0.5f, 60).color(0.02f, 0.02f, 0.02f));
+    *water = engine.create("Water", Desc("box").at(0, 0, 0).size(6, 0.01f, 6).color(0.02f, 0.02f, 0.02f));
+    water->setRoughness(0.03f);
+    water->setSoftEdge(0.3f);
+    engine.get<Model>(water->id()).opacity = 0.95f;
+    engine.create("Wall", Desc("box").at(0, 5, -8).size(60, 12, 0.5f).color(0, 1, 0)).setEmission({0, 1, 0}, 1.0f);
+    setSceneSsr(engine, true);
+  });
+  const auto isGreen = [dir](const char *name) {
+    const glm::vec3 color = readPicture(dir + "/" + name + ".bmp").at(0.5f, 0.68f);
+    return color.g > color.b + 10.0f && color.g > color.r + 10.0f;
+  };
+  steps.step(8, [&engine, dir, copies]() {
+    CHECK_EQ(renderOf(engine).opaqueCopyCount(), uint64_t(0));
+    engine.captureScreenshot(dir + "/still.bmp");
+  });
+  steps.step(2, [&engine]() {
+    GameEntity glass = engine.create("Glass", Desc("box").at(2.5f, 1.0f, 2.0f).size(0.5f, 0.5f, 0.05f));
+    engine.get<Model>(glass.id()).opacity = 0.4f;
+    glass.setRefraction(0.3f);
+  });
+  steps.step(4, [&engine, dir, copies]() {
+    CHECK(renderOf(engine).opaqueCopyCount() > 0);
+    engine.captureScreenshot(dir + "/beside.bmp");
+  });
+  steps.step(2, [&engine]() {
+    engine.find("Glass").destroy();
+    setSceneSsr(engine, false);
+  });
+  steps.step(3, [&engine, copies]() { *copies = renderOf(engine).opaqueCopyCount(); });
+  steps.step(3, [&engine, dir, copies]() {
+    CHECK_EQ(renderOf(engine).opaqueCopyCount(), *copies);
+    engine.captureScreenshot(dir + "/without.bmp");
+  });
+  steps.step(1, [isGreen]() {
+    CHECK(isGreen("still"));
+    CHECK(isGreen("beside"));
+    CHECK(!isGreen("without"));
+  });
+}
+
 // `#pragma refracts` turns the blending off, not the look: over opaque things a shader gives the picture it gives
 // without it, also where it does not refract after all, and on a model that is see-through itself
 TEST_CASE(refraction_pragma_changes_no_picture) {

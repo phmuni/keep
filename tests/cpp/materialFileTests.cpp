@@ -106,7 +106,7 @@ TEST_CASE(material_file_values_and_writing_one_back) {
                       R"("color":[0.5,0.5,1,0.8],"textures":{"diffuse":")" + kOrm + R"(","occlusion":")" + kOrm +
                       R"("},"metallic":0.1,"roughness":0.6,"occlusionStrength":0.5,)" +
                       R"("emission":{"color":[1,0.5,0],"strength":2},"alpha":"mask","alphaCutoff":0.3,)" +
-                      R"("doubleSided":true,"screenReflections":false,"refraction":0.2})");
+                      R"("doubleSided":true,"screenReflections":false,"refraction":0.2,"softEdge":0.3})");
   GameEntity a = engine.create("A", Desc("box"));
   CHECK(a.setMaterial(file));
   const Material &m = materialOf(engine, a);
@@ -127,6 +127,7 @@ TEST_CASE(material_file_values_and_writing_one_back) {
   CHECK(m.isDoubleSided());
   CHECK(!m.screenReflections());
   CHECK_NEAR(m.getRefraction(), 0.2f, 1e-6f);
+  CHECK_NEAR(m.getSoftEdge(), 0.3f, 1e-6f);
   CHECK(m.getSurface() != 0); // drawn with the file's shader
 
   // Written back and read again: the same material
@@ -152,6 +153,7 @@ TEST_CASE(material_file_values_and_writing_one_back) {
   CHECK(n.isDoubleSided());
   CHECK(!n.screenReflections());
   CHECK_NEAR(n.getRefraction(), m.getRefraction(), 1e-6f);
+  CHECK_NEAR(n.getSoftEdge(), m.getSoftEdge(), 1e-6f);
 
   // A color without a diffuse texture is the color itself
   const std::string plain = dir + "/plain.mat.json";

@@ -87,6 +87,12 @@ struct LightmapData {
   int flickerLayers = 0;
 };
 
+struct WetAreaData {
+  glm::vec4 toBall[3]{}; // the rows of the matrix from the world to a unit ball
+  float amount = 0.0f;
+  float softness = 0.0f;
+};
+
 struct FogData {
   glm::vec3 color{0.0f}; // linear
   int mode = 0;          // 0 none, 1 linear, 2 exponential
@@ -157,6 +163,12 @@ struct FrameData {
   float near = 0.1f;
   glm::mat4 viewToPreviousClip{1.0f};
   int reflectionSteps = 64;
+  int reflectsLastFrame = 0;
+
+  uint64_t wetAreas = 0;   // WetAreaData
+  uint64_t wetSquares = 0; // uint32_t: up to four of them, a byte each, 255: none
+  glm::vec2 wetCorner{0.0f};
+  float wetSquare = 0.0f; // 0: all is dry
 
   glm::vec2 lens{0.0f};
 };
@@ -182,6 +194,7 @@ struct MaterialData {
   float occlusionStrength = 1.0f;
   float heightScale = 0.0f;
   float refraction = 0.0f;
+  float softEdge = 0.0f;
   uint32_t flags = 0;
   gpu::Texture diffuse;
   gpu::Texture normal;

@@ -672,6 +672,12 @@ void EditorUISystem::ModelInspector::drawSurface(int part, const Material &value
   float refraction = values.getRefraction();
   if (ImGui::SliderFloat("Refraction", &refraction, 0.0f, 1.0f))
     editPart(part, [&]() { resources.setRefraction(entity, part, refraction); });
+  float softEdge = values.getSoftEdge();
+  if (ImGui::DragFloat("Soft edge", &softEdge, 0.01f, 0.0f, Material::kMaxSoftEdge, "%.3f m"))
+    editPart(part, [&]() { resources.setSoftEdge(entity, part, softEdge); });
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Water that ends softly: what is less deep than this under a transparent surface shows,\n"
+                      "more the shallower it is. Only where the material blends; 0 turns it off");
   if (textureOf(values, TextureSlot::Height)) {
     float heightScale = values.getHeightScale();
     if (ImGui::SliderFloat("Height scale", &heightScale, 0.0f, Material::kMaxHeightScale, "%.3f"))

@@ -33,6 +33,7 @@
 #include "components/terrain.h"
 #include "components/trail.h"
 #include "components/transform.h"
+#include "components/wetArea.h"
 #include "engine/engine.h"
 #include "foundation/ecs/componentManager.h"
 #include "systems/physics/ragdollSystem.h"
@@ -204,6 +205,12 @@ void EditorUISystem::renderAddComponentMenu(Engine &engine, SystemManager &syste
       compItem("Nav Area", [&] {
         needTransform();
         componentManager.addInPlace<NavArea>(selectedEntity);
+      });
+    }
+    if (!componentManager.has<WetArea>(selectedEntity)) {
+      compItem("Wet Area", [&] {
+        needTransform();
+        componentManager.addInPlace<WetArea>(selectedEntity);
       });
     }
     if (!componentManager.has<Behavior>(selectedEntity)) {

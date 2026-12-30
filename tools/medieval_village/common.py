@@ -149,6 +149,8 @@ class Mesh:
                     used[-1]["occlusionTexture"] = texture(look["arm"])
             if look.get("cutout"):
                 used[-1].update(alphaMode="MASK", alphaCutoff=look["cutout"])
+            if look.get("opacity", 1) < 1:
+                used[-1]["alphaMode"] = "BLEND"
             if look.get("emission"):
                 used[-1].update(emissiveFactor=list(look["emission"]), extensions={
                     "KHR_materials_emissive_strength": {"emissiveStrength": look["strength"]}})

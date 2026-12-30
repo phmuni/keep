@@ -29,6 +29,7 @@
 #include "components/terrain.h"
 #include "components/trail.h"
 #include "components/transform.h"
+#include "components/wetArea.h"
 #include "describe.h"
 #include "editor/editorUISystem.h"
 #include "editorWidgets.h"
@@ -81,6 +82,7 @@ Labels componentsOf(Engine &engine, Entity entity) {
   note("Nav Link", components.has<NavLink>(entity));
   note("Script", components.has<Script>(entity));
   note("Audio Source", components.has<AudioSource>(entity));
+  note("Wet Area", components.has<WetArea>(entity));
   note("Reverb Zone", components.has<ReverbZone>(entity));
   note("Animator", components.has<Animator>(entity));
   note("Spring Bones", components.has<SpringBones>(entity));

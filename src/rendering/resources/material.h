@@ -75,6 +75,9 @@ public:
   }
   bool screenReflections() const { return m_screenReflections; }
   float getRefraction() const { return m_refraction; }
+  // Of a transparent surface, in meters: what is less deep under it shows, more the shallower; 0: it ends in a line
+  float getSoftEdge() const { return m_softEdge; }
+  static constexpr float kMaxSoftEdge = 100.0f;
 
   // Calls visit(texture) with every texture it draws with, defaults included
   template <typename Visit> void forEachTexture(Visit visit) const {
@@ -119,6 +122,7 @@ public:
   void setRefraction(float refraction) {
     m_refraction = std::isfinite(refraction) ? std::clamp(refraction, 0.0f, 1.0f) : 0.0f;
   }
+  void setSoftEdge(float meters) { m_softEdge = std::isfinite(meters) ? std::clamp(meters, 0.0f, kMaxSoftEdge) : 0.0f; }
 
   // The material file (assets/materials/*.mat.json) this material is, or was copied from when one entity changed it
   // (see ResourceSystem::loadMaterialFile); "" for a material from a model file. Copies keep it.
@@ -159,6 +163,7 @@ private:
   bool m_unlit = false;
   bool m_screenReflections = true;
   float m_refraction = 0.0f;
+  float m_softEdge = 0.0f;
   std::string m_shaderPath;
   std::string m_sourceFile;
   bool m_shaderBlend = false;

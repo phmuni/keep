@@ -8,6 +8,7 @@ Materials, custom shaders, the shader graph, decals. Part of the [documentation]
 - [Custom surface shaders](#custom-surface-shaders)
 - [Shader graph](#shader-graph)
 - [Shader compilation and the shader cache](#shader-compilation-and-the-shader-cache)
+- [Wet areas](#wet-areas)
 - [Decals](#decals)
 
 ## Material & Resource Management
@@ -93,7 +94,7 @@ A material file (`assets/materials/*.mat.json`) holds a shader with its values, 
 }
 ```
 
-`textures` also takes `height`, with `heightScale` (see Height maps). Every key is optional. `color` tints the diffuse texture, or is the color itself without one; `alpha` is `opaque`, `mask` (with `alphaCutoff`) or `blend`; `unlit`, `screenReflections` and `refraction` are as on a part. A value of the wrong type is a warning and keeps its default.
+`textures` also takes `height`, with `heightScale` (see Height maps). Every key is optional. `color` tints the diffuse texture, or is the color itself without one; `alpha` is `opaque`, `mask` (with `alphaCutoff`) or `blend`; `unlit`, `screenReflections`, `refraction` and `softEdge` are as on a part. A value of the wrong type is a warning and keeps its default.
 
 - **Sharing.** `entity:setMaterial("materials/brick.mat.json", part)` (C++ `GameEntity::setMaterial`; no part: every part) gives the part the file's material, and `""` gives back the model file's own. Changing that part afterwards from a script (`setColor`, `setShader`...) gives the entity a copy of its own, which still remembers the file (`entity:material(part)`).
 - **Scenes.** A part stores `"material"` and only what that entity changed on top of the file, so editing the file changes every scene using it.
@@ -214,6 +215,23 @@ includes and the compiler's version), so the next start skips that. What the gra
 (`bin/cache/pipelines.bin`, which starts over past 64 MB). Entries not used for 30 days are removed, and the cache stays
 under 64 MB.
 `--no-shader-cache` compiles every shader again.
+
+## Wet areas
+
+A `WetArea` component makes what is in an ellipsoid around its entity wet: darker, as water fills what is porous, and
+smoother, so that it shines and, with [screen-space reflections](lighting.md#screen-space-reflections-and-refraction),
+mirrors what is around. Beside a puddle, under a leak, on a shore, or over a whole street after rain. Add Component > Wet
+Area, or:
+
+```lua
+engine.create("Leak", { position = vec3(0, 0, 0) }):setWetArea{ size = vec3(3, 1, 3), amount = 0.8, softness = 0.6 }
+```
+
+`amount` is how wet it is (0 to 1), `softness` how much of the way out from the middle it dries over. Models, characters and
+terrain get wet as they are in it; grass blades, particles and transparent or unlit surfaces do not. Where some overlap, the wettest
+counts. The nearest 255 to the camera show, up to 128 m away, and over any 4 m of ground the four largest. The wetting itself costs next to
+nothing; what becomes smoother than the scene's SSR `maxRoughness` is traced for reflections too, which does (1 to 2 ms on an
+M5 at 2560x1440 when it fills the view). C++: `GameEntity::setWetArea`, `removeWetArea`.
 
 ## Decals
 

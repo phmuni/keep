@@ -174,7 +174,7 @@ bool hasScript() const;
 
 ### `has`
 
-Whether it has the component: an engine one ("Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision", "ParticleEmitter", "Trail", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "NavArea", "Hitbox", "HandGrip", "Hurtboxes", "Ragdoll", "SpringBones", "Behavior", "Parent") or a game component registered with Engine::registerComponent, by its name
+Whether it has the component: an engine one ("Model", "RigidBody", "CharacterController", "Light", "Camera", "Animator", "AnimationStateMachine", "Script", "Transform", "AudioSource", "Skybox", "Collision", "ParticleEmitter", "Trail", "Hidden", "CameraRig", "Tags", "Joint", "NavAgent", "NavLink", "NavArea", "WetArea", "Hitbox", "HandGrip", "Hurtboxes", "Ragdoll", "SpringBones", "Behavior", "Parent") or a game component registered with Engine::registerComponent, by its name
 
 ```cpp
 bool has(std::string_view component) const;
@@ -292,6 +292,15 @@ void setScreenReflections(bool enabled, int submesh = -1);
 void setScreenReflections(bool enabled, const std::string &part);
 void setRefraction(float refraction, int submesh = -1);
 void setRefraction(float refraction, const std::string &part);
+```
+
+### `setSoftEdge`
+
+Water that ends softly on what stands in it: a transparent part (material alpha "blend") lets what is less than `meters` under its surface show, more the shallower it is (0 to 100; 0, the default: it ends in a line). Its reflections go only at the very edge.
+
+```cpp
+void setSoftEdge(float meters, int submesh = -1);
+void setSoftEdge(float meters, const std::string &part);
 ```
 
 ### `setHeightScale`
@@ -490,6 +499,15 @@ NavLink (components/navLink.h): agents jump, climb or walk from this entity to `
 ```cpp
 void setNavLink(const NavLink &link);
 void removeNavLink();
+```
+
+### `setWetArea`, `removeWetArea`
+
+WetArea (components/wetArea.h): what is in an ellipsoid around this entity is darker and shines, as after rain; setWetArea adds or replaces it
+
+```cpp
+void setWetArea(const WetArea &area);
+void removeWetArea();
 ```
 
 ### `setNavArea`, `removeNavArea`, `navLink`, `finishNavLink`

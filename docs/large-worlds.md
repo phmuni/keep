@@ -32,8 +32,8 @@ engine.camera().setShadowDistance(200);  // how far the sun's shadows go, 80 by 
 
 ### Holes
 
-View > Terrain > Sculpt > **Hole** opens the ground where you drag, for the way into a cave, a crypt or a well; Shift
-closes it. Everything takes it as open: characters, objects, rays and the camera go through, the sun shines in, light
+View > Terrain > Sculpt > **Hole** opens the ground where you drag, for the way into a cave, a crypt or a well; **Fill
+hole**, or Shift with Hole, closes it. Everything takes it as open: characters, objects, rays and the camera go through, the sun shines in, light
 bakes see it, agents walk around it (or through it, down a stair), and grass and decals stop at its edge.
 `engine.terrainHeight` and `engine.terrainLayer` have nothing to give inside.
 
