@@ -183,6 +183,9 @@ Skinned models, see-through ones, and ones with a custom shader or a hidden part
 detail off. Their shadows are still the mesh's. Long thin parts (antennas, wings edge-on) are what the pictures show worst:
 say No for a model where it can be seen.
 
+No picture shows a model from below, so one whose underside is a good part of what the camera sees (a crate on a ledge
+overhead) is drawn as itself.
+
 ```cpp
 engine.graphics().setImpostors(false);                             // engine.graphics().impostors(): on by default (Lua too)
 engine.get<Model>(id).impostor = ImpostorMode::No;

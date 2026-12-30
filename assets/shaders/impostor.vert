@@ -25,10 +25,18 @@ void main() {
   vec3 upper = vec3(direction.x, max(direction.y, 0.0), direction.z);
   upper /= max(abs(upper.x) + upper.y + abs(upper.z), 1e-6);
   const vec2 place = (vec2(upper.x + upper.z, upper.x - upper.z) * 0.5 + 0.5) * LAST;
-  const vec2 cell = min(floor(place), vec2(LAST - 1.0)), part = place - cell;
-  vViews[0] = viewAt(cell);
-  vViews[1] = viewAt(cell + (part.x > part.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0)));
-  vViews[2] = viewAt(cell + 1.0);
+  const vec2 cell = min(floor(place), vec2(LAST - 1.0));
+  vec2 part = place - cell;
+  // Each square of the map is halved along the way from its middle to its corner. The other way, the halves at two of
+  // the corners would be of three pictures from the horizon, and nothing would show the top of a model seen from a
+  // little above it.
+  const bool mirrored = (cell.x * 2.0 + 1.0 - LAST) * (cell.y * 2.0 + 1.0 - LAST) < 0.0;
+  const vec2 start = mirrored ? vec2(1.0, 0.0) : vec2(0.0), way = mirrored ? vec2(-1.0, 1.0) : vec2(1.0);
+  if (mirrored)
+    part.x = 1.0 - part.x;
+  vViews[0] = viewAt(cell + start);
+  vViews[1] = viewAt(cell + start + way * (part.x > part.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0)));
+  vViews[2] = viewAt(cell + start + way);
   // A picture that hardly shows is left out, as reading one costs the same however little of it there is
   vWeights = max(vec3(1.0 - max(part.x, part.y), abs(part.x - part.y), min(part.x, part.y)) - 0.1, 0.0);
   vWeights /= vWeights.x + vWeights.y + vWeights.z;

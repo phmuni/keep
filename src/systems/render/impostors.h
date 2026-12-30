@@ -49,6 +49,7 @@ public:
     std::vector<uint32_t> materials;
     uint64_t materialHash = 0;
     uint64_t meshRevision = 0;
+    bool solid = false;    // nothing is cut out of it, as leaves are
     bool eligible = false; // what its materials are can be drawn this way
     uint64_t askedFrame = 0, checkedFrame = 0, usedFrame = 0;
     int triangles = 0;   // that its models would add up to, of those asked for in askedFrame

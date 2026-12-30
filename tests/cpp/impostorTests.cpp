@@ -186,6 +186,63 @@ TEST_CASE(impostor_looks_like_the_model_from_every_side) {
   }
 }
 
+// A crate seen from a little above: its top is there, from any side, though most of the pictures blended are taken
+// level with it and do not show it. From below, where none shows what is seen, it is drawn as itself.
+TEST_CASE(impostor_of_a_box_has_its_top) {
+  auto crate = std::make_shared<GameEntity>();
+  const std::string dir = testing::tempDir("impostor_box");
+  const auto lookFrom = [&engine](float pitch, float yaw) {
+    const float up = glm::radians(pitch), around = glm::radians(yaw);
+    look(engine, 15.0f * glm::vec3(std::cos(up) * std::sin(around), std::sin(up), std::cos(up) * std::cos(around)),
+         glm::vec3(0.0f));
+    engine.get<Camera>(engine.find("TestCamera").id()).fov = 6.0f; // near on the screen, seen as from afar
+  };
+  steps.step(0, [&engine, crate]() {
+    plainScene(engine);
+    addSun(engine, glm::vec3(-0.4f, -1.0f, -0.5f));
+    engine.graphics().setAmbient(glm::vec3(1.0f), 0.6f);
+    engine.graphics().setLodBias(8.0f);
+    *crate = engine.create("Crate", Desc("box").size(0.95f, 0.4f, 0.5f));
+    modelOf(engine, *crate).impostor = ImpostorMode::Yes;
+  });
+  for (const float pitch : {2.0f, 5.0f, 9.0f, 20.0f})
+    for (const float yaw : {0.0f, 45.0f, 90.0f, 180.0f, 250.0f}) {
+      steps.step(1, [&engine, lookFrom, pitch, yaw]() {
+        lookFrom(pitch, yaw);
+        engine.graphics().setImpostors(true);
+      });
+      steps.step(4, [&engine, crate, dir]() {
+        CHECK(modelOf(engine, *crate).drawnAsImpostor);
+        engine.captureScreenshot(dir + "/on.bmp", 0.0f, false);
+      });
+      steps.step(2, [&engine]() { engine.graphics().setImpostors(false); });
+      steps.step(3, [&engine, dir]() { engine.captureScreenshot(dir + "/off.bmp", 0.0f, false); });
+      steps.step(2, [dir, pitch, yaw]() {
+        const Image on = readImage(dir + "/on.bmp"), off = readImage(dir + "/off.bmp");
+        int whole = 0, lost = 0, extra = 0;
+        for (size_t i = 0; i < on.pixels.size() && i < off.pixels.size(); ++i) {
+          whole += off.inside(i);
+          lost += off.inside(i) && !on.inside(i);
+          extra += on.inside(i) && !off.inside(i);
+        }
+        CHECK(whole > 5000);
+        if (lost * 100 > whole * 6 || extra * 100 > whole * 6)
+          testing::context().fail("from " + std::to_string(pitch) + " up, " + std::to_string(yaw) + " around: of " +
+                                  std::to_string(whole) + " pixels, " + std::to_string(lost) + " lost and " +
+                                  std::to_string(extra) + " extra");
+      });
+    }
+  steps.step(1, [&engine, lookFrom]() {
+    engine.graphics().setImpostors(true);
+    lookFrom(-3.0f, 0.0f);
+  });
+  steps.step(3, [&engine, crate, lookFrom]() {
+    CHECK(modelOf(engine, *crate).drawnAsImpostor); // hardly any of its underside is seen
+    lookFrom(-20.0f, 0.0f);
+  });
+  steps.step(60, [&engine, crate]() { CHECK(!modelOf(engine, *crate).drawnAsImpostor); });
+}
+
 // It is lit where it is, not where its pictures were taken: with the light on the other side, the other side is bright
 TEST_CASE(impostor_is_lit_by_the_scenes_lights) {
   auto ball = std::make_shared<GameEntity>();

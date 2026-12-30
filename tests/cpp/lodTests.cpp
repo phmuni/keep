@@ -353,7 +353,7 @@ TEST_CASE(lod_view_colors_each_model_by_its_level) {
       engine.get<Model>(sphere.id()).impostor = ImpostorMode::No;
     engine.get<Model>(spheres->front().id()).lod = false; // whole: the white one
     engine.create("Box", Desc("box").at(1.5f, -0.8f, -4).size(0.5f));
-    GameEntity picture = engine.create("Picture", Desc(kSphere).at(0, 20, -60).size(8));
+    GameEntity picture = engine.create("Picture", Desc(kSphere).at(30, 0, -60).size(8));
     engine.get<Model>(picture.id()).impostor = ImpostorMode::Yes;
   });
   steps.step(90, [&engine, dir]() { engine.captureScreenshot(dir + "/before.bmp"); });

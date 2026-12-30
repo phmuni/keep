@@ -90,6 +90,24 @@ int RenderSystem::impostorFade(const Model &model) const {
   return std::clamp(static_cast<int>(model.impostorFade * kFadeSteps), 1, kFadeSteps - 1);
 }
 
+namespace {
+// Of what is seen of a model's box from there, how much is its underside: 0 from its height up, and all from far below,
+// where the pictures taken level with it are of no use even for a pole
+float undersideSeen(const SceneModel &placed, const glm::vec3 &from) {
+  const glm::vec3 low = placed.mesh->getBoundsMin(), high = placed.mesh->getBoundsMax();
+  const glm::vec3 eye = glm::vec3(glm::inverse(placed.matrix) * glm::vec4(from, 1.0f)) - (low + high) * 0.5f;
+  if (eye.y >= 0.0f)
+    return 0.0f;
+  constexpr float kLowestView = -0.4f;
+  if (eye.y < kLowestView * glm::length(eye))
+    return 1.0f;
+  const glm::vec3 size = high - low, toEye = glm::abs(eye);
+  const float under = toEye.y * size.x * size.z;
+  const float sides = (toEye.x * size.z + toEye.z * size.x) * size.y;
+  return under / std::max(under + sides, 1e-12f);
+}
+} // namespace
+
 void RenderSystem::updateImpostors(ResourceSystem &resourceSystem, const glm::mat4 &view, const glm::mat4 &projection,
                                    float deltaTime) {
   m_impostors.beginFrame();
@@ -104,8 +122,8 @@ void RenderSystem::updateImpostors(ResourceSystem &resourceSystem, const glm::ma
   // Becoming one or no longer takes this long (see impostorFade); at once when the size is far past the limit (a cut
   // to another view, something new)
   constexpr float kFadeSeconds = 0.5f, kCutBelow = 0.75f, kCutAbove = 1.25f;
-  // A camera this far below one sees what the pictures do not show
-  constexpr float kLowestView = -0.4f;
+  // A camera below one sees its underside, which no picture shows: this much of all that is seen of its box may be that
+  constexpr float kMostUnderside = 0.1f;
 
   for (const SceneModel &placed : m_models) {
     Model &model = *placed.model;
@@ -123,16 +141,12 @@ void RenderSystem::updateImpostors(ResourceSystem &resourceSystem, const glm::ma
     if (!always && (mesh.lodTriangles(0) < kMinImpostorTriangles || m_lightmaps.surfaceOf(placed.entity).w >= 0.0f))
       continue;
     const float distance = glm::length(viewPos - placed.center);
-    if (distance <= placed.radius)
+    if (distance <= placed.radius || std::abs(glm::determinant(glm::mat3(placed.matrix))) < 1e-12f)
       continue;
     const float size = 2.0f * placed.radius * pixelsPerUnit / distance;
-    const bool wanted = size <= limit * (before ? 1.0f : kEnterBelow);
+    const float hysteresis = before ? 1.0f : kEnterBelow;
+    const bool wanted = size <= limit * hysteresis && undersideSeen(placed, viewPos) <= kMostUnderside * hysteresis;
     if (!wanted && (fadeBefore <= 0.0f || size > limit * kCutAbove))
-      continue;
-    if (std::abs(glm::determinant(glm::mat3(placed.matrix))) < 1e-12f)
-      continue;
-    const glm::vec3 eye = glm::vec3(glm::inverse(placed.matrix) * glm::vec4(viewPos, 1.0f)) - mesh.getBoundsCenter();
-    if (eye.y < kLowestView * glm::length(eye))
       continue;
     const Impostors::Atlas *atlas = m_impostors.request(model, resourceSystem, triangles, always);
     if (!atlas)

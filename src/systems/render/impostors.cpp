@@ -151,12 +151,14 @@ Impostors::Atlas &Impostors::atlasOf(const Model &model) {
 void Impostors::check(Atlas &atlas, ResourceSystem &resources) {
   const Mesh &mesh = resources.getMesh(atlas.mesh);
   uint64_t hash = 1;
+  bool solid = true;
   bool eligible = mesh.isLoaded() && !mesh.isSkinned() && mesh.getIndexCount() > 0;
   const size_t parts = mesh.getSubmeshes().size();
   for (size_t part = 0; part < parts; ++part) {
     const uint32_t handle = part < atlas.materials.size() ? atlas.materials[part] : 0;
     const Material &material = resources.getMaterial(handle);
     hashIn(hash, hashOf(material));
+    solid = solid && material.getAlphaMode() == AlphaMode::Opaque;
     eligible = eligible && material.getAlphaMode() != AlphaMode::Blend && !material.isUnlit() &&
                material.getShaderPath().empty();
   }
@@ -166,6 +168,7 @@ void Impostors::check(Atlas &atlas, ResourceSystem &resources) {
     atlas.meshRevision = mesh.revision();
   }
   atlas.eligible = eligible;
+  atlas.solid = solid;
 }
 
 const Impostors::Atlas *Impostors::request(const Model &model, ResourceSystem &resources, int triangles, bool always) {
@@ -428,6 +431,7 @@ void Impostors::describe(const Atlas &atlas, shaders::Draw &draw) {
   material.metallic = atlas.metallic;
   material.roughness = atlas.roughness;
   material.occlusionStrength = atlas.occlusion;
+  material.flags = atlas.solid ? shaders::kSolid : 0;
   draw.material = gpu::allocateValue(material);
   draw.extra = gpu::allocateValue(shaders::ImpostorBox{atlas.center, atlas.extent});
 }

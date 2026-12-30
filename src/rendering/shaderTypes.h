@@ -169,7 +169,8 @@ struct Instance {
   glm::vec4 lightmap{0.0f, 0.0f, 0.0f, -1.0f}; // where its lightmap is (Lightmaps::surfaceOf), w -1 for none
 };
 
-constexpr uint32_t kHasNormalMap = 1, kDoubleSided = 2, kUnlit = 4, kNoScreenReflections = 8;
+constexpr uint32_t kHasNormalMap = 1, kDoubleSided = 2, kUnlit = 4, kNoScreenReflections = 8,
+                   kSolid = 16; // (kSolid: of an impostor, nothing is cut out of it)
 
 struct MaterialData {
   glm::vec4 baseColor{1.0f};

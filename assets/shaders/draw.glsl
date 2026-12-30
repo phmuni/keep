@@ -18,7 +18,7 @@ struct Instance {
   vec4 lightmap;  // its place in the page (offset, scale) and which: lightmap * 4096 + first layer, -1: none
 };
 
-const uint HAS_NORMAL_MAP = 1u, DOUBLE_SIDED = 2u, UNLIT = 4u, NO_SCREEN_REFLECTIONS = 8u;
+const uint HAS_NORMAL_MAP = 1u, DOUBLE_SIDED = 2u, UNLIT = 4u, NO_SCREEN_REFLECTIONS = 8u, SOLID = 16u;
 
 struct MaterialData {
   vec4 baseColor; // times the texture's; authored, as the texture is
