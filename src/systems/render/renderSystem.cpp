@@ -12,6 +12,7 @@
 #include "rendering/lightBaker.h"
 #include "rendering/resources/material.h"
 #include "rendering/resources/mesh.h"
+#include "rendering/resources/textureUploader.h"
 #include "systems/render/lightSystem.h"
 #include "systems/render/particleSystem.h"
 #include "systems/render/renderFrame.h"
@@ -125,6 +126,11 @@ void RenderSystem::updateImpostors(ResourceSystem &resourceSystem, const glm::ma
   constexpr float kFadeSeconds = 0.5f, kCutMove = 0.15f, kCutAbove = 1.25f;
   const float moved = m_impostorEye ? glm::length(viewPos - *m_impostorEye) : 0.0f;
   m_impostorEye = viewPos;
+  if (TextureUploader::pendingCount() > 0)
+    m_framesOpen = 0;
+  const bool opening = m_framesOpen < kOpeningFrames;
+  if (opening)
+    ++m_framesOpen;
   // A camera below one sees its underside, which no picture shows: this much of all that is seen of its box may be that
   constexpr float kMostUnderside = 0.1f;
 
@@ -158,7 +164,9 @@ void RenderSystem::updateImpostors(ResourceSystem &resourceSystem, const glm::ma
       continue;
     const Impostors::Atlas *atlas = m_impostors.request(model, resourceSystem, triangles, always);
     if (!atlas) {
-      model.impostorFade = std::min(fadeBefore + deltaTime / kFadeSeconds, 0.0f); // new for that long
+      // New for that long, from when the scene is open
+      model.impostorFade =
+          opening && fadeBefore < 0.0f ? fadeBefore : std::min(fadeBefore + deltaTime / kFadeSeconds, 0.0f);
       continue;
     }
     model.drawnAsImpostor = wanted;

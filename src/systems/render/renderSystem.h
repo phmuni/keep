@@ -277,6 +277,8 @@ public:
   static constexpr uint32_t kMinImpostorTriangles = 128; // a mesh this cheap is drawn as it is
   void setImpostors(bool enabled) { m_impostorsEnabled = enabled; }
   bool impostorsEnabled() const { return m_impostorsEnabled; }
+  // A scene or an area came: its models become impostors at once when their pictures are there (see kOpeningFrames)
+  void expectNewImpostors() { m_framesOpen = 0; }
   // Models that were drawn as one in the last frame, and the kinds of model that have pictures
   int impostorCount() const { return static_cast<int>(m_impostorModels.size()); }
   int impostorAtlases() const { return m_impostors.atlasCount(); }
@@ -451,7 +453,11 @@ private:
   };
   static constexpr int kFadeSteps = 32;        // what is at the same step is drawn together
   std::vector<ImpostorModel> m_impostorModels; // this frame's
-  std::optional<glm::vec3> m_impostorEye;      // where the camera was in the last frame
+  // The pictures of a scene that opens are taken once its textures are there, over as many frames as this at most. What
+  // came with it does not fade into them: a whole forest would be drawn twice meanwhile, right when the game starts.
+  static constexpr int kOpeningFrames = 120;
+  int m_framesOpen = 0;                   // since a scene came and its textures were there
+  std::optional<glm::vec3> m_impostorEye; // where the camera was in the last frame
   // Which models the frame draws as impostors (Model::drawnAsImpostor), and the pictures of those that ask for them
   void updateImpostors(ResourceSystem &resourceSystem, const glm::mat4 &view, const glm::mat4 &projection,
                        float deltaTime);

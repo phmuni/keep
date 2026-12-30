@@ -712,6 +712,8 @@ void Engine::render() {
     // baked light of what it brought starting in the one after
     const bool spread = !m_deterministic && m_lastLoadStreamed && !isHoldingForAreas();
     renderSystem.setSpreadWork(spread, !m_deterministic, spread && m_sceneCame);
+    if (m_sceneCame)
+      renderSystem.expectNewImpostors();
     m_sceneCame = false;
     preview.place(); // for the picture alone: what is edited and saved stays where the scene has it
     renderSystem.renderPipeline(m_systemManager, m_componentManager);

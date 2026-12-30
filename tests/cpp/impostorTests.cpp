@@ -441,13 +441,13 @@ TEST_CASE(impostor_auto_waits_for_enough_triangles) {
       engine.removeComponent<Hidden>(engine.find("Ball" + std::to_string(i)).id());
     setMaterial(engine, engine.find("Ball1"), leaves);
   });
-  steps.step(40, [&engine]() {
+  steps.step(170, [&engine]() {
     CHECK_EQ(renderOf(engine).impostorCount(), 0); // two of leaves, and 198 solid ones
     const uint32_t leaves = modelOf(engine, engine.find("Ball0")).materialHandles[0];
     for (int i = 0; i < 200; ++i)
       setMaterial(engine, engine.find("Ball" + std::to_string(i)), leaves);
   });
-  steps.step(8, [&engine]() { // seen as themselves for long: they fade
+  steps.step(8, [&engine]() { // seen as themselves long after they came: they fade
     const float fade = modelOf(engine, engine.find("Ball5")).impostorFade;
     CHECK(fade > 0.0f && fade < 0.8f);
   });
@@ -477,6 +477,23 @@ TEST_CASE(impostor_choice_and_view_distance_are_saved_with_the_scene) {
     engine.camera().setViewDistance(-5.0f); // ignored
     CHECK_NEAR(engine.camera().viewDistance(), 750.0f, 1e-3f);
   });
+}
+
+// While a scene opens its pictures are still to come: what came with it changes at once when they do, instead of a
+// whole forest being drawn twice as the game starts
+TEST_CASE(impostor_of_a_scene_that_opens_does_not_fade) {
+  auto ball = std::make_shared<GameEntity>();
+  steps.step(0, [&engine, ball]() {
+    plainScene(engine);
+    renderOf(engine).expectNewImpostors();
+    *ball = engine.create("Ball", Desc(kSphere));
+    engine.get<Transform>(ball->id()).position = glm::vec3(0, 0, -distanceForPixels(engine, *ball, 50.0f));
+  });
+  steps.step(60, [&engine, ball]() { // drawn as itself for longer than a fade
+    CHECK(modelOf(engine, *ball).impostorFade < 0.0f);
+    modelOf(engine, *ball).impostor = ImpostorMode::Yes;
+  });
+  steps.step(3, [&engine, ball]() { CHECK_EQ(modelOf(engine, *ball).impostorFade, 1.0f); });
 }
 
 // A kind with nothing cut out needs many more triangles before it gets pictures, unless it is to have them
