@@ -13,6 +13,7 @@
 namespace gpu {
 
 Context *g_context = nullptr;
+Limits g_limits; // apart: a thread that prepares a texture may still ask as the game closes
 
 namespace {
 
@@ -593,7 +594,7 @@ const char *describe(Failure failure) {
 
 void simulateFailure(Failure failure) { context().simulated = failure; }
 
-const Limits &limits() { return context().limits; }
+const Limits &limits() { return g_limits; }
 
 int samplesFor(int wanted, int counts) {
   int most = 1;
@@ -626,6 +627,7 @@ bool start(const StartOptions &options) {
   if (started && c.window && options.presents && !SDL_Vulkan_CreateSurface(c.window, c.instance, nullptr, &c.surface))
     started = fail(std::string("The window cannot show what Vulkan draws: ") + SDL_GetError());
   started = started && chooseDevice() && createDevice();
+  g_limits = c.limits;
   if (started && !(createFrames() && startTextures() && startPipelines() && startSwapchain()))
     started = fail("The graphics driver could not be started");
   if (!started) {

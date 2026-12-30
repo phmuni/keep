@@ -74,7 +74,7 @@ struct Limits {
   bool depthClamp = false;         // what is before or past a target's depth is drawn at its end (Depth16 ones)
   bool halfFloats = false;         // 16-bit arithmetic in shaders (HALF_FLOATS is defined for them)
 };
-const Limits &limits();
+const Limits &limits(); // from any thread, and still there after shutdown()
 
 // What the engine's textures and buffers take of the graphics card's memory; those of one name are one item
 struct MemoryItem {

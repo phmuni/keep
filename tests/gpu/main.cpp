@@ -137,6 +137,10 @@ int main(int argc, char **argv) {
     std::printf("FAIL shutdown: validation messages (see the log)\n");
     ++failed;
   }
+  if (gpu::limits().maxTextureSize <= 0) { // a thread that loads something may ask as the game closes
+    std::printf("FAIL shutdown: the card's limits are gone\n");
+    ++failed;
+  }
   if (!std::filesystem::exists(pipelines)) {
     std::printf("FAIL shutdown: the compiled pipelines were not kept\n");
     ++failed;
