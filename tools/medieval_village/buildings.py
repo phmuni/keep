@@ -633,6 +633,26 @@ def smithy():
     for s, e in (((w, d), (w, -d)), ((-w, -d), (-w, d))):
         b.wall("gray", s, e, tall, tall + d * 0.9, (), True, slope)
     b.chimney(0, -d + 0.45, tall, tall + 3.9, 1.1, 0.9)
+    # Seen from inside, as its front is open: the walls' other side, their ends, and the window's
+    thick = 0.3
+    i, j = w - thick, d - thick
+    left, right, low, high = d - 0.35, d + 0.35, 1.1, 2.0  # the window, along its wall
+    for s, e, holes in (((w, -d), (w, d - 2), ()), ((-w, -d), (w, -d), ()), ((-w, d), (-w, -d), [(left, right, low, high)])):
+        way = unit(np.array([e[0] - s[0], 0, e[1] - s[1]], float))
+        start = np.array([s[0], 0, s[1]]) + np.cross(way, UP) * thick
+        n = np.hypot(e[0] - s[0], e[1] - s[1])
+        b.sheet("stone", start, way, UP, breaks(0, n, 0.055, [u for h in holes for u in h[:2]]),
+                breaks(-0.1, tall, 0.055, [v for h in holes for v in h[2:]]), holes)
+    for x, z in (((i, w), d - 2), ((-w, -i), d)):
+        b.panel("stone", [(x[0], -1.2, z), (x[1], -1.2, z), (x[1], tall, z), (x[0], tall, z)], 2.5)
+    outer, inner, z0, z1 = -w + 0.15, -i + 0.04, d - right, d - left
+    b.panel("glass", [(outer - 0.01, low, z1), (outer - 0.01, low, z0), (outer - 0.01, high, z0), (outer - 0.01, high, z1)], picture=(0, 0, 1, 1))
+    for quad in ([(outer, low, z1), (inner, low, z1), (inner, low, z0), (outer, low, z0)], [(outer, high, z0), (inner, high, z0), (inner, high, z1), (outer, high, z1)],
+                 [(outer, low, z0), (inner, low, z0), (inner, high, z0), (outer, high, z0)], [(inner, low, z1), (outer, low, z1), (outer, high, z1), (inner, high, z1)]):
+        b.panel("ashlar", quad, 1.9)
+    for x, way in ((-w + 0.1, 1), (w - 0.1, -1)):
+        corners = [(x, tall - 0.1, d * way), (x, tall - 0.1, -d * way), (x, tall + d * 0.9, 0)]
+        b.add("gray", corners, X * way, [(0, 0), (2 * d / 1.8, 0), (d / 1.8, d * 0.9 / 1.8)], [(0, 1, 2)])
     return b
 
 
