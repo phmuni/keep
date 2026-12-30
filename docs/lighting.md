@@ -101,7 +101,12 @@ looks like a real-time one.
 1. Only what never moves blocks and bounces the light, and the engine finds it by itself: every model with no script,
    animation, moving body... on it or on what it hangs from. Where it guesses wrong, as with a door that a lever's script
    opens, set **Static** in the Model section to No (or Yes).
-2. Set the lights to **Mixed** or **Baked**: one by one, several selected at once, or all (Lighting > Set All Lights to).
+2. Set the lights to **Mixed** or **Baked**: Lighting > **Suggest Light Modes** lists the mode each would do best with
+   and why, to change or untick before **Apply**; or one by one, several selected at once, or all (Lighting > Set All
+   Lights to). It suggests Realtime for what a script, an animation or a body may move, Baked for small still lights
+   with no shadows inside a Light Probe Volume, and Mixed for the rest. The window that a bake opens when every light is
+   Realtime leads there too, and back to the bake. It does not see what a script elsewhere does to
+   a light.
 3. Add a **Lightmap** (Add Entity > Effects), one per scene: the static models get a texture of the light on them. It sets
    the texels per unit, the light paths per texel (more is smoother and slower) and the bounces; a model's "Lightmap
    scale" gives it more or fewer texels, and 0 leaves it out. Without a Lightmap, baked lights shine in real time.

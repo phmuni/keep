@@ -7,6 +7,7 @@
 #include "engine/engine.h"
 
 #include "components/animationStateMachine.h"
+#include "components/behavior.h"
 #include "components/hidden.h"
 #include "components/lightPlacement.h"
 #include "components/lightProbeVolume.h"
@@ -1235,39 +1236,96 @@ bool Engine::isLightingStale(Entity entity) {
   return false;
 }
 
+const char *EngineEditing::whatMoves(Entity entity) {
+  if (m_engine.m_entityManager.isRuntime(entity))
+    return "the game created it";
+  ComponentManager &components = m_engine.m_componentManager;
+  for (int depth = 0; entity != -1 && depth < 1000; ++depth) {
+    const RigidBody *body = components.tryGet<RigidBody>(entity);
+    if (body && body->type != BodyType::Static)
+      return "a body that moves";
+    if (components.has<Animator>(entity) || components.has<AnimationStateMachine>(entity))
+      return "an animation";
+    if (components.has<CharacterController>(entity) || components.has<NavAgent>(entity))
+      return "a character";
+    if (components.has<Script>(entity))
+      return "a script";
+    if (components.has<Joint>(entity))
+      return "a joint";
+    const Parent *parent = components.tryGet<Parent>(entity);
+    entity = parent ? parent->entity : Entity(-1);
+  }
+  return nullptr;
+}
+
 bool EngineEditing::isStaticModel(Entity entity) {
   const Model *model = m_engine.m_componentManager.tryGet<Model>(entity);
   if (!model || model->staticMode != StaticMode::Auto)
     return model && model->staticMode == StaticMode::Yes;
-  if (m_engine.m_entityManager.isRuntime(entity))
-    return false;
-  // Anything that can move it, on it or on what it hangs from
-  for (int depth = 0; entity != -1 && depth < 1000; ++depth) {
-    const RigidBody *body = m_engine.m_componentManager.tryGet<RigidBody>(entity);
-    if ((body && body->type != BodyType::Static) || m_engine.m_componentManager.has<Animator>(entity) ||
-        m_engine.m_componentManager.has<AnimationStateMachine>(entity) ||
-        m_engine.m_componentManager.has<CharacterController>(entity) ||
-        m_engine.m_componentManager.has<Script>(entity) || m_engine.m_componentManager.has<Joint>(entity) ||
-        m_engine.m_componentManager.has<NavAgent>(entity))
-      return false;
-    const Parent *parent = m_engine.m_componentManager.tryGet<Parent>(entity);
-    entity = parent ? parent->entity : Entity(-1);
-  }
-  return true;
+  return !whatMoves(entity);
+}
+
+std::vector<EngineEditing::LightModeSuggestion> EngineEditing::suggestLightModes() {
+  constexpr float kSmallRange = 10.0f; // a light that reaches further is one whose highlights are missed
+  ComponentManager &components = m_engine.m_componentManager;
+  std::vector<std::pair<glm::vec3, glm::vec3>> volumes; // center, half of the size
+  components.forEachComponent<LightProbeVolume>([&](Entity entity, LightProbeVolume &volume) {
+    const Transform *transform = components.tryGet<Transform>(entity);
+    if (transform && !m_engine.has<Hidden>(entity))
+      volumes.emplace_back(transform->position, volume.size * 0.5f);
+  });
+  std::vector<LightModeSuggestion> all;
+  components.forEachComponent<Light>([&](Entity entity, Light &light) {
+    const auto suggest = [&](LightMode mode, std::string why) { all.push_back({entity, mode, std::move(why)}); };
+    const char *mover = whatMoves(entity);
+    int depth = 0;
+    for (Entity each = entity; !mover && each != -1 && depth < 1000;
+         ++depth) { // its actions may be the game's own code
+      mover = components.has<Behavior>(each) ? "a behavior tree" : nullptr;
+      const Parent *parent = components.tryGet<Parent>(each);
+      each = parent ? parent->entity : Entity(-1);
+    }
+    if (mover)
+      return suggest(LightMode::Realtime, std::string("It may move or change: ") + mover);
+    if (light.type == LightType::Directional)
+      return suggest(LightMode::Mixed, "A sun: its shadows stay real time");
+    if (light.flicker != LightFlicker::None)
+      return suggest(LightMode::Mixed, "It flickers: what it bounces follows it");
+    if (light.castShadows)
+      return suggest(LightMode::Mixed, "It casts shadows of what moves");
+    if (!(light.range <= kSmallRange))
+      return suggest(LightMode::Mixed, "It reaches far: it keeps its highlights");
+    const glm::vec3 position = lightWorldPosition(light, components.tryGet<Transform>(entity));
+    if (std::none_of(volumes.begin(), volumes.end(), [&](const auto &box) {
+          return glm::all(glm::lessThanEqual(glm::abs(position - box.first), box.second));
+        }))
+      return suggest(LightMode::Mixed, "No Light Probe Volume there: what moves would get no light if Baked");
+    suggest(LightMode::Baked, "Small, still and without shadows: it costs nothing in the frame");
+  });
+  std::sort(all.begin(), all.end(), [](const auto &a, const auto &b) { return a.entity < b.entity; });
+  return all;
 }
 
 int EngineEditing::setAllLightModes(LightMode mode) {
-  std::vector<Entity> others;
-  m_engine.m_componentManager.forEachComponent<Light>([&](Entity entity, Light &light) {
-    if (light.mode != mode)
-      others.push_back(entity);
-  });
+  std::vector<std::pair<Entity, LightMode>> modes;
+  m_engine.m_componentManager.forEachComponent<Light>(
+      [&](Entity entity, Light &) { modes.emplace_back(entity, mode); });
+  return setLightModes(modes);
+}
+
+int EngineEditing::setLightModes(const std::vector<std::pair<Entity, LightMode>> &modes) {
+  std::vector<std::pair<Entity, LightMode>> others;
+  for (const auto &[entity, mode] : modes) {
+    const Light *light = m_engine.m_componentManager.tryGet<Light>(entity);
+    if (light && light->mode != mode)
+      others.emplace_back(entity, mode);
+  }
   if (others.empty())
     return 0;
   const bool undoable = m_playMode == EngineEditing::PlayMode::Editing && !hasOpenCheckpoint();
   if (undoable)
     beginCheckpoint();
-  for (Entity entity : others)
+  for (const auto &[entity, mode] : others)
     m_engine.m_componentManager.get<Light>(entity).mode = mode;
   m_dirtyValid = false;
   if (undoable)

@@ -557,6 +557,21 @@ private:
     int realtimeLights = 0; // all of them are
     bool addLightmap = true, mixLights = true;
   } m_lightingAsk;
+  // A window with the mode each light would do best with, to look over before it is set (editor/lightModesDialog.cpp)
+  void drawLightModes(Engine &engine);
+  struct LightModesAsk {
+    struct Row {
+      Entity entity = -1;
+      std::string name, why;
+      LightMode now = LightMode::Realtime, mode = LightMode::Mixed;
+      bool set = true;
+    };
+    bool request = false;
+    bool thenBake = false, cubemapsToo = false; // opened from the bake's window: Apply goes back to it
+    int right = 0;                              // lights whose mode is the suggested one already
+    int flickering = 0;                         // of those not to be Realtime
+    std::vector<Row> rows;                      // the others
+  } m_lightModesAsk;
   bool m_bakeCubemapsNext = false; // Bake All: once the lighting is done
   TerrainWindow m_terrain;
   EditorView toolView() const;                       // the view as this frame's gizmos and brushes take it

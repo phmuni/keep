@@ -100,6 +100,12 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
       ImGui::SetTooltip("%s", testing ? SceneDialogs::kTestingTip
                                       : "Forgets the baked lighting: everything is real time again");
+    if (ImGui::MenuItem("Suggest Light Modes...", nullptr, false, !testing && !baking))
+      (m_lightModesAsk = LightModesAsk()).request = true;
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+      ImGui::SetTooltip("%s", testing ? SceneDialogs::kTestingTip
+                                      : "Which lights to leave in real time, mix or bake, and why. Nothing changes\n"
+                                        "before you say so.");
     if (ImGui::BeginMenu("Set All Lights to", !testing && !baking)) {
       if (ImGui::MenuItem("Realtime"))
         engine.editing().setAllLightModes(LightMode::Realtime);
@@ -123,6 +129,7 @@ void EditorUISystem::renderMainMenuBar(Engine &engine) {
   }
 
   drawLightingAsk(engine);
+  drawLightModes(engine);
   drawBakeProgress(engine);
 
   if (ImGui::BeginMenu("View")) {

@@ -2,6 +2,7 @@
 // takes part in the bake (static models and mixed lights alone), what a ball looks like inside the volume, and the
 // files (written, read back, broken, out of date).
 
+#include "components/behavior.h"
 #include "components/cubemap.h"
 #include "components/hidden.h"
 #include "components/lightProbeVolume.h"
@@ -535,6 +536,150 @@ TEST_CASE(lighting_bake_asks_for_what_is_missing) {
   steps.step(2, [&engine, needs]() {
     CHECK_EQ(needs().lightmaps, 0);
     CHECK_EQ(needs().mixedLights, 0);
+    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);
+  });
+}
+
+namespace {
+// A sun, and lamps that differ in what decides their mode; by name, the mode each should be given
+const std::vector<std::pair<const char *, LightMode>> kSuggested = {
+    {"Sun", LightMode::Mixed},       {"Small", LightMode::Baked},      {"Outside", LightMode::Mixed},
+    {"Torch", LightMode::Mixed},     {"Shadows", LightMode::Mixed},    {"Far", LightMode::Mixed},
+    {"Thrown", LightMode::Realtime}, {"In hand", LightMode::Realtime}, {"Endless", LightMode::Mixed},
+    {"Thinks", LightMode::Realtime}, {"Hidden room", LightMode::Mixed}};
+
+void makeLights(Engine &engine) {
+  const auto lamp = [&engine](const char *name, const Light &light, const glm::vec3 &at = glm::vec3(0.0f)) {
+    return engine.entities().create(name).withTransform(at).withLight(light).build();
+  };
+  engine.getEntityManager().setCreatingRuntime(false); // the scene's, as in the editor
+  const Light small = Light::point().withRange(5.0f);
+  Light torch = small, endless = small;
+  torch.flicker = LightFlicker::Torch;
+  endless.range = std::nanf("");
+  const Entity room = engine.entities().create("Room").withTransform(glm::vec3(0.0f)).build();
+  engine.getComponentManager().insert(room, std::make_unique<LightProbeVolume>());
+  lamp("Sun", Light::directional(glm::vec3(0.0f, -1.0f, 0.0f)));
+  lamp("Small", small);
+  lamp("Outside", small, glm::vec3(50.0f, 0.0f, 0.0f));
+  lamp("Torch", torch);
+  lamp("Shadows", small.withShadows());
+  lamp("Far", small.withRange(30.0f));
+  RigidBody body;
+  body.type = BodyType::Dynamic;
+  engine.getComponentManager().insert(lamp("Thrown", small), std::make_unique<RigidBody>(body));
+  const Entity hero = engine.entities().create("Hero").withTransform(glm::vec3(0.0f)).build();
+  engine.getComponentManager().insert(hero, std::make_unique<CharacterController>());
+  engine.getComponentManager().insert(lamp("In hand", small), std::make_unique<Parent>(Parent{hero}));
+  lamp("Endless", endless);
+  engine.getComponentManager().insert(lamp("Thinks", small), std::make_unique<Behavior>());
+  const glm::vec3 away(0.0f, 0.0f, 80.0f);
+  const Entity closed = engine.entities().create("Closed").withTransform(away).build();
+  engine.getComponentManager().insert(closed, std::make_unique<LightProbeVolume>());
+  engine.getComponentManager().insert(closed, std::make_unique<Hidden>());
+  lamp("Hidden room", small, away);
+  engine.getEntityManager().setCreatingRuntime(true);
+}
+LightMode modeOf(Engine &engine, const char *name) { return engine.get<Light>(engine.find(name).id()).mode; }
+} // namespace
+
+TEST_CASE(light_modes_suggested_for_each_light) {
+  steps.step(0, [&engine]() { makeLights(engine); });
+  steps.step(2, [&engine]() {
+    const auto all = engine.editing().suggestLightModes();
+    CHECK_EQ(all.size(), kSuggested.size());
+    for (const auto &[name, mode] : kSuggested) {
+      const Entity entity = engine.find(name).id();
+      const auto one = std::find_if(all.begin(), all.end(), [&](const auto &it) { return it.entity == entity; });
+      if (one == all.end() || one->mode != mode || one->why.empty())
+        testing::context().fail(std::string("not the mode expected for ") + name);
+      CHECK(modeOf(engine, name) == LightMode::Realtime); // nothing changes by asking
+    }
+    // One that is gone, and one that is so already, are not changes
+    const Entity sun = engine.find("Sun").id();
+    CHECK_EQ(engine.editing().setLightModes({{sun, LightMode::Mixed}, {987654, LightMode::Baked}}), 1);
+    CHECK_EQ(engine.editing().setLightModes({{sun, LightMode::Mixed}}), 0);
+  });
+}
+
+// The window lists what would change, sets what is left ticked in one step, and leaves alone a mode somebody chose
+TEST_CASE(light_modes_window_sets_what_is_ticked) {
+  const auto shown = []() {
+    const ImGuiWindow *window = ImGui::FindWindowByName("Suggest Light Modes");
+    return window && window->WasActive;
+  };
+  steps.step(0, [&engine]() {
+    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
+    makeLights(engine);
+    engine.get<Light>(engine.find("Far").id()).mode = LightMode::Baked;    // chosen: stays
+    engine.get<Light>(engine.find("Thrown").id()).mode = LightMode::Baked; // cannot work
+    engine.get<Light>(engine.find("Torch").id()).mode = LightMode::Mixed;  // as suggested: not listed
+  });
+  const auto open = [&]() {
+    steps.step(3, []() { testing::widgets::press("##MainMenuBar", {"##MenuBar", "Lighting"}); });
+    steps.step(3, []() { testing::widgets::press("##Menu_00", {"Suggest Light Modes..."}); });
+  };
+  open();
+  steps.step(3, [shown]() {
+    CHECK(shown());
+    testing::widgets::press("Suggest Light Modes", {"Cancel"});
+  });
+  steps.step(3, [&engine, shown]() {
+    CHECK(!shown());
+    CHECK(modeOf(engine, "Sun") == LightMode::Realtime);
+  });
+  open();
+  steps.step(3, []() { testing::widgets::press("Suggest Light Modes", {"lights", 0, "##set"}); }); // the sun's
+  steps.step(3, [&engine]() {
+    engine.editing().beginCheckpoint(); // which Apply does by itself when the scene is being edited, not run as here
+    testing::widgets::press("Suggest Light Modes", {"Apply"});
+  });
+  steps.step(3, [&engine, shown]() {
+    CHECK(!shown());
+    CHECK(modeOf(engine, "Sun") == LightMode::Realtime); // unticked
+    CHECK(modeOf(engine, "Small") == LightMode::Baked);
+    CHECK(modeOf(engine, "Outside") == LightMode::Mixed);
+    CHECK(modeOf(engine, "Far") == LightMode::Baked);
+    CHECK(modeOf(engine, "Thrown") == LightMode::Realtime);
+    engine.editing().endCheckpoint();
+    engine.editing().undo();
+  });
+  steps.step(2, [&engine]() {
+    CHECK(modeOf(engine, "Small") == LightMode::Realtime);
+    CHECK(modeOf(engine, "Thrown") == LightMode::Baked);
+    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);
+  });
+}
+
+// From the bake's window to the one that suggests, and back to the bake, which still has to ask for the Lightmap
+TEST_CASE(light_modes_window_goes_back_to_the_bake) {
+  const auto shown = [](const char *name) {
+    const ImGuiWindow *window = ImGui::FindWindowByName(name);
+    return window && window->WasActive;
+  };
+  steps.step(0, [&engine]() {
+    engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, true);
+    engine.getEntityManager().setCreatingRuntime(false);
+    engine.get<Light>(makeRoom(engine)).mode = LightMode::Realtime;
+    engine.getEntityManager().setCreatingRuntime(true);
+  });
+  steps.step(3, []() { testing::widgets::press("##MainMenuBar", {"##MenuBar", "Lighting"}); });
+  steps.step(3, []() { testing::widgets::press("##Menu_00", {"Bake Lighting"}); });
+  steps.step(3, []() { testing::widgets::press("Bake Lighting", {"Choose for each light..."}); });
+  steps.step(3, [shown]() {
+    CHECK(!shown("Bake Lighting"));
+    CHECK(shown("Suggest Light Modes"));
+    testing::widgets::press("Suggest Light Modes", {"Apply and bake"});
+  });
+  steps.step(3, [&engine, shown]() {
+    CHECK(!shown("Suggest Light Modes"));
+    CHECK_EQ(engine.editing().lightingBakeNeeds().mixedLights, 1);
+    CHECK(shown("Bake Lighting"));
+    testing::widgets::press("Bake Lighting", {"Bake"});
+  });
+  steps.step(3, [&engine]() {
+    CHECK(engine.editing().lightingBakeProgress() >= 0.0f);
+    engine.editing().cancelLightingBake();
     engine.getSystemManager().getSystem<StateSystem>().setToggle(Toggle::ShowUI, false);
   });
 }

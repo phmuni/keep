@@ -234,6 +234,16 @@ public:
 
   // Gives every light of the open scenes a mode; how many changed
   int setAllLightModes(LightMode mode);
+  // The mode each light of the open scenes would do best with in a bake, from what is on it and around it, and why;
+  // Mixed when in doubt. Nothing changes: setLightModes does it, in one step to undo. What a script elsewhere, or the
+  // game's, does to a light is not seen.
+  struct LightModeSuggestion {
+    Entity entity = -1;
+    LightMode mode = LightMode::Mixed;
+    std::string why; // for people
+  };
+  std::vector<LightModeSuggestion> suggestLightModes();
+  int setLightModes(const std::vector<std::pair<Entity, LightMode>> &modes); // how many changed
 
   // Shows the AO alone instead of the image, for tuning in the editor (off by default)
   void setSsaoDebugView(bool enabled);
@@ -257,6 +267,9 @@ private:
   friend class GameSave;      // applies what was asked for between frames, and tells when a scene comes or goes
   friend class GameStreaming; // the active scene's world waits for the open checkpoint
   friend class StreamingSystem;
+
+  // What on the entity, or on what it hangs from, can move it, for people; null: nothing
+  const char *whatMoves(Entity entity);
 
   // Everything a scene is made of, for Play/Stop and the undo history
   struct SceneSnapshot {

@@ -58,6 +58,12 @@ void EditorUISystem::drawLightingAsk(Engine &engine) {
     ImGui::Checkbox("Set the lights to Mixed", &ask.mixLights);
     if (ImGui::IsItemHovered())
       ImGui::SetTooltip("They look the same and keep their real-time shadows; the light they bounce is baked");
+    if (ImGui::Button("Choose for each light...")) {
+      m_lightModesAsk = LightModesAsk();
+      m_lightModesAsk.request = m_lightModesAsk.thenBake = true;
+      m_lightModesAsk.cubemapsToo = ask.cubemapsToo;
+      ImGui::CloseCurrentPopup();
+    }
     ImGui::Spacing();
   }
   if (ask.noModels) {
