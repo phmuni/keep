@@ -106,6 +106,8 @@ public:
   Entity getActiveCamera() const;
   void removeActiveCamera();
   void setActiveCamera(Entity newCamera);
+  // Only for reading a copy of the scene in the engine's place for a moment (EngineEditing): nothing counts as changed
+  Entity exchangeActiveCamera(Entity camera) { return std::exchange(m_activeCamera, camera); }
   uint64_t activeCameraGeneration() const { return m_activeCameraGeneration; }
 
 private:

@@ -343,6 +343,11 @@ private:
   void refreshPinnedMaterials();
   void applyPlayModeRequest();
   void markSceneClean(int scene);
+  // The same for a scene that has just been opened, without the pass over every entity: a copy of it is kept, which
+  // tells what it was when that is asked
+  void markSceneOpened(int scene);
+  void takeSavedHashes() const;
+  void forgetSavedScene(int scene);
   void refreshDirty() const;
   void settleDirty(); // the exact answer: comparisons finished, nothing taken for granted
   void markUnmarkedScenes() const;
@@ -373,6 +378,8 @@ private:
   // Unsaved changes per open scene (by id): a hash of what its file would hold when it was loaded or saved; a scene
   // is dirty when it holds something else now. Looked at again when m_editRevision moved.
   mutable std::unordered_map<int, size_t> m_savedHash;
+  // Scenes as they were opened, whose hash was not needed yet
+  mutable std::unordered_map<int, SceneSnapshot> m_openedAs;
   // Scenes streaming loaded with the editor closed: their saved fingerprint (a pass over every entity, a good part of
   // what a load costs) is taken when the editor first asks whether they are dirty
   mutable std::unordered_set<int> m_unmarkedScenes;

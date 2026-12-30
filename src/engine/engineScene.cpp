@@ -93,8 +93,7 @@ void Engine::unloadGameLayer() {
     return;
   m_save.collect(true);
   if (!m_editing.isTesting()) {
-    m_editing.m_savedHash.erase(gameId);
-    m_editing.m_unmarkedScenes.erase(gameId);
+    m_editing.forgetSavedScene(gameId);
   }
   m_systemManager.getSystem<SceneSerializer>().unloadGameLayer();
   m_editing.contentsChanged();
@@ -393,6 +392,8 @@ void Engine::releaseClosedScenes() {
       m_editing.m_openCheckpoint || m_editing.isComparing() || !m_editing.m_undoStack.empty() ||
       !m_editing.m_redoStack.empty() || m_systemManager.getSystem<EditorUISystem>().m_renderUI)
     return;
+  m_editing.takeSavedHashes(); // the scenes as they were opened are read while their models are still there
+  m_editing.refreshPinnedMaterials();
   const ResourceSystem::Released released = resources.releaseUnused(held);
   renderSystem.forgetReleasedImpostors(resources);
   if (released.meshes + released.textures > 0)
@@ -500,8 +501,7 @@ void Engine::unloadPending(const PendingScene &request) {
   m_systemManager.getSystem<SceneSerializer>().unloadScene(id);
   resources.sceneClosed(id);
   if (!m_editing.isTesting()) { // a Stop brings the scene back, as clean as it was at Play
-    m_editing.m_savedHash.erase(id);
-    m_editing.m_unmarkedScenes.erase(id);
+    m_editing.forgetSavedScene(id);
   }
   m_editing.contentsChanged();
   auto &cameraSystem = m_systemManager.getSystem<CameraSystem>();
@@ -587,7 +587,7 @@ void Engine::openPending(PendingScene request) {
     m_editing.contentsChanged();
   } else {
     PROFILE_SCOPE("note as saved");
-    m_editing.markSceneClean(id);
+    m_editing.markSceneOpened(id);
   }
   if (request.streamed)
     LOG_I("[Streaming] %s loaded: %.2f ms (entities and bodies %.2f ms, navigation and bookkeeping %.2f ms)",

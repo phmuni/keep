@@ -2,6 +2,7 @@
 
 #include "engine/engine.h"
 
+#include "components/model.h"
 #include "components/prefabInstance.h"
 #include "editor/editorUISystem.h"
 #include "editor/sceneFiles.h"
@@ -12,6 +13,7 @@
 #include "engine/playerSettings.h"
 #include "engine/streamingSystem.h"
 #include "foundation/config.h"
+#include "foundation/developerTools.h"
 #include "foundation/logger.h"
 #include "foundation/typeName.h"
 #include "rendering/resources/textureProcessing.h"
@@ -66,8 +68,66 @@ bool EngineEditing::moveToScene(Entity entity, std::string_view path) {
   return true;
 }
 
-void EngineEditing::markSceneClean(int scene) {
+void EngineEditing::markSceneOpened(int scene) {
+  if (!DeveloperTools::enabled()) { // a game that is played: nobody asks
+    m_unmarkedScenes.insert(scene);
+    contentsChanged();
+    return;
+  }
+  SceneSnapshot opened = captureScene();
+  if (!opened.components.complete) {
+    markSceneClean(scene);
+    return;
+  }
+  const EntityManager &entities = m_engine.m_entityManager;
+  // Only its own models' materials are kept for it: those of an area go with the area
+  opened.materials.clear();
+  m_engine.m_componentManager.forEachComponent<Model>([&](Entity entity, Model &model) {
+    if (entities.sceneOf(entity) == scene)
+      opened.materials.insert(opened.materials.end(), model.materialHandles.begin(), model.materialHandles.end());
+  });
+  forgetSavedScene(scene);
+  m_openedAs.insert_or_assign(scene, std::move(opened));
+  refreshPinnedMaterials();
+  // It has no unsaved changes, and of the others it is known, unless it was not before
+  const bool alone = entities.scenes().size() == 1 && !entities.gameScene();
+  m_dirtyValid = alone || (m_dirtyValid && m_dirtyRevision == m_editRevision);
+  if (alone)
+    m_dirtyScenes.clear();
+  m_dirtyScenes.erase(scene);
+  m_dirtyRevision = m_editRevision;
+  m_dirtyAssumed = true;
+}
+
+void EngineEditing::takeSavedHashes() const {
+  // The serializers read the engine's entities: a copy is read by putting it in their place for a moment
+  struct Swapped {
+    Engine &engine;
+    SceneSnapshot &copy;
+    Swapped(Engine &live, SceneSnapshot &other) : engine(live), copy(other) { swap(); }
+    ~Swapped() { swap(); }
+    void swap() {
+      engine.m_componentManager.swap(copy.components);
+      std::swap(engine.m_entityManager, copy.entities);
+      copy.activeCamera = engine.m_systemManager.getSystem<CameraSystem>().exchangeActiveCamera(copy.activeCamera);
+    }
+  };
+  for (auto &[scene, opened] : m_openedAs) {
+    const Swapped swapped(m_engine, opened);
+    m_savedHash[scene] = std::hash<std::string>{}(m_engine.getSceneSerializer().fingerprint(scene));
+  }
+  m_openedAs.clear();
+}
+
+void EngineEditing::forgetSavedScene(int scene) {
+  m_savedHash.erase(scene);
   m_unmarkedScenes.erase(scene);
+  if (m_openedAs.erase(scene) > 0)
+    refreshPinnedMaterials();
+}
+
+void EngineEditing::markSceneClean(int scene) {
+  forgetSavedScene(scene);
   m_savedHash[scene] = std::hash<std::string>{}(m_engine.getSceneSerializer().fingerprint(scene));
   m_dirtyValid = false;
 }
@@ -87,6 +147,7 @@ void EngineEditing::refreshDirty() const {
   m_dirtyScenes.clear();
   const SceneSerializer &serializer = m_engine.m_systemManager.getSystem<SceneSerializer>();
   markUnmarkedScenes();
+  takeSavedHashes();
   static const size_t kEmpty = std::hash<std::string>{}("[]"); // a scene nothing was made in
   auto checkScene = [&](const EntityManager::Scene &scene) {
     const auto saved = m_savedHash.find(scene.id);
@@ -336,6 +397,11 @@ void EngineEditing::forgetSavedScenes() {
   const int gameId = m_engine.m_entityManager.gameSceneId();
   for (auto it = m_savedHash.begin(); it != m_savedHash.end();)
     it = (gameId != -1 && it->first == gameId) ? std::next(it) : m_savedHash.erase(it);
+  const size_t opened = m_openedAs.size();
+  for (auto it = m_openedAs.begin(); it != m_openedAs.end();)
+    it = (gameId != -1 && it->first == gameId) ? std::next(it) : m_openedAs.erase(it);
+  if (m_openedAs.size() != opened)
+    refreshPinnedMaterials();
   for (auto it = m_unmarkedScenes.begin(); it != m_unmarkedScenes.end();)
     it = (gameId != -1 && *it == gameId) ? std::next(it) : m_unmarkedScenes.erase(it);
 }

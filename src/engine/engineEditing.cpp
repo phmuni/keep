@@ -218,6 +218,8 @@ void EngineEditing::refreshPinnedMaterials() {
     add(comparison.before);
     add(comparison.after);
   }
+  for (const auto &[scene, snapshot] : m_openedAs)
+    add(snapshot);
   for (const SceneSnapshot &snapshot : m_undoStack)
     add(snapshot);
   for (const SceneSnapshot &snapshot : m_redoStack)

@@ -1017,7 +1017,9 @@ TEST_CASE(scene_model_auto_bounds_saved_with_parent) {
   engine.loadScene(mainFile);
   steps.until([&engine] { return !engine.isLoadingScene() && engine.find("Box").id() != -1; }, "area to load", 200);
   steps.step(1, [&engine, mainFile] {
+    engine.editing().beginCheckpoint(); // as the editor moves it
     engine.get<Transform>(engine.find("Box").id()).position = glm::vec3(15.0f, 0.0f, 0.0f);
+    engine.editing().endCheckpoint();
     engine.getSystemManager().getSystem<EditorUISystem>().updateAutoBounds(engine);
     CHECK(engine.editing().saveOpenScene(mainFile));
     engine.loadScene(mainFile);

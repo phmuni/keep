@@ -36,6 +36,58 @@ TEST_CASE(scene_dirty_ignores_what_the_engine_derives) {
   });
 }
 
+// What an opened scene was is only worked out when it is asked for: changes made before that are still changes, and one
+// taken back is none
+TEST_CASE(scene_dirty_knows_the_scene_as_it_was_opened) {
+  engine.loadScene(kScene);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  auto before = std::make_shared<glm::vec3>(0.0f);
+  auto made = std::make_shared<Entity>(-1);
+  steps.step(5, [&engine, before, made] {
+    CHECK(!engine.editing().showsUnsaved());
+    *before = engine.find("Hero").position();
+    edit(engine, [&engine] { engine.find("Hero").setPosition(glm::vec3(9.0f, 0.0f, 0.0f)); });
+    CHECK(engine.editing().showsUnsaved());
+    edit(engine, [&engine, made] {
+      engine.getEntityManager().setCreatingRuntime(false);
+      *made = engine.create("New", Desc("box")).id();
+      engine.getEntityManager().setCreatingRuntime(true);
+    });
+    CHECK(engine.editing().isSceneDirty()); // the first time what it was is needed, two entities apart
+    CHECK_NEAR(engine.find("Hero").position().x, 9.0f, 1e-5f);
+    CHECK(engine.getEntityManager().isAlive(*made));
+    edit(engine, [&engine, made] { engine.entity(*made).destroy(); });
+    edit(engine, [&engine, before] { engine.find("Hero").setPosition(*before); });
+    CHECK(!engine.editing().isSceneDirty());
+  });
+}
+
+// One that no checkpoint tells of, right after it opened
+TEST_CASE(scene_dirty_sees_a_change_made_as_the_scene_opened) {
+  engine.loadScene(kScene);
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  steps.step(0, [&engine] {
+    engine.find("Hero").setPosition(glm::vec3(9.0f, 0.0f, 0.0f));
+    CHECK(engine.editing().isSceneDirty());
+  });
+}
+
+// Which camera is the active one is the camera system's, not the entities': what it was is compared all the same
+TEST_CASE(scene_dirty_sees_another_active_camera_as_the_scene_opened) {
+  engine.loadScene("../tests/fixtures/additive_a.json"); // with a camera of its own
+  steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
+  steps.step(0, [&engine] {
+    CameraSystem &cameras = engine.getSystemManager().getSystem<CameraSystem>();
+    const Entity active = cameras.getActiveCamera();
+    CHECK(engine.getEntityManager().sceneOf(active) != -1);
+    edit(engine, [&cameras] { cameras.removeActiveCamera(); });
+    CHECK(engine.editing().isSceneDirty());
+    CHECK(cameras.getActiveCamera() == -1);
+    edit(engine, [&cameras, active] { cameras.setActiveCamera(active); });
+    CHECK(!engine.editing().isSceneDirty());
+  });
+}
+
 TEST_CASE(scene_dirty_still_sees_edits_of_derived_components) {
   engine.loadScene(kScene);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "the scene to load", 300);
