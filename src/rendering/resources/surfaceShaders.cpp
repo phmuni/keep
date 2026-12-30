@@ -45,6 +45,9 @@ const Shader &SurfaceShaders::get(SurfacePass pass) {
   case SurfacePass::LitCutOut:
     make("surface.vert", "surface.frag", "#define CUT_OUT\n");
     break;
+  case SurfacePass::LitMirror:
+    make("surface.vert", "surface.frag", "#define MIRROR\n");
+    break;
   case SurfacePass::Transparent:
     make("surface.vert", "surface.frag", "#define TRANSPARENT\n");
     break;

@@ -58,6 +58,7 @@ public:
     bool readsDepth = false;         // something after it reads the depth (sceneDepth), or draws behind it
     bool interrupted = false;        // interruptScene() will be called
     bool keepsPreviousDepth = false; // previousSceneDepth() has the last frame's depth
+    bool readsPreviousColor = false; // what previousSceneColor() was before it is read while the scene is drawn
   };
   // Opens it, cleared to `clearColor` (linear)
   void beginScene(const glm::vec3 &clearColor, const SceneUse &use);
@@ -116,10 +117,11 @@ private:
   int m_samples = 0;
   SceneUse m_use;
 
-  gpu::OwnedTexture m_sceneColor, m_sceneDepth;     // what the scene is drawn into, or resolved to
-  gpu::OwnedTexture m_beforeResize;                 // the last frame's color, until this one's is drawn
-  gpu::OwnedTexture m_previousDepth;                // takes turns with m_sceneDepth
-  gpu::OwnedTexture m_sceneSoFar;                   // as it was when interrupted; takes turns with m_sceneColor
+  gpu::OwnedTexture m_sceneColor, m_sceneDepth; // what the scene is drawn into, or resolved to
+  gpu::OwnedTexture m_beforeResize;             // the last frame's color, until this one's is drawn
+  gpu::OwnedTexture m_previousDepth;            // takes turns with m_sceneDepth
+  // As it was when interrupted, and until then the last frame's where it is read; takes turns with m_sceneColor
+  gpu::OwnedTexture m_sceneSoFar;
   gpu::OwnedTexture m_samplesColor, m_samplesDepth; // with MSAA, what it is drawn into
   gpu::Texture m_shown;                             // see replaceScene
   bool m_mayDrawOver = false;

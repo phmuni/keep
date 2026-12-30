@@ -269,10 +269,16 @@ the reflection.
 **Transparent surfaces (water and glass).** Because transparent surfaces are not in the opaque prepass, a frame that
 draws at least one transparent part needing SSR or refraction copies the HDR scene color (after opaque, sky, and
 decals, resolving MSAA) into a single-sample `RGBA16F` texture (`PROFILE_GPU("opaque copy")`). Transparent draws then
-use a dedicated `#define TRANSPARENT_SSR` shader variant that traces reflections inline (64 places along the height of the screen + 5 binary steps)
+use a dedicated `#define TRANSPARENT_SSR` shader variant that traces reflections inline (as many places as `quality` says + 5 binary steps)
 against the opaque prepass depth and samples this frame's opaque copy directly. A material can opt out with
 `entity:setScreenReflections(false)` (`Material::screenReflections`, default `true`) or `#pragma noscreenreflections`
 in a custom shader; if no transparent part needs SSR or refraction, no opaque copy is made.
+
+**Mirrors.** An opaque material with the standard shader and a roughness of 0.15 or less (a puddle, polished metal;
+`Material::isMirror`) does not read the smaller picture: each of its pixels traces its own reflection, in the last
+frame's color, so outlines are sharp and the edges of a puddle are not left to the sky. It costs by how much of the
+screen mirrors cover: on an M5 at 2560x1440, 0.3 ms for a square with puddles and 1.2 ms for one that fills a good part
+of the view.
 
 **Refraction.** Refraction is a material property (`entity:setRefraction(strength)`, `0..1`, default `0`, or
 `s.refraction` in a custom `surface()` shader) and works whether SSR is on or off. When `refraction > 0`, the
@@ -285,11 +291,11 @@ shaders [`water.glsl`](../examples/assets/shaders/examples/water.glsl) and
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `quality` | `"medium"` | `"low"`, `"medium"` or `"high"`: a ray looks at 64, 128 or 256 places along the height of the screen (and at most), so on a 1440p one a post of 22, 11 or 6 pixels is not jumped over |
-| `maxDistance` | 30 | world units a reflection ray travels (1 to 200) |
+| `maxDistance` | 100 | world units a reflection ray travels (1 to 200) |
 | `thickness` | 0.3 | how thick everything is taken to be, in world units (0.01 to 5), as the screen does not tell. Too much stretches the reflections of thin things (a lantern, a branch): 0.1 suits them; too little leaves gaps in those of thick ones |
 | `maxRoughness` | 0.5 | rougher surfaces get no SSR (full strength up to 0.6 of this, faded to 0 at it; 0 to 1) |
 | `intensity` | 1 | how much SSR replaces probes on a hit (0 to 1) |
-| `halfResolution` | `true` | trace at half the render size; each surface takes those at its own depth |
+| `halfResolution` | `true` | trace at half the render size; each surface takes those at its own depth (mirrors trace their own, see above) |
 
 ```cpp
 engine.graphics().setSsr(true);                          // engine.graphics().ssr()

@@ -127,7 +127,7 @@ TEST_CASE(ssr_defaults_and_clamping) {
 
   const SsrSettings defaults = engine.graphics().ssrSettings();
   CHECK(defaults.quality == SsrQuality::Medium);
-  CHECK_NEAR(defaults.maxDistance, 30.0f, 1e-6f);
+  CHECK_NEAR(defaults.maxDistance, 100.0f, 1e-6f);
   CHECK_NEAR(defaults.thickness, 0.3f, 1e-6f);
   CHECK_NEAR(defaults.maxRoughness, 0.5f, 1e-6f);
   CHECK_NEAR(defaults.intensity, 1.0f, 1e-6f);
@@ -147,7 +147,7 @@ TEST_CASE(ssr_defaults_and_clamping) {
   engine.graphics().setSsrSettings(bad);
 
   const SsrSettings clamped = engine.graphics().ssrSettings();
-  CHECK_NEAR(clamped.maxDistance, 30.0f, 1e-6f);
+  CHECK_NEAR(clamped.maxDistance, 100.0f, 1e-6f);
   CHECK_NEAR(clamped.thickness, SsrSettings::kMinThickness, 1e-6f);
   CHECK_NEAR(clamped.maxRoughness, SsrSettings::kMaxMaxRoughness, 1e-6f);
   CHECK_NEAR(clamped.intensity, 1.0f, 1e-6f);
@@ -230,7 +230,7 @@ TEST_CASE(ssr_scene_values_round_trip) {
     CHECK(!engine.graphics().ssrActive());
     const SsrSettings fallback = engine.graphics().ssrSettings();
     CHECK(fallback.quality == SsrQuality::Medium);
-    CHECK_NEAR(fallback.maxDistance, 30.0f, 1e-6f);
+    CHECK_NEAR(fallback.maxDistance, 100.0f, 1e-6f);
     CHECK_NEAR(fallback.thickness, 0.3f, 1e-6f);
     CHECK_NEAR(fallback.maxRoughness, 0.5f, 1e-6f);
     CHECK_NEAR(fallback.intensity, 1.0f, 1e-6f);
@@ -941,7 +941,7 @@ TEST_CASE(ssr_settings_go_into_the_skybox_the_scene_uses) {
   CHECK_NEAR(now.thickness, SsrSettings::kMinThickness, 1e-6f);
   CHECK(now.quality == SsrQuality::High);
   CHECK(!engine.graphics().ssrActive()); // the settings do not turn it on
-  CHECK_NEAR(engine.getComponentManager().get<Skybox>(hidden).ssr.maxDistance, 30.0f, 1e-6f);
+  CHECK_NEAR(engine.getComponentManager().get<Skybox>(hidden).ssr.maxDistance, 100.0f, 1e-6f);
 }
 
 // The quality and the half resolution are the player's: no scene changes them, and choosing them changes no scene
@@ -975,7 +975,7 @@ TEST_CASE(ssr_quality_is_the_players_in_every_scene) {
     const SsrSettings now = engine.graphics().ssrSettings();
     CHECK(now.quality == SsrQuality::High);
     CHECK(!now.halfResolution);
-    CHECK_NEAR(now.maxDistance, 30.0f, 1e-4f); // the first level's went away with it
+    CHECK_NEAR(now.maxDistance, 100.0f, 1e-4f); // the first level's went away with it
   });
 }
 
@@ -1130,6 +1130,44 @@ TEST_CASE(ssr_a_near_thing_leaves_no_outline) {
       }
     CHECK(lamp > 100);
     CHECK(wall > 5000);
+    CHECK(sky < 20);
+  });
+}
+
+// A wall far away is whole in a still pool: no holes of sky where the ray's own steps are longer than the thickness,
+// none along the pool's edge, and it does not end at a few meters
+TEST_CASE(ssr_what_is_far_is_whole_in_a_mirror) {
+  const std::string dir = testing::tempDir("ssr_far");
+  steps.step(0, [&engine]() {
+    engine.setWindowSize(640, 360);
+    engine.setToggle(Toggle::Bloom, false);
+    engine.setToggle(Toggle::Shadows, false);
+    engine.graphics().setSkyColor(glm::vec3(0.1f, 0.1f, 1.0f));
+    Camera &camera = engine.get<Camera>(engine.find("TestCamera").id());
+    camera.lookAt(glm::vec3(0.0f, 1.2f, 6.0f), glm::vec3(0.0f, 0.9f, 0.0f));
+    camera.fov = 60.0f;
+    engine.create("Ground", Desc("box").at(0, -0.3f, -20).size(120, 0.5f, 90).color(1, 0, 0)).setRoughness(1.0f);
+    GameEntity pool = engine.create("Pool", Desc("box").at(0, -0.25f, 0).size(6, 0.5f, 6).color(0.95f, 0.95f, 0.95f));
+    pool.setRoughness(0.03f);
+    pool.setMetallic(1.0f);
+    engine.create("Wall", Desc("box").at(0, 15, -50).size(120, 30, 0.5f).color(0, 1, 0)).setEmission({0, 1, 0}, 1.0f);
+    setSceneSsr(engine, true);
+    SsrSettings settings = engine.graphics().ssrSettings();
+    settings.thickness = 0.1f;
+    engine.graphics().setSsrSettings(settings);
+  });
+  steps.step(8, [&engine, dir]() { engine.captureScreenshot(dir + "/pool.bmp"); });
+  steps.step(1, [dir]() {
+    const Picture picture = readPicture(dir + "/pool.bmp");
+    int sky = 0, wall = 0;
+    // Not the pool's front side, nor its corners by the screen's edge, where reflections fade to the sky
+    for (float y = 0.55f; y < 0.78f; y += 1.0f / 360.0f)
+      for (float x = 0.15f; x < 0.85f; x += 1.0f / 640.0f) {
+        const glm::vec3 color = picture.at(x, y);
+        sky += color.b > color.g && color.b > color.r;
+        wall += color.g > color.r && color.g > color.b;
+      }
+    CHECK(wall > 10000);
     CHECK(sky < 20);
   });
 }

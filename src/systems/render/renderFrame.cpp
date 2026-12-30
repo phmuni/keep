@@ -216,9 +216,14 @@ void RenderSystem::Frame::prepareDepth(shaders::FrameData &data) {
     return;
   }
   prepassRan = true;
+  data.reflectionReach = ssr.maxDistance;
+  data.reflectionThickness = ssr.thickness;
+  data.reflectionRoughest = ssr.maxRoughness;
+  data.reflectionIntensity = ssrWanted ? ssr.intensity : 0.0f;
+  data.reflectionSteps = ssrStepCount(ssr.quality);
   const uint64_t pass = gpu::allocateValue(data);
   // Only as large as what reads it: half the size, unless one of them was asked for whole or a transparent surface that
-  // reflects or refracts does
+  // reflects or refracts does. An opaque mirror is content with half: its rays look between the depths they meet
   glm::ivec2 target(1);
   if (opaqueCopyWanted)
     target = size;
@@ -240,7 +245,11 @@ void RenderSystem::Frame::prepareDepth(shaders::FrameData &data) {
     traceReflections();
     data.reflections = system.m_ssr.texture();
     data.reflectionDepths = system.m_ssr.depths();
-    data.reflectionRoughest = ssr.maxRoughness;
+    if (mirrorsSeen && system.m_ssr.previousColor()) {
+      data.opaqueColor = system.m_ssr.previousColor();
+      data.opaqueDepth = system.m_depthPrepass.depth();
+      data.viewToPreviousClip = system.m_ssr.viewToPreviousClip();
+    }
     ssrActive = static_cast<bool>(data.reflections);
   }
 }
@@ -352,6 +361,7 @@ void RenderSystem::Frame::drawView() {
   use.readsDepth = air.enabled || blurs || taa || showsAo || showsSsr || particlesSeen.any() || trailsSeen;
   use.interrupted = opaqueCopyWanted && prepassRan;
   use.keepsPreviousDepth = taa;
+  use.readsPreviousColor = static_cast<bool>(data.opaqueColor);
   {
     PROFILE_GPU("scene");
     post.beginScene(skyColor, use);

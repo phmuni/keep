@@ -15,6 +15,7 @@ enum class SurfacePass : uint8_t {
   PrepassCutOut, // the same of one with holes
   Lit,
   LitCutOut,
+  LitMirror,   // one so smooth that it traces its own reflections, pixel by pixel (Material::isMirror)
   Transparent, // lit, over what is behind it
   Motion,      // how far it moved since the last frame, for the temporal antialiasing
   Count

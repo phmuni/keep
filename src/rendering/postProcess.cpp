@@ -154,8 +154,12 @@ void PostProcess::beginScenePass(gpu::Load load, const glm::vec3 &clearColor, bo
 }
 
 void PostProcess::beginScene(const glm::vec3 &clearColor, const SceneUse &use) {
+  if (use.readsPreviousColor && !m_beforeResize && !m_shown) { // drawn into another, then
+    std::swap(m_sceneColor, m_sceneSoFar);
+    if (!m_sceneColor)
+      m_sceneColor = makeTarget("scene", kSceneFormat, m_size, gpu::Filter::Linear);
+  }
   m_shown = {};
-  m_beforeResize.reset();
   if (use.keepsPreviousDepth) {
     const bool known = m_use.readsDepth;
     std::swap(m_sceneDepth, m_previousDepth);
@@ -167,7 +171,7 @@ void PostProcess::beginScene(const glm::vec3 &clearColor, const SceneUse &use) {
     m_previousDepth.reset();
   }
   m_use = use;
-  if (!use.interrupted)
+  if (!use.interrupted && !use.readsPreviousColor)
     m_sceneSoFar.reset();
   beginScenePass(gpu::Load::Clear, clearColor, !use.interrupted);
 }
@@ -187,7 +191,10 @@ gpu::Texture PostProcess::interruptScene() {
 
 void PostProcess::resumeScene() { beginScenePass(gpu::Load::Keep, {}, true); }
 
-void PostProcess::endScene() { gpu::endPass(); }
+void PostProcess::endScene() {
+  gpu::endPass();
+  m_beforeResize.reset();
+}
 
 glm::ivec2 PostProcess::shownSize() const { return m_shown ? sizeOf(m_shown) : m_size; }
 

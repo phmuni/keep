@@ -194,6 +194,7 @@ private:
     bool coverage = false;  // the edges of cut-out surfaces are smoothed by alpha-to-coverage
     bool frontOnly = false; // what is double-sided too
     bool edges = false;
+    bool mirrors = false; // very smooth ones trace their own reflections (SurfacePass::LitMirror)
   };
   uint32_t tintOf(const DrawPart &part); // for shaders::Draw
   void drawRuns(const std::vector<DrawRun> &runs, size_t from, size_t to, uint64_t pass, const RunStyle &style);
@@ -215,6 +216,7 @@ private:
   };
   std::vector<TransparentDraw> softDraws, transparentDraws; // those that write their depth, and the others
   std::vector<shaders::Instance> transparentInstances;
+  bool mirrorsSeen = false;      // an opaque one traces its own reflections (Material::isMirror)
   bool opaqueCopyWanted = false; // one of them reflects or refracts what is behind it
   bool refractionWanted = false;
   void gatherTransparent();

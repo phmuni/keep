@@ -67,6 +67,12 @@ public:
   float getAlphaCutoff() const { return m_alphaCutoff; }
   bool isDoubleSided() const { return m_doubleSided; }
   bool isUnlit() const { return m_unlit; }
+  // A still pool, polished metal: so smooth that a reflection of less than a pixel of its own is seen to be
+  static constexpr float kMirrorRoughness = 0.15f;
+  bool isMirror() const {
+    return m_surface == 0 && !m_unlit && m_screenReflections && m_roughness <= kMirrorRoughness &&
+           getAlphaMode() == AlphaMode::Opaque;
+  }
   bool screenReflections() const { return m_screenReflections; }
   float getRefraction() const { return m_refraction; }
 

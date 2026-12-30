@@ -29,15 +29,16 @@ void Ssr::compute(const Inputs &inputs, const SsrSettings &requested) {
     m_depths = makeTarget("reflections' depth", gpu::Format::RG16F, size);
   }
 
+  // Computed in doubles so camera motion far from the world origin stays accurate
+  m_previousColor = historyValid ? inputs.previousColor : gpu::Texture();
+  if (historyValid)
+    m_viewToPreviousClip = glm::mat4(glm::dmat4(m_prevViewProjection) * glm::inverse(glm::dmat4(inputs.view)));
   {
     PROFILE_GPU("ssr");
     shaders::SsrData data;
     data.projection = inputs.projection;
-    // Computed in doubles so camera motion far from the world origin stays accurate
-    if (historyValid) {
-      data.viewToPreviousClip = glm::mat4(glm::dmat4(m_prevViewProjection) * glm::inverse(glm::dmat4(inputs.view)));
-      data.previous = inputs.previousColor;
-    }
+    data.viewToPreviousClip = m_viewToPreviousClip;
+    data.previous = m_previousColor;
     data.depth = inputs.depth;
     data.surface = inputs.surface;
     data.depthScale = sizeOf(inputs.depth).x > size.x ? 2 : 1; // pixels of the depth to one of the reflections

@@ -1149,7 +1149,7 @@ enum class SsrQuality { Low, Medium, High };
 ```
 
 ```cpp
-float maxDistance = 30.0f; // world units a reflection ray travels
+float maxDistance = 100.0f; // world units a reflection ray travels
 float thickness = 0.3f; // how thick the depth buffer's surfaces are taken to be, in world units
 float maxRoughness = 0.5f; // rougher surfaces get no SSR (fully from 0.6 of this down, faded to 0 at it)
 float intensity = 1.0f; // 0..1: how much SSR replaces the probes where it found something

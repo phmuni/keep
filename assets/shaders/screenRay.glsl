@@ -81,7 +81,9 @@ ScreenHit marchScreen(ScreenRay ray, vec3 origin, vec3 normal) {
       const vec3 found = p0 + along * high;
       const float there = DEPTH_AT(found.xy);
       const float past = viewDepth(info, found.z) - viewDepth(info, there);
-      if (there < 1.0 && past >= -0.02 && past < ray.thickness) {
+      // Within what is left of the step the ray itself goes this far away: at a distance more than any thickness
+      const float slack = abs(viewDepth(info, found.z) - viewDepth(info, p0.z + along.z * low));
+      if (there < 1.0 && past >= -0.02 - slack && past < ray.thickness + slack) {
         hit.found = true;
         hit.place = found.xy;
         hit.at = mix(start * k0, end * k1, high) / max(mix(k0, k1, high), 1e-6);
@@ -96,7 +98,16 @@ ScreenHit marchScreen(ScreenRay ray, vec3 origin, vec3 normal) {
       // Out from behind something near, and already behind what is farther: it met that where the near thing hides it.
       // A place seen of it close by stands for it, or the near thing would leave its outline in the reflection. Not
       // the closest: the picture has the near thing's color along its edge.
-      const float beyond = now + part;
+      // From the very edge, or each ray would take the color of where its steps happen to fall.
+      float low = before, edge = now;
+      for (int k = 0; k < 5; ++k) {
+        const float middle = 0.5 * (low + edge);
+        if (GOES_ON(DEPTH_AT(p0.xy + along.xy * middle)))
+          edge = middle;
+        else
+          low = middle;
+      }
+      const float beyond = edge + part;
       const float high = beyond <= last && GOES_ON(DEPTH_AT(p0.xy + along.xy * beyond)) ? beyond : now;
       vec2 seen = p0.xy + along.xy * high;
       const vec2 aside = normalize(vec2(-along.y * size.y, along.x * size.x) + vec2(1e-6, 0.0)) * 3.0 / size;
@@ -137,9 +148,12 @@ ScreenHit marchScreen(ScreenRay ray, vec3 origin, vec3 normal) {
     }
     if (away >= ended)
       break; // it did not get that far
+    // Not at the very edge, where the picture still has the near thing's color
+    const float beyond = DEPTH_AT(place + onward);
+    const bool further = beyond < 1.0 && GOES_ON(beyond);
     hit.found = true;
-    hit.place = place;
-    hit.at = seenAt(ray.projection, place, away);
+    hit.place = further ? place + onward : place;
+    hit.at = seenAt(ray.projection, hit.place, further ? viewDepth(info, beyond) : away);
     hit.travel = length(hit.at - start);
     return hit;
   }

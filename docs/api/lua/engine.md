@@ -878,7 +878,7 @@ Screen-space reflection settings. Every field is optional: only those given chan
 | Field | Type | |
 | --- | --- | --- |
 | `quality` | `"low"\|"medium"\|"high"` (optional) | How thin a thing a reflection can miss: it looks at 64, 128 or 256 places along the height of the screen (default "medium"). The player's, the same in every scene |
-| `maxDistance` | `number` (optional) | World units a reflection ray travels (1 to 200, default 30) |
+| `maxDistance` | `number` (optional) | World units a reflection ray travels (1 to 200, default 100) |
 | `thickness` | `number` (optional) | How thick depth buffer surfaces are treated as, in world units (0.01 to 5, default 0.3) |
 | `maxRoughness` | `number` (optional) | Rougher surfaces receive no SSR; faded from 0.6 of this down to 0 at it (0 to 1, default 0.5) |
 | `intensity` | `number` (optional) | How much SSR replaces the probes where a hit is found (0 to 1, default 1) |

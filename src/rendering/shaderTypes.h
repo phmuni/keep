@@ -155,6 +155,8 @@ struct FrameData {
   float reflectionRoughest = 0.0f;
   float reflectionIntensity = 0.0f;
   float near = 0.1f;
+  glm::mat4 viewToPreviousClip{1.0f};
+  int reflectionSteps = 64;
 
   glm::vec2 lens{0.0f};
 };

@@ -1,4 +1,5 @@
-// What transparent surfaces see of the opaque picture behind them: reflections (see ssr.h) and refraction
+// What transparent surfaces see of the opaque picture behind them: reflections (see ssr.h) and refraction. Mirrors
+// trace their reflections here too, in the last frame's picture.
 
 #include "depth.glsl"
 #include "screenRay.glsl"
@@ -14,12 +15,27 @@ vec3 colorBehind(vec2 uv) {
 vec4 traceReflection(vec3 at, vec3 normal, float roughness) {
   if (frame.reflectionIntensity <= 0.0 || roughness >= frame.reflectionRoughest)
     return vec4(0.0);
-  const float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   const ScreenRay ray = ScreenRay(frame.opaqueDepth, frame.projection, frame.near, frame.reflectionReach,
-                                  frame.reflectionThickness, 64, jitter);
-  const ScreenHit hit = marchScreen(ray, (frame.view * vec4(at, 1.0)).xyz, normalize(mat3(frame.view) * normal));
+                                  frame.reflectionThickness, frame.reflectionSteps, 0.5);
+  ScreenHit hit = marchScreen(ray, (frame.view * vec4(at, 1.0)).xyz, normalize(mat3(frame.view) * normal));
   if (!hit.found)
     return vec4(0.0);
+#ifdef MIRROR
+  // The depth is smaller than the picture: beside something nearer the color may be that thing's, so a little away
+  const vec2 texel = 1.5 / vec2(textureSize(sampler2DOf(frame.opaqueDepth), 0));
+  const vec2 info = vec2(frame.projection[2][2], frame.projection[3][2]);
+  const vec2 sides[4] = vec2[](vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0));
+  vec2 aside = vec2(0.0);
+  for (int i = 0; i < 4; ++i) {
+    const float beside = textureLod(sampler2DOf(frame.opaqueDepth), hit.place + sides[i] * texel, 0.0).r;
+    if (viewDepth(info, beside) < -hit.at.z - max(frame.reflectionThickness, -hit.at.z * 0.05))
+      aside -= sides[i] * texel;
+  }
+  const vec4 clip = frame.viewToPreviousClip * vec4(hit.at, 1.0);
+  if (clip.w <= 1e-5)
+    return vec4(0.0);
+  hit.place = clamp(clip.xy / clip.w * 0.5 + 0.5 + aside, vec2(0.0), vec2(1.0));
+#endif
   const float sure = reflectionSureness(hit, hit.place, frame.reflectionReach, roughness, frame.reflectionRoughest);
   return vec4(colorBehind(hit.place), clamp(sure * frame.reflectionIntensity, 0.0, 1.0));
 }

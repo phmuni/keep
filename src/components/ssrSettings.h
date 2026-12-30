@@ -49,10 +49,10 @@ inline std::optional<SsrQuality> ssrQualityFromName(std::string_view name) {
 
 // What belongs to the scene: its Skybox keeps them (Skybox::ssr)
 struct SsrSceneSettings {
-  float maxDistance = 30.0f; // world units a reflection ray travels
-  float thickness = 0.3f;    // how thick the depth buffer's surfaces are taken to be, in world units
-  float maxRoughness = 0.5f; // rougher surfaces get no SSR (fully from 0.6 of this down, faded to 0 at it)
-  float intensity = 1.0f;    // 0..1: how much SSR replaces the probes where it found something
+  float maxDistance = 100.0f; // world units a reflection ray travels
+  float thickness = 0.3f;     // how thick the depth buffer's surfaces are taken to be, in world units
+  float maxRoughness = 0.5f;  // rougher surfaces get no SSR (fully from 0.6 of this down, faded to 0 at it)
+  float intensity = 1.0f;     // 0..1: how much SSR replaces the probes where it found something
 
   static constexpr float kMinMaxDistance = 1.0f;
   static constexpr float kMaxMaxDistance = 200.0f;
@@ -68,7 +68,7 @@ struct SsrSceneSettings {
       return std::isfinite(value) ? std::clamp(value, low, high) : fallback;
     };
     SsrSceneSettings result;
-    result.maxDistance = within(maxDistance, kMinMaxDistance, kMaxMaxDistance, 30.0f);
+    result.maxDistance = within(maxDistance, kMinMaxDistance, kMaxMaxDistance, 100.0f);
     result.thickness = within(thickness, kMinThickness, kMaxThickness, 0.3f);
     result.maxRoughness = within(maxRoughness, kMinMaxRoughness, kMaxMaxRoughness, 0.5f);
     result.intensity = within(intensity, 0.0f, kMaxIntensity, 1.0f);

@@ -4,6 +4,7 @@
 //   CUSTOM_SURFACE     a material's own shader has its say in between
 //   CUT_OUT            parts of it are not there (alpha below a cutoff). Only with it is there a discard, which costs
 //                      tile-based GPUs their hidden surface removal
+//   MIRROR             traces its own reflections, the others read those of a smaller picture (ssr.frag)
 //   TRANSPARENT        blended over the opaque picture, which it may reflect and refract
 //   TERRAIN, IMPOSTOR, DECAL   what is not a model with a material
 //   PREPASS            only the depth, and what the screen-space effects want to know of the surface
@@ -57,7 +58,7 @@ layout(location = 0) out vec4 outSurface;
 layout(location = 0) out vec4 outColor;
 #include "lighting.glsl"
 #include "environment.glsl"
-#ifdef TRANSPARENT
+#if defined(TRANSPARENT) || defined(MIRROR)
 #include "transparency.glsl"
 #endif
 #endif
@@ -152,6 +153,9 @@ vec3 lit(Look look, vec3 toEye, out vec3 specular) {
 #ifdef TRANSPARENT
   if (frame.opaqueColor.id != 0u && (draw.material.data.flags & NO_SCREEN_REFLECTIONS) == 0u)
     reflection = traceReflection(look.at, look.normal, look.roughness);
+#elif defined(MIRROR)
+  reflection = frame.opaqueColor.id != 0u ? traceReflection(look.at, look.normal, look.roughness)
+                                          : screenReflection(look.roughness);
 #elif !defined(DECAL)
   reflection = screenReflection(look.roughness);
 #endif

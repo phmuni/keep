@@ -165,12 +165,15 @@ struct FrameData {
   Texture opaqueDepth;
   float textureBias; // below 0 for sharper textures, which the temporal antialiasing smooths
 
-  // Screen-space reflections of transparent surfaces (see ssr.h)
+  // Screen-space reflections that surfaces trace for themselves, transparent ones and mirrors (see ssr.h). A mirror
+  // has the last frame's picture and the prepass' depth for opaqueColor and opaqueDepth.
   float reflectionReach;
   float reflectionThickness;
   float reflectionRoughest; // what is rougher has none
   float reflectionIntensity;
   float near;
+  mat4 viewToPreviousClip; // for mirrors: from the camera's space to the last frame's picture
+  int reflectionSteps;
 
   vec2 lens; // blurRadius's, for the particles that are drawn over the scene
 };

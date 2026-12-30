@@ -36,6 +36,7 @@ void RenderSystem::Frame::gatherOpaque() {
   list.clear();
   system.m_moving.clear();
   system.m_movingBefore.clear();
+  mirrorsSeen = false;
   for (const SceneModel &placed : system.m_models) {
     const Model &model = *placed.model;
     const Mesh &mesh = *placed.mesh;
@@ -63,6 +64,7 @@ void RenderSystem::Frame::gatherOpaque() {
           // What is cut out costs most where it is drawn and then hidden: it comes last, its depth first. But a
           // surface shader cuts out what it wants.
           part.cutOut = system.m_cutOutDepthFirst && part.surface == 0 && material.getAlphaMode() == AlphaMode::Mask;
+          mirrorsSeen = mirrorsSeen || material.isMirror();
           list.addPart(part);
         });
     if (taa)
@@ -183,7 +185,10 @@ void RenderSystem::Frame::drawRuns(const std::vector<DrawRun> &runs, size_t from
     const Material &material = resourceSystem.getMaterial(run.part.material);
     const CustomShader *custom = resourceSystem.customShader(run.part.surface);
     const bool holes = !style.keepsAll && material.getAlphaMode() == AlphaMode::Mask;
-    const SurfacePass kind = holes ? style.cutOut : custom && custom->code.cutsHoles ? style.cutting : style.surface;
+    const SurfacePass kind = holes                                  ? style.cutOut
+                             : custom && custom->code.cutsHoles     ? style.cutting
+                             : style.mirrors && material.isMirror() ? SurfacePass::LitMirror
+                                                                    : style.surface;
     const Shader &shader = resourceSystem.surfaceShader(run.part.surface, kind);
     if (!shader.isValid())
       continue;
@@ -226,15 +231,11 @@ void RenderSystem::Frame::drawScene(const shaders::FrameData &data, uint64_t pas
     return;
   PROFILE_SCOPE("transparent");
   shaders::FrameData over = data;
-  over.ambientOcclusion = over.reflections = {}; // of what is behind them
+  over.ambientOcclusion = over.reflections = over.opaqueColor = over.opaqueDepth = {}; // of what is behind them
   if (opaqueCopyWanted && prepassRan) {
     PostProcess &post = renderer.postProcess();
     over.opaqueColor = post.interruptScene();
     over.opaqueDepth = system.m_depthPrepass.depth();
-    over.reflectionReach = ssr.maxDistance;
-    over.reflectionThickness = ssr.thickness;
-    over.reflectionRoughest = ssr.maxRoughness;
-    over.reflectionIntensity = ssrWanted ? ssr.intensity : 0.0f;
     ++system.m_opaqueCopyCount;
     post.resumeScene();
   }
@@ -252,6 +253,7 @@ void RenderSystem::Frame::drawOpaque(uint64_t pass) {
   RunStyle style;
   style.coverage = coverage;
   style.edges = wireframe;
+  style.mirrors = !capture && ssrWanted;
   drawRuns(runs, 0, cutOuts, pass, style);
   if (!system.m_terrains.empty())
     drawTerrains(pass, SceneShader::Terrain, eye, frustum, wireframe);

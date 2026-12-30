@@ -802,7 +802,10 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
   // Each way a surface is drawn, once: which it is, whether its material's alpha cuts it out, whether it blends
   std::set<std::tuple<uint32_t, bool, bool>> looks;
   std::set<uint32_t> refracting; // surfaces drawn without blending where they are transparent (see drawTransparent)
+  std::set<uint32_t> mirrors;    // surfaces drawn as SurfacePass::LitMirror too
   const auto addLook = [&](const Material &material, bool faded) {
+    if (reflections && material.isMirror())
+      mirrors.insert(material.getSurface());
     const AlphaMode mode = material.getAlphaMode();
     looks.emplace(material.getSurface(), mode == AlphaMode::Mask, mode == AlphaMode::Blend || faded);
     if (alwaysRefracts(resourceSystem, material, true))
@@ -849,6 +852,9 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
     if (cutOut && surface == 0 && m_cutOutDepthFirst) {
       prepare(shaderOf(SurfacePass::PrepassCutOut), scene, gpu::Blend::Off, smooth);
       prepare(shaderOf(SurfacePass::Lit), scene);
+    } else if (!cutOut && mirrors.count(surface) > 0) {
+      prepare(shaderOf(SurfacePass::Lit), scene);
+      prepare(shaderOf(SurfacePass::LitMirror), scene);
     } else {
       prepare(shaderOf(cutOut ? SurfacePass::LitCutOut : SurfacePass::Lit), scene, gpu::Blend::None,
               smooth && (cutOut || (custom && custom->code.cutout)));
