@@ -22,7 +22,7 @@
 class Engine;
 
 struct LoadingScreenOptions {
-  // The document, relative to assets/. Empty: ui/loading.rml
+  // The document, relative to assets/. Empty: ui/loading.rml, or the engine's own where the project has none
   std::string document;
   // Seconds a load takes before the screen appears. 0: any load that is not over in its first frame shows it.
   float delay = 0.2f;

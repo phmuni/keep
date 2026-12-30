@@ -561,6 +561,7 @@ void EditorUISystem::render(Engine &engine, EntityManager &entityManager, System
       drawBox(systemManager, componentManager, part, IM_COL32(90, 210, 255, 200), 1.2f);
   m_farModelHighlight.clear();
   renderViewportHint(systemManager);
+  renderLoadingNotice(engine);
   handleAssetDrop(engine, systemManager, componentManager);
   handleDroppedFiles(engine, systemManager);
   m_scenes.draw(engine);

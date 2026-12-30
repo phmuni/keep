@@ -89,6 +89,8 @@ int main(int argc, char **argv) {
   if (!engine.initialize())
     return 1;
   engine.applyCommandLine(commandLine);
+  if (example == "scene" && !commandLine.unattended())
+    engine.ui().loadingScreen(); // a scene opened for the first time can take a while
 
   std::unique_ptr<App> application;
   if (example == "blackhole")

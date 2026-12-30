@@ -410,6 +410,8 @@ private:
   bool m_lockBeforeShown = false; // the cursor lock the game had when the debug UI came up
   // The hint over the view about flying the camera
   void renderViewportHint(SystemManager &systemManager);
+  void renderLoadingNotice(Engine &engine);
+  float m_loadingSeconds = 0.0f; // for how long a scene has been loading
 
   TransformGizmo m_gizmo{*this};
   ComponentHandles m_handles{m_gizmo}; // of every "Edit in viewport"

@@ -1,0 +1,24 @@
+<rml>
+<head>
+	<title>Loading</title>
+	<link type="text/rcss" href="pauseMenu.rcss"/>
+	<style>
+		/* Covers the game: the scene behind it is about to be replaced */
+		body { background-color: #1b1c1f; }
+		.bar { height: 8dp; margin: 6dp 0 14dp; border-radius: 4dp; background-color: #ffffff22; }
+		.fill { height: 8dp; border-radius: 4dp; background-color: #e8e8ea; }
+		.percent { font-size: 13dp; font-weight: bold; letter-spacing: 3dp; color: #a7aab0; }
+		/* Goes on by itself, whatever the progress is */
+		.pulse { animation: 1.1s sine-in-out infinite alternate pulse; }
+		@keyframes pulse { from { opacity: 0.45; } to { opacity: 1; } }
+	</style>
+</head>
+<!-- The loading screen of a project without an assets/ui/loading.rml of its own: see loadingScreen.h -->
+<body data-model="loading">
+	<div class="card">
+		<div class="title pulse">Loading</div>
+		<div class="bar"><div class="fill" data-style-width="percent + '%'"></div></div>
+		<div class="percent">{{ percent }}%</div>
+	</div>
+</body>
+</rml>

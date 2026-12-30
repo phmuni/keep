@@ -351,6 +351,9 @@ LoadingScreenOptions options;               // document, delay, minimumTime
 engine.ui().loadingScreen(options);         // or engine.ui().loadingScreen(true / false)
 ```
 
+A project without an `assets/ui/loading.rml` gets the engine's own. While the scene is being edited the game's screens are
+not drawn, and the editor tells over the Game panel how far a load is.
+
 It appears when a load has lasted `delay` seconds (a load that is over sooner never shows it), and stays at least
 `minimumTime` seconds, so it does not flash. Its document is written against the data model `loading`: `progress`
 (0 to 1) and `percent` (0 to 100, for `data-style-width="percent + '%'"` and text). **The progress is real, but coarse:**

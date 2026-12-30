@@ -3331,7 +3331,7 @@ function Menu:name() end
 function ui.menu(path, options) end
 
 ---@class LoadingScreenOptions
----@field document? string Relative to assets/. Default "ui/loading.rml"
+---@field document? string Relative to assets/. Default "ui/loading.rml", or the engine's own without that file
 ---@field delay? number Seconds a load takes before the screen appears (default 0.2); a load over by then never shows it
 ---@field minimumTime? number Seconds it stays once shown (default 0.5)
 

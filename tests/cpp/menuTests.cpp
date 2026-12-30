@@ -18,9 +18,11 @@
 #include <RmlUi/Core/Elements/ElementFormControl.h>
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <filesystem>
 #include <memory>
 #include <sol/sol.hpp>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace testing::ui;
@@ -391,6 +393,26 @@ TEST_CASE(first_frames_of_a_scene_are_not_shown) {
   });
   count();
   steps.step(0, [shown]() { CHECK_EQ(std::count(shown->begin(), shown->end(), false), 0); });
+}
+
+// Without a document of the project's, the engine's own
+TEST_CASE(loading_screen_of_the_engine) {
+  (void)steps;
+  engine.ui().loadingScreen();
+  LoadingScreen &screen = engine.getSystemManager().getSystem<LoadingScreen>();
+  CHECK(screen.isEnabled());
+  CHECK_EQ(screen.options().document, std::string("../assets/ui/engine/loading.rml"));
+
+  // The project's, where it has one
+  const std::string dir = testing::tempDir("own_loading_screen");
+  std::filesystem::create_directories(dir + "/ui");
+  std::filesystem::copy_file(EngineConfig::resolveAsset(kLoading), dir + "/ui/loading.rml",
+                             std::filesystem::copy_options::overwrite_existing);
+  const std::string before = std::exchange(EngineConfig::assetsOverlay(), dir);
+  engine.ui().loadingScreen();
+  EngineConfig::assetsOverlay() = before;
+  CHECK(screen.isEnabled());
+  CHECK_EQ(screen.options().document, std::string("ui/loading.rml"));
 }
 
 // A loading document that is not there leaves the screen off, with a warning

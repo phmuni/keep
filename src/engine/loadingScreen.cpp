@@ -13,6 +13,7 @@
 namespace {
 constexpr const char *MODEL = "loading";
 constexpr const char *DEFAULT_DOCUMENT = "ui/loading.rml";
+constexpr const char *ENGINE_DOCUMENT = "../assets/ui/engine/loading.rml"; // for a project without one
 } // namespace
 
 struct LoadingScreen::Impl {
@@ -103,9 +104,11 @@ void LoadingScreen::configure(const LoadingScreenOptions &options) {
   Impl &impl = *m_impl;
   impl.unload();
   impl.options = options;
-  if (impl.options.document.empty())
-    impl.options.document = DEFAULT_DOCUMENT;
   std::error_code error;
+  if (impl.options.document.empty())
+    impl.options.document = std::filesystem::exists(EngineConfig::resolveAsset(DEFAULT_DOCUMENT), error)
+                                ? DEFAULT_DOCUMENT
+                                : ENGINE_DOCUMENT;
   if (!std::filesystem::exists(EngineConfig::resolveAsset(impl.options.document), error)) {
     LOG_W("[LoadingScreen] The document %s does not exist; no loading screen", impl.options.document.c_str());
     impl.enabled = false;

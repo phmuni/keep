@@ -409,6 +409,10 @@ void Engine::updateScenes() {
   const bool settling = m_settling > 0 && loadingScreen.isShown(); // (it does not come up for this)
   m_unseen = m_settling > 0 && !settling;
   m_settling = std::max(m_settling - 1, 0);
+  if (m_editing.playMode() == EngineEditing::PlayMode::Editing) {
+    loadingScreen.stop(); // not drawn there, and the game must not start behind one that is left
+    return;
+  }
   loadingScreen.update(timeSystem.getUnscaledDeltaTime(),
                        loadingScene || settling || m_preloads.showsScreen() ||
                            (isHoldingForAreas() && !m_editing.isFrozen()),

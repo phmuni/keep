@@ -67,6 +67,29 @@ void EditorUISystem::renderViewportHint(SystemManager &systemManager) {
   ImGui::End();
 }
 
+// Over the Game panel while a scene loads: the loading screen is the game's, which is not shown while editing
+void EditorUISystem::renderLoadingNotice(Engine &engine) {
+  if (!engine.isLoadingScene() || engine.editing().playMode() != EngineEditing::PlayMode::Editing) {
+    m_loadingSeconds = 0.0f;
+    return;
+  }
+  m_loadingSeconds += ImGui::GetIO().DeltaTime;
+  if (m_loadingSeconds < 0.2f)
+    return; // most are over by then
+  ImGui::SetNextWindowPos(ImVec2(m_viewRect.x + m_viewRect.z * 0.5f, m_viewRect.y + m_viewRect.w * 0.5f),
+                          ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                                      ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoDocking;
+  if (ImGui::Begin("##loadingNotice", nullptr, kFlags)) {
+    ImGui::Text("Loading the scene, %.0f s", m_loadingSeconds);
+    ImGui::ProgressBar(engine.sceneLoadProgress(), ImVec2(ui(320.0f), 0.0f));
+    if (m_loadingSeconds > 3.0f)
+      ImGui::TextDisabled("The first time takes longer: its files are being prepared");
+  }
+  ImGui::End();
+}
+
 void EditorUISystem::recordFrame(float frameSeconds, float workSeconds, const RenderSystem &render) {
   using Count = FrameStats::Count;
   const RenderStats &drawn = render.getRenderer().getStats();

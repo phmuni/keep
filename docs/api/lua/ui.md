@@ -184,7 +184,7 @@ Returns `Menu`.
 
 | Field | Type | |
 | --- | --- | --- |
-| `document` | `string` (optional) | Relative to assets/. Default "ui/loading.rml" |
+| `document` | `string` (optional) | Relative to assets/. Default "ui/loading.rml", or the engine's own without that file |
 | `delay` | `number` (optional) | Seconds a load takes before the screen appears (default 0.2); a load over by then never shows it |
 | `minimumTime` | `number` (optional) | Seconds it stays once shown (default 0.5) |
 
