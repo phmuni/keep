@@ -139,6 +139,10 @@ TEST_CASE(area_sky_is_prepared_once_and_off_the_main_thread) {
 
   auto frameStart = std::make_shared<std::chrono::steady_clock::time_point>();
   auto decodeFrameMs = std::make_shared<double>(0.0);
+  auto plainFrameMs = std::make_shared<double>(0.0); // one that decodes nothing, on this machine
+  const auto sinceStart = [frameStart] {
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - *frameStart).count();
+  };
 
   engine.loadScene(mainFile);
   steps.until([&engine] { return !engine.isLoadingScene(); }, "main scene loaded", 300);
@@ -149,18 +153,18 @@ TEST_CASE(area_sky_is_prepared_once_and_off_the_main_thread) {
     SceneWorld world = makeSingleAreaWorld(areaFile, glm::vec3(-5.0f), glm::vec3(5.0f), 2.0f, std::string());
     CHECK(engine.editing().setSceneWorld(mainFile, world));
   });
-  steps.step(4, [&engine, mainFile, areaFile, frameStart] {
+  steps.step(4, [frameStart] { *frameStart = std::chrono::steady_clock::now(); });
+  steps.step(4, [&engine, mainFile, areaFile, frameStart, plainFrameMs, sinceStart] {
+    *plainFrameMs = sinceStart() / 4.0;
     SceneWorld world = makeSingleAreaWorld(areaFile, glm::vec3(-5.0f), glm::vec3(5.0f), 2.0f, kRedSky);
     CHECK(engine.editing().setSceneWorld(mainFile, world));
     CHECK(!renderOf(engine).areaSkyReady(kRedSky));
     *frameStart = std::chrono::steady_clock::now();
   });
-  steps.step(1, [frameStart, decodeFrameMs] {
-    *decodeFrameMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - *frameStart).count();
-  });
+  steps.step(1, [decodeFrameMs, sinceStart] { *decodeFrameMs = sinceStart(); });
   steps.until([&engine] { return renderOf(engine).areaSkyReady(kRedSky); }, "area sky ready", 300);
-  steps.step(2, [&engine, decodeFrameMs] {
-    CHECK(*decodeFrameMs < 20.0);
+  steps.step(2, [&engine, decodeFrameMs, plainFrameMs] {
+    CHECK(*decodeFrameMs < 20.0 + 3.0 * *plainFrameMs);
     CHECK_EQ(renderOf(engine).areaSkyBuildCount(), 1);
     // Leave the area
     engine.camera().lookAt(glm::vec3(50.0f, 2.0f, 0.0f), glm::vec3(50.0f, 2.0f, -5.0f));

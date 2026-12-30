@@ -295,6 +295,18 @@ TEST_CASE(far_model_of_an_area_and_scene_files) {
 }
 
 // The editor shows a bake in the background as it goes on, and says how it ended
+TEST_CASE(editor_message_outlives_a_long_frame) {
+  (void)engine;
+  (void)steps;
+  StatusMessage message;
+  message.set("Baked", false);
+  message.pass(8.0f); // the frame it was set in
+  CHECK_EQ(message.text(), std::string("Baked"));
+  for (int i = 0; i < 60; ++i)
+    message.pass(0.11f);
+  CHECK(message.text().empty());
+}
+
 TEST_CASE(far_model_bake_shows_in_the_editor) {
   const auto status = [&engine]() { return engine.getSystemManager().getSystem<EditorUISystem>().statusMessage(); };
   auto seen = std::make_shared<bool>(false);

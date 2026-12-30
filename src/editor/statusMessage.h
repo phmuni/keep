@@ -1,6 +1,7 @@
 #pragma once
 // A short message in the editor's menu bar (what was done, or why it was not), gone after a while or at a click.
 
+#include <algorithm>
 #include <imgui/imgui.h>
 #include <string>
 
@@ -13,14 +14,17 @@ public:
   }
   const std::string &text() const { return m_text; }
 
+  // A long frame (the end of a bake) counts as a short one: it would take away a message nobody has seen yet
+  void pass(float seconds) {
+    m_left -= std::min(seconds, 0.25f);
+    if (m_left <= 0.0f)
+      m_text.clear();
+  }
+
   void draw() {
+    pass(ImGui::GetIO().DeltaTime);
     if (m_text.empty())
       return;
-    m_left -= ImGui::GetIO().DeltaTime;
-    if (m_left <= 0.0f) {
-      m_text.clear();
-      return;
-    }
     ImGui::Separator();
     const ImVec4 color = m_error ? ImVec4(1.0f, 0.45f, 0.45f, 1.0f) : ImVec4(1.0f, 0.85f, 0.4f, 1.0f);
     ImGui::TextColored(color, "%s", m_text.c_str());
