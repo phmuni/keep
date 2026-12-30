@@ -53,12 +53,20 @@ Settings > Camera > **Editor view** has the view's own FOV, move speed and sensi
 once changed they are kept between sessions and never written to the scene. How far the view sees, and the sun's shadows, are
 always the active camera's, so that its settings show as they are edited.
 
+## Values and sliders
+
+Every number in the panels is dragged with the mouse. Hold `Ctrl` (`Cmd` on macOS) while dragging to move it in round
+steps, as it does for the gizmo: the step comes from the slider's range or the field's speed (0.1 for one that moves by
+0.01), and the ends of a range are always reached. In the fields without a range, `Shift` drags ten times faster and
+`Alt` a hundred times slower. To type a value, double-click it, or `Ctrl` + click.
+
 ## Undo and redo
 
 With the editor open, `Ctrl` + `Z` undoes the last edit and `Ctrl` + `Shift` + `Z` (or `Ctrl` + `Y`) does it again; the
 bar at the top has buttons for both. Every scene edit counts: gizmo and resize drags, anything in the Properties panel,
 adding and removing components, creating, deleting and parenting entities, placing prefabs. One drag or one typed value
-is one step, and a click that changes nothing (selecting, opening a menu) leaves none. The editor copies the whole scene
+is one step, and a click that changes nothing (selecting, opening a menu) leaves none (in a large
+scene the step may take a moment to show, since looking for what changed is spread over the next frames). The editor copies the whole scene
 before each edit, the same way Play does, so the last 50 steps cost 50 copies of it: a big scene uses that much more
 memory. Notes:
 

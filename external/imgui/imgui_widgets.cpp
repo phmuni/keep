@@ -2452,6 +2452,30 @@ TYPE ImGui::RoundScalarWithFormatT(const char* format, ImGuiDataType data_type, 
 // - DragIntRange2()
 //-------------------------------------------------------------------------
 
+// [Keep] Ctrl held while dragging a value with the mouse moves it in round steps (1, 2 or 5 times a power of ten).
+// Not part of Dear ImGui: put it back when updating. What uses it, and the double-click that types in a slider, are
+// marked [Keep] too.
+static double KeepRoundStep(double about)
+{
+    if (!(about > 0.0) || about > 1e30)
+        return 0.0;
+    const double power = ImPow(10.0, (double)ImFloor(ImLog((float)about) / ImLog(10.0f) + 1e-4f));
+    const double digits = about / power;
+    return power * (digits >= 4.999 ? 5.0 : digits >= 1.999 ? 2.0 : 1.0);
+}
+
+template<typename TYPE>
+static TYPE KeepSnapToStep(TYPE v, double step, const char* format, bool is_floating_point)
+{
+    // Never finer than what the widget shows
+    const int precision = is_floating_point ? ImParseFormatPrecision(format, 3) : 0;
+    step = ImMax(step, precision > 0 ? (double)ImPow(0.1f, (float)ImMin(precision, 9)) : is_floating_point ? 1e-9 : 1.0);
+    const double steps = (double)v / step;
+    if (!(steps > -1e15 && steps < 1e15))
+        return v;
+    return (TYPE)((double)(ImS64)(steps + (steps < 0.0 ? -0.5 : 0.5)) * step);
+}
+
 // This is called by DragBehavior() when the widget is active (held by mouse or being manipulated with Nav controls)
 template<typename TYPE, typename SIGNEDTYPE, typename FLOATTYPE>
 bool ImGui::DragBehaviorT(ImGuiDataType data_type, TYPE* v, float v_speed, const TYPE v_min, const TYPE v_max, const char* format, ImGuiSliderFlags flags)
@@ -2534,6 +2558,13 @@ bool ImGui::DragBehaviorT(ImGuiDataType data_type, TYPE* v, float v_speed, const
     else
     {
         v_cur += (SIGNEDTYPE)g.DragCurrentAccum;
+    }
+
+    // [Keep] Ctrl: in steps of ten pixels' worth (of one digit, when logarithmic)
+    if (g.ActiveIdSource == ImGuiInputSource_Mouse && g.IO.KeyCtrl)
+    {
+        const double about = is_logarithmic ? KeepRoundStep(ImAbs((double)v_cur)) * 0.1 : (double)v_speed * 10.0;
+        v_cur = KeepSnapToStep<TYPE>(v_cur, KeepRoundStep(about), format, is_floating_point);
     }
 
     // Round to user desired precision based on format string
@@ -3153,6 +3184,14 @@ bool ImGui::SliderBehaviorT(const ImRect& bb, ImGuiID id, ImGuiDataType data_typ
         {
             TYPE v_new = ScaleValueFromRatioT<TYPE, SIGNEDTYPE, FLOATTYPE>(data_type, clicked_t, v_min, v_max, is_logarithmic, logarithmic_zero_epsilon, zero_deadzone_halfsize);
 
+            // [Keep] Ctrl: in steps of about a twentieth of the range (of one digit, when logarithmic), and its ends
+            if (g.ActiveIdSource == ImGuiInputSource_Mouse && g.IO.KeyCtrl && clicked_t > 0.0f && clicked_t < 1.0f)
+            {
+                const double about = is_logarithmic ? KeepRoundStep(ImAbs((double)v_new)) * 0.1 : (double)v_range_f / 20.0;
+                v_new = KeepSnapToStep<TYPE>(v_new, KeepRoundStep(about), format, is_floating_point);
+                v_new = v_min < v_max ? ImClamp(v_new, v_min, v_max) : ImClamp(v_new, v_max, v_min);
+            }
+
             // Round to user desired precision based on format string
             if (is_floating_point && !(flags & ImGuiSliderFlags_NoRoundToFormat))
                 v_new = RoundScalarWithFormatT<TYPE>(format, data_type, v_new);
@@ -3255,13 +3294,14 @@ bool ImGui::SliderScalar(const char* label, ImGuiDataType data_type, void* p_dat
     bool temp_input_is_active = temp_input_allowed && TempInputIsActive(id);
     if (!temp_input_is_active)
     {
-        // Tabbing or CTRL+click on Slider turns it into an input box
+        // Tabbing, CTRL+click or, [Keep], a double-click on Slider turns it into an input box
         const bool clicked = hovered && IsMouseClicked(0, ImGuiInputFlags_None, id);
+        const bool double_clicked = clicked && g.IO.MouseClickedCount[0] == 2;
         const bool make_active = (clicked || g.NavActivateId == id);
         if (make_active && clicked)
             SetKeyOwner(ImGuiKey_MouseLeft, id);
         if (make_active && temp_input_allowed)
-            if ((clicked && g.IO.KeyCtrl) || (g.NavActivateId == id && (g.NavActivateFlags & ImGuiActivateFlags_PreferInput)))
+            if ((clicked && g.IO.KeyCtrl) || double_clicked || (g.NavActivateId == id && (g.NavActivateFlags & ImGuiActivateFlags_PreferInput)))
                 temp_input_is_active = true;
 
         // Store initial value (not used by main lib but available as a convenience but some mods e.g. to revert)

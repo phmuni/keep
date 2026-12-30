@@ -118,8 +118,8 @@ void EditorUISystem::recordFrame(float frameSeconds, float workSeconds, const Re
 
 void EditorUISystem::renderStatsOverlay(Engine &engine, SystemManager &systemManager) {
   constexpr float kMargin = 10.0f;
-  ImGui::SetNextWindowPos(ImVec2(m_viewRect.x + m_viewRect.z - kMargin, m_viewRect.y + kMargin), ImGuiCond_Always,
-                          ImVec2(1.0f, 0.0f));
+  // At the left: the play bar is at the right
+  ImGui::SetNextWindowPos(ImVec2(m_viewRect.x + kMargin, m_viewRect.y + kMargin), ImGuiCond_Always);
   ImGui::SetNextWindowBgAlpha(0.6f);
 
   constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
