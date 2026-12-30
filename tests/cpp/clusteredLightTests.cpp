@@ -520,6 +520,75 @@ TEST_CASE(clustered_light_shadows_come_a_few_a_frame_when_the_view_opens) {
   });
 }
 
+// The camera turns onto lamps no cube was ready for: a few faces a frame, each lamp without its shadow until it has
+// them all, and none for long. A jump to the other side is a cut, with all of them there at once.
+TEST_CASE(clustered_light_shadows_come_a_few_a_frame_when_the_camera_turns) {
+  static constexpr int kMost = EngineConfig::MAX_POINT_SHADOWS;
+  const auto look = [&engine](float angle) {
+    engine.get<Camera>(engine.find("TestCamera").id()).fov = 30.0f;
+    aimCamera(engine, glm::vec3(0, 2, 0), glm::vec3(std::sin(angle), 1.9f, -std::cos(angle)));
+  };
+  const auto joining = [&engine]() {
+    int count = 0;
+    for (const PointShadowCaster &caster : lightsOf(engine).pointShadows())
+      count += caster.joins ? 1 : 0;
+    return count;
+  };
+  steps.step(0, [&engine, look]() {
+    engine.setToggle(Toggle::Shadows, true);
+    makeFloor(engine);
+    // As many as can have shadows ahead, and others at the right and behind
+    for (int i = 0; i < kMost; ++i)
+      makeLight(engine, "Ahead", glm::vec3(-1.5f + 0.2f * static_cast<float>(i), 2, -20),
+                Light::point(glm::vec3(1.0f), 1.0f).withRange(2.0f).withShadows(2.0f));
+    for (const glm::vec3 &at : {glm::vec3(17, 2, -10), glm::vec3(18, 2, -12), glm::vec3(16, 2, -8),
+                                glm::vec3(-1, 2, 20), glm::vec3(1, 2, 20)}) {
+      makeLight(engine, "Aside", at, Light::point(glm::vec3(1.0f), 1.0f).withRange(3.0f).withShadows(3.0f));
+      engine.create("Post", Desc("models/box/box.obj").at(at.x + 1, 0.5f, at.z).size(0.3f, 1, 0.3f));
+    }
+    look(0.0f);
+  });
+  steps.step(4, [&engine]() { renderOf(engine).setLazyShadows(true); });
+  steps.step(30, [&engine, look]() {
+    CHECK_EQ(renderOf(engine).getPointShadowCount(), kMost);
+    look(1.0f);
+  });
+  for (int i = 0; i < 12; ++i)
+    steps.step(1, [&engine, joining, i]() {
+      CHECK(renderOf(engine).getPointShadowUpdates() <= 4); // of three lamps, and a face for a level of detail
+      const int count = joining();
+      CHECK_EQ(renderOf(engine).getPointShadowCount() + count, 3);
+      CHECK(i != 0 || count == 3);
+      CHECK(i != 1 || count > 0); // not all in the first frame
+      CHECK(i < 8 || count == 0);
+    });
+  // One that is put out and lit again, as a flicker does, and one made in view: never seen without
+  steps.step(0, [&engine]() { engine.get<Light>(engine.find("Aside").id()).intensity = 0.0f; });
+  steps.step(3, [&engine]() {
+    CHECK_EQ(renderOf(engine).getPointShadowCount(), 2);
+    engine.get<Light>(engine.find("Aside").id()).intensity = 1.0f;
+    makeLight(engine, "Flash", glm::vec3(15, 2, -9),
+              Light::point(glm::vec3(1.0f), 1.0f).withRange(3.0f).withShadows(3.0f));
+  });
+  steps.step(1, [&engine, joining]() {
+    CHECK_EQ(renderOf(engine).getPointShadowCount(), 4);
+    CHECK_EQ(joining(), 0);
+  });
+  // A cut while some still wait: none does after it
+  steps.step(0, [look]() { look(0.0f); });
+  steps.step(30, [look]() { look(1.0f); });
+  steps.step(1, [&engine, joining]() {
+    CHECK(joining() > 0);
+    aimCamera(engine, glm::vec3(3, 2, 0), glm::vec3(17, 1.9f, -10));
+  });
+  steps.step(1, [joining]() { CHECK_EQ(joining(), 0); });
+  steps.step(0, [look]() { look(3.14f); });
+  steps.step(1, [&engine, joining]() {
+    CHECK_EQ(renderOf(engine).getPointShadowCount(), 2);
+    CHECK_EQ(joining(), 0);
+  });
+}
+
 TEST_CASE(clustered_light_shadows_off_and_cube_array_size) {
   steps.step(0, [&engine]() {
     engine.setToggle(Toggle::Shadows, false);

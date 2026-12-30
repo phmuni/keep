@@ -22,6 +22,7 @@ struct PointShadowCaster {
   float range;        // Light::shadowRange
   bool ahead = false; // its shadow is not seen yet: its cube can be made little by little
   bool joins = false; // of those, one in view that goes without until it is whole (lookedAt)
+  bool came = false;  // of those, one that was not in view before: its cube is made sooner
 };
 
 class LightSystem : public BaseSystem {
@@ -30,6 +31,9 @@ private:
   std::vector<PointShadowCaster> m_pointShadows;
   Entity m_slotOwners[EngineConfig::MAX_POINT_SHADOWS]; // the light each shadow slot was given to, -1 for none
   int m_joining[EngineConfig::MAX_POINT_SHADOWS] = {};  // for how many looks more its lamp may go without its shadow
+  bool m_came[EngineConfig::MAX_POINT_SHADOWS] = {};    // whether it goes without because it came into view just then
+  bool m_whole[EngineConfig::MAX_POINT_SHADOWS] = {};   // whether its cube was, when it was last looked at
+  std::vector<Entity> m_away;                           // the lamps with shadows that shone out of the last view
   std::vector<Entity> m_unshadowed; // the lamps the last view showed without a shadow, for want of a slot
   std::vector<shaders::LightData> m_directional;
   bool sunShines(ComponentManager &componentManager, const EntityManager *entityManager, Entity entity) const;
@@ -65,7 +69,9 @@ public:
   //  - with `room` (how many slots there is memory for already), the ones left over go to the lamps out of view that
   //    rank best (PointShadowCaster::ahead), so their cubes are ready when the camera turns or walks to them; and a
   //    lamp that was in view without a shadow stays so until its cube is whole (PointShadowCaster::joins), as do those
-  //    that come into view in one frame past the first `atOnce`
+  //    that come into view in one frame past the first `atOnce`, unless their cube was made ahead
+  //    (PointShadowCaster::came). One that was not there or was out (a flicker, a flash) has its shadow at once, and so
+  //    have all with the default `atOnce`: a cut to another view
   void collectLights(ComponentManager &componentManager, bool shadowsEnabled, int maxCasters, const glm::vec3 &viewPos,
                      const glm::vec4 *frustumPlanes, const EntityManager *entityManager = nullptr, int room = 0,
                      int atOnce = EngineConfig::MAX_POINT_SHADOWS);
@@ -86,9 +92,15 @@ public:
   Entity shadowSun(ComponentManager &componentManager, const EntityManager *entityManager) const;
   // Whether any directional light shines on the place (one of shadowSun's, castShadows or not)
   bool anySun(ComponentManager &componentManager, const EntityManager *entityManager) const;
-  // The cube of a lamp that joins those with a shadow was looked at, and is whole or not. From the next frame on it is
-  // seen with it if it is, or if it was not after many looks: a lamp that moves never would be
-  void lookedAt(int slot, bool whole) { m_joining[slot] = whole ? 0 : std::max(m_joining[slot] - 1, 0); }
+  // One that is out of view lost what its cube showed
+  void cubeLost(int slot) { m_whole[slot] = false; }
+  // The cube of a lamp whose shadow is not seen yet was looked at, and is whole or not. One that joins those with a
+  // shadow is seen with it from the next frame on if it is, or if it was not after many looks: a lamp that moves never
+  // would be
+  void lookedAt(int slot, bool whole) {
+    m_whole[slot] = whole || m_joining[slot] == 1; // (looked at enough: seen as it is)
+    m_joining[slot] = whole ? 0 : std::max(m_joining[slot] - 1, 0);
+  }
   // What collectLights chose
   const std::vector<PointShadowCaster> &pointShadows() const { return m_pointShadows; }
   const std::vector<shaders::LightData> &directionalLights() const { return m_directional; }

@@ -148,7 +148,7 @@ public:
       fit.drawn = 0.0f;
     m_sunWide.end();
     m_sunWide.settled = 0.0f;
-    m_lampFov = 0.0f;
+    m_lampFov = 0.0f; // what is seen next is all new
     m_lampsRush = 0;
     m_casterMotions.clear();
   }
@@ -535,9 +535,10 @@ private:
     LampShadowFace faces[6];
   };
   LampShadowMap m_lampShadowMaps[EngineConfig::MAX_POINT_SHADOWS];
-  float m_lampFov = 0.0f;    // the last frame's field of view
-  glm::vec3 m_lampEye{0.0f}; // and where it was from
-  int m_lampsRush = 0;       // for how many more frames after it opened at once lamps come a few a frame
+  float m_lampFov = 0.0f;      // the last frame's field of view
+  glm::vec3 m_lampEye{0.0f};   // and where it was from
+  glm::vec3 m_lampFront{0.0f}; // and where it looked
+  int m_lampsRush = 0;         // for how many more frames after it opened at once lamps come a few a frame
   int m_pointShadowCount = 0;
   int m_pointShadowUpdates = 0;
 

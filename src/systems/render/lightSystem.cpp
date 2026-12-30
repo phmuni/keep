@@ -248,6 +248,12 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
       std::stable_sort(first, wanting.end(), better);
       wanting.resize(std::min(wanting.size(), most));
     }
+    if (atOnce >= EngineConfig::MAX_POINT_SHADOWS) // a cut: those that were waiting for the view before it do not
+      for (int slot = 0; slot < EngineConfig::MAX_POINT_SHADOWS; ++slot)
+        if (m_came[slot] && m_joining[slot] > 0) {
+          m_joining[slot] = 0;
+          m_whole[slot] = false;
+        }
     // Slots: a chosen light keeps its own; the others take the free ones
     for (int slot = 0; slot < maxCasters; ++slot) {
       const bool kept = std::any_of(wanting.begin(), wanting.end(), [&](const Candidate *candidate) {
@@ -271,21 +277,32 @@ void LightSystem::collectLights(ComponentManager &componentManager, bool shadows
             slot = i;
         const bool seenWithout =
             std::find(m_unshadowed.begin(), m_unshadowed.end(), candidate->entity) != m_unshadowed.end();
-        m_joining[slot] = seenWithout || (!outOfView && atOnce-- <= 0) ? kJoiningLooks : 0;
+        const bool wasAway = std::find(m_away.begin(), m_away.end(), candidate->entity) != m_away.end();
+        m_came[slot] = !seenWithout;
+        m_joining[slot] = seenWithout || (!outOfView && wasAway && atOnce-- <= 0) ? kJoiningLooks : 0;
+        m_whole[slot] = false;
+      } else if (!outOfView && m_joining[slot] == 0 && !m_whole[slot] && atOnce-- <= 0) {
+        m_came[slot] = true; // it comes into view with its cube half made
+        m_joining[slot] = kJoiningLooks;
       }
       if (outOfView || room <= 0) // out of view, or drawn at once
         m_joining[slot] = 0;
       m_slotOwners[slot] = candidate->entity;
       const bool joins = m_joining[slot] > 0;
+      if (!joins && !outOfView)
+        m_whole[slot] = true; // it is made whole in this frame
       candidate->slot = joins ? -1 : slot;
-      m_pointShadows.push_back(
-          {candidate->entity, slot, candidate->position, candidate->light->shadowRange, outOfView || joins, joins});
+      m_pointShadows.push_back({candidate->entity, slot, candidate->position, candidate->light->shadowRange,
+                                outOfView || joins, joins, joins && m_came[slot]});
     }
   } else {
     for (Entity &owner : m_slotOwners)
       owner = -1;
   }
 
+  m_away.clear();
+  for (const Candidate &candidate : away)
+    m_away.push_back(candidate.entity);
   m_unshadowed.clear();
   if (room > 0)
     for (const Candidate &candidate : candidates)

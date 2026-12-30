@@ -23,6 +23,11 @@ constexpr int kMovingFrames = 14;
 // frame, for so many frames: all at once would be seen as a hitch
 constexpr float kZoomsOut = 1.15f, kCut = 2.0f; // (moved farther than that it is a cut to another place)
 constexpr int kLampsAtOnce = 1, kRushFrames = 20;
+// Those that come into view as the camera turns have their cube made this many faces a frame, and go without a shadow
+// until then: whole cubes, several in one frame, were seen as a hitch. A jump to another place or side has them at
+// once.
+constexpr int kFacesOfThoseThatCame = 6, kLookedAtOfThoseThatCame = 3;
+constexpr float kTurnsAway = 0.5f; // the cosine between two frames' views from which it is one
 } // namespace
 
 // The shadow maps, and which lights reach the view
@@ -37,18 +42,26 @@ void RenderSystem::Frame::drawShadows() {
   {
     PROFILE_SCOPE("lights");
     lightSystem.setGammaCorrect(gammaCorrect);
+    bool cut = false;
     if (!capture) {
       const bool out = system.m_lampFov > 0.0f && camera.fov > system.m_lampFov * kZoomsOut &&
                        glm::length(eye - system.m_lampEye) < kCut;
       system.m_lampsRush = out ? kRushFrames : std::max(system.m_lampsRush - 1, 0);
-      system.m_lampFov = camera.fov;
+      const glm::vec3 front = glm::normalize(camera.front);
+      cut = !shadowsEnabled || system.m_lampFov <= 0.0f || glm::length(eye - system.m_lampEye) >= kCut ||
+            glm::dot(front, system.m_lampFront) < kTurnsAway;
+      system.m_lampFov = shadowsEnabled ? camera.fov : 0.0f;
       system.m_lampEye = eye;
+      system.m_lampFront = front;
+    } else {
+      system.m_lampFov = 0.0f; // it takes the slots of lamps the view shows, which has them back at once
     }
-    lightSystem.collectLights(
-        componentManager, shadowsEnabled, renderer.maxPointShadows(), eye, capture ? nullptr : frustum.planes,
-        system.m_entityManager, system.m_lazyShadows && !capture ? renderer.pointShadowRoom() : 0,
-        system.m_lampsRush > 0 && system.m_lazyShadows && !capture ? kLampsAtOnce
-                                                                   : static_cast<int>(EngineConfig::MAX_POINT_SHADOWS));
+    int atOnce = static_cast<int>(EngineConfig::MAX_POINT_SHADOWS);
+    if (system.m_lazyShadows && !capture && !cut)
+      atOnce = system.m_lampsRush > 0 ? kLampsAtOnce : 0;
+    lightSystem.collectLights(componentManager, shadowsEnabled, renderer.maxPointShadows(), eye,
+                              capture ? nullptr : frustum.planes, system.m_entityManager,
+                              system.m_lazyShadows && !capture ? renderer.pointShadowRoom() : 0, atOnce);
   }
   {
     PROFILE_GPU("point shadows");
@@ -375,8 +388,12 @@ void RenderSystem::Frame::drawPointShadows(const std::vector<PointShadowCaster> 
   int slots = 0;
   for (const PointShadowCaster &lamp : lamps)
     slots = std::max(slots, lamp.slot + 1);
-  if (renderer.reservePointShadows(slots))
+  if (renderer.reservePointShadows(slots)) {
     std::fill(std::begin(system.m_lampShadowMaps), std::end(system.m_lampShadowMaps), LampShadowMap());
+    for (const PointShadowCaster &lamp : lamps)
+      if (lamp.ahead)
+        lightSystem.cubeLost(lamp.slot);
+  }
   if (slots > renderer.maxPointShadows())
     return; // no memory for them all: from the next frame on fewer have one
   gatherShadowCasters();
@@ -408,13 +425,27 @@ void RenderSystem::Frame::drawPointShadows(const std::vector<PointShadowCaster> 
   for (size_t i = 0; i < lamps.size() && (next < 0 || !lamps[static_cast<size_t>(next)].joins); ++i)
     if (lamps[i].joins || (lamps[i].ahead && turn-- == 0))
       next = static_cast<int>(i);
+  // Those that just came into view go before all these, a few of them, the most important first
+  std::vector<bool> looked(lamps.size());
+  int came = 0;
+  const bool opens = system.m_lampsRush == kRushFrames; // this frame has one that is made at once
+  for (size_t i = 0; !opens && i < lamps.size() && came < kLookedAtOfThoseThatCame; ++i)
+    if (lamps[i].came) {
+      looked[i] = true;
+      ++came;
+    }
+  int facesLeft = kFacesOfThoseThatCame;
+  if (came > 0)
+    next = -1;
   // In a rush, a whole one
   const bool rush = system.m_lampsRush > 0 && next >= 0 && lamps[static_cast<size_t>(next)].joins;
-  if (rush && system.m_lampsRush == kRushFrames)
-    next = -1; // this frame has the one that is made at once
+  if (rush && opens)
+    next = -1;
+  if (next >= 0)
+    looked[static_cast<size_t>(next)] = true;
   for (size_t i = 0; i < lamps.size(); ++i) {
     const PointShadowCaster &lamp = lamps[i];
-    if (lamp.ahead && static_cast<int>(i) != next)
+    if (lamp.ahead && !looked[i])
       continue;
     // The far plane is the light's range; the shader rebuilds the same depth from the distance to compare
     const glm::mat4 lens = glm::perspective(glm::radians(90.0f), 1.0f, shaders::kPointShadowNear, lamp.range);
@@ -440,12 +471,19 @@ void RenderSystem::Frame::drawPointShadows(const std::vector<PointShadowCaster> 
     const PointShadowCaster &lamp = lamps[i];
     const auto texelAt = [&](const ShadowCaster &caster) { return lampTexel(lamp, caster); };
     bool updated = false;
+    int one = rush ? 6 : 1;
+    int &faces = lamp.came ? facesLeft : one; // that can still be made, of a cube whose shadow is not seen yet
+    bool whole = true;
     for (int face = 0; face < 6; ++face) {
       LampShadowFace &shown = system.m_lampShadowMaps[lamp.slot].faces[face];
       const LampShadowFace &now = seen[i].wanted[face];
       const glm::mat4 &matrix = seen[i].matrix[face];
-      if (lamp.ahead && ((updated && !rush) || now.signature == 0 || now.signature == shown.signature))
+      if (lamp.ahead && (now.signature == 0 || now.signature == shown.signature))
         continue;
+      if (lamp.ahead && faces <= 0) {
+        whole = false;
+        continue;
+      }
       if (now.signature != shown.signature ||
           (now.levels != shown.levels && (!system.m_lazyShadows || &shown == patient))) {
         shown.signature = now.signature;
@@ -453,6 +491,7 @@ void RenderSystem::Frame::drawPointShadows(const std::vector<PointShadowCaster> 
         shown.waited = 0;
         ++shown.version;
         updated = true;
+        --faces;
         renderer.beginPointShadow(lamp.slot, face);
         drawCasters(matrix, Frustum(matrix), lamp.position, texelAt, Casting::Still);
         gpu::endPass();
@@ -467,8 +506,8 @@ void RenderSystem::Frame::drawPointShadows(const std::vector<PointShadowCaster> 
         drawCasters(matrix, Frustum(matrix), lamp.position, texelAt, Casting::Moving);
       gpu::endPass();
     }
-    if (lamp.joins && static_cast<int>(i) == next)
-      lightSystem.lookedAt(lamp.slot, !updated || rush);
+    if (looked[i])
+      lightSystem.lookedAt(lamp.slot, whole);
     system.m_pointShadowUpdates += updated ? 1 : 0;
   }
 }
