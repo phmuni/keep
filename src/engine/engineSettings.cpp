@@ -422,6 +422,17 @@ void addAdvanced(Engine &engine, std::vector<Setting> &out) {
         }
       }));
   out.back().enabled = [&graphics] { return graphics.ssao(); };
+  out.push_back(choice(
+      "impostorFade",
+      {"Distant change", "Advanced",
+       "How a far model becomes a picture of itself. Dithering is the faster, Blending the smoother"},
+      fixed({{"dither", "Dithering"}, {"alpha", "Blending"}, {"none", "At once"}}),
+      [&graphics] { return Value(std::string(impostorFadeName(graphics.impostorFade()))); },
+      [&graphics](const Value &value) {
+        if (const auto fade = impostorFadeFromName(asString(value)))
+          graphics.setImpostorFade(*fade);
+      }));
+  out.back().enabled = [&graphics] { return graphics.impostors(); };
   out.push_back(toggle(
       "occlusionCulling", {"Skip what is hidden", "Advanced", "Does not draw what is behind walls. It looks the same"},
       [&graphics] { return graphics.occlusionCulling(); }, [&graphics](bool on) { graphics.setOcclusionCulling(on); }));

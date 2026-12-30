@@ -17,11 +17,11 @@ test.run(function()
 
   -- The registry
   local names = settings.names()
-  test.eq(#names, 33)
+  test.eq(#names, 34)
   for _, name in ipairs({ "language", "masterVolume", "musicVolume", "effectsVolume", "voiceVolume", "fullscreen", "vsync", "resolution",
                           "renderScale", "msaa", "fxaa", "fsr", "fsrSharpness", "ssao", "ssaoQuality", "ssaoMethod", "depthOfField", "grassDensity", "lodBias",
                           "taa", "ssr", "ssrQuality", "ssrHalfResolution", "volumetricFog",
-                          "occlusionCulling", "dynamicResolution", "targetFps",
+                          "occlusionCulling", "impostorFade", "dynamicResolution", "targetFps",
                           "quality", "shadowQuality", "brightness", "uiScale", "frameLimit", "rumble" }) do
     test.ok(settings.has(name), name .. " is a setting")
   end
@@ -112,6 +112,10 @@ test.run(function()
   settings.set("ssaoMethod", "gtao")
   test.eq(engine.ssaoSettings().method, "gtao")
   test.eq(save.get("engine.ssaoMethod"), "gtao")
+  test.eq(settings.choices("impostorFade"), { "Dithering", "Blending", "At once" })
+  settings.set("impostorFade", "alpha")
+  test.eq(engine.impostorFade(), "alpha")
+  test.eq(save.get("engine.impostorFade"), "alpha")
   test.eq(settings.choices("volumetricFog"), { "Off", "Low", "Medium", "High" })
   settings.set("volumetricFog", "off")
   test.eq(engine.volumetricFogQuality(), "off")

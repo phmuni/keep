@@ -186,6 +186,21 @@ say No for a model where it can be seen.
 So in Auto it is mostly plants that get pictures: a crate or a barrel looks better in its simpler levels of detail, which
 cost little. The change between a model and its picture takes half a second, except after a cut to another view.
 
+How they change places is the player's **Impostor fade** (Settings > Rendering in the editor, `impostorFade` in the options):
+
+| | |
+|---|---|
+| `"dither"` (default) | Each pixel shows one of the two, more and more of them the new one. The model is never seen twice over itself. A fine grain while it lasts, which TAA smooths |
+| `"alpha"` | One blends over the other, which is drawn whole meanwhile. Smoother without TAA, and the slowest |
+| `"none"` | At once |
+
+The distance only starts the change, and time completes it: a camera that stops there does not leave a tree halfway. In
+the village's forest, with many trees changing together, on an M5 at 1440p, dithering costs about 0.8 ms a frame and blending 1.3.
+
+```cpp
+engine.graphics().setImpostorFade(ImpostorFade::Alpha);  // engine.graphics().impostorFade(); in Lua engine.setImpostorFade("alpha")
+```
+
 No picture shows a model from below, so one whose underside is a good part of what the camera sees (a crate on a ledge
 overhead) is drawn as itself.
 

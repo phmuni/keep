@@ -334,6 +334,14 @@ void LuaBindings::bindEngine() {
   // Impostors (see GameGraphics::setImpostors): engine.setImpostors(false), engine.impostors()
   api.set_function("setImpostors", [this](bool enabled) { engine.graphics().setImpostors(enabled); });
   api.set_function("impostors", [this]() { return engine.graphics().impostors(); });
+  api.set_function("setImpostorFade", [this](const std::string &name) {
+    const auto fade = impostorFadeFromName(name);
+    if (!fade)
+      throw std::runtime_error("engine.setImpostorFade: \"dither\", \"alpha\" or \"none\", not \"" + name + "\"");
+    engine.graphics().setImpostorFade(*fade);
+  });
+  api.set_function("impostorFade",
+                   [this]() { return std::string(impostorFadeName(engine.graphics().impostorFade())); });
   // Occlusion culling (see GameGraphics::setOcclusionCulling): engine.setOcclusionCulling(false),
   // engine.occlusionCulling()
   api.set_function("setOcclusionCulling", [this](bool enabled) { engine.graphics().setOcclusionCulling(enabled); });

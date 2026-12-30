@@ -174,6 +174,18 @@ vec3 lit(Look look, vec3 toEye, out vec3 specular) {
 }
 #endif
 
+#ifdef CUT_OUT
+// Whether the pixel is one that a model fading into its impostor, or the impostor, leaves to the other: both take them
+// in the same order (interleaved gradient noise)
+bool ditheredOut() {
+  if (draw.dither == 0.0)
+    return false;
+  const vec2 pixel = floor(gl_FragCoord.xy) + float(frame.ditherFrame) * 5.588238;
+  const float order = fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+  return draw.dither > 0.0 ? order >= draw.dither : order < -draw.dither;
+}
+#endif
+
 void main() {
   Look look = readLook();
   const vec3 toEye = normalize(frame.eye - look.at);
@@ -220,9 +232,13 @@ void main() {
   else if (draw.coverage == 1)
     coverage = min(coverage, clamp((look.alpha - draw.alphaCutoff) / max(fwidth(look.alpha), 1e-4) + 0.5, 0.0, 1.0));
   else if (look.alpha < (thin ? 0.4 : draw.alphaCutoff))
-    discard;
+    coverage = 0.0;
+  if (ditheredOut())
+    coverage = 0.0;
+  // What covers no sample is not worth lighting. One discard, that asks only that: with two of them, KosmicKrisp without
+  // MSAA writes the depth of what the second leaves out, and with another condition here, 2x MSAA covers edges otherwise.
   if (coverage <= 0.0)
-    discard; // covers no sample: not worth lighting
+    discard;
   look.alpha = 1.0;
 #endif
 

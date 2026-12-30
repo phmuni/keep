@@ -36,6 +36,13 @@ struct DynamicResolutionSettings {
 enum class ShadowQuality { Low, Medium, High };
 const char *shadowQualityName(ShadowQuality quality); // "low", "medium", "high"
 std::optional<ShadowQuality> shadowQualityFromName(std::string_view name);
+// How a far model and its impostor change places (GameGraphics::setImpostorFade). Dither: each pixel shows one of the
+// two, more and more of them the new one. Alpha: one blends over the other, which is drawn whole meanwhile. None: from
+// one frame to the next.
+enum class ImpostorFade { Dither, Alpha, None };
+const char *impostorFadeName(ImpostorFade fade); // "dither", "alpha", "none"
+std::optional<ImpostorFade> impostorFadeFromName(std::string_view name);
+
 // Of each of the sun's cascades, and of a face of a lamp's cube
 constexpr int sunShadowSize(ShadowQuality quality) {
   return quality == ShadowQuality::Low ? 1024 : quality == ShadowQuality::High ? 4096 : 2048;

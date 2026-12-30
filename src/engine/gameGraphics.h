@@ -197,6 +197,11 @@ public:
   // scales how small. On by default; off draws their meshes, to compare.
   void setImpostors(bool enabled);
   bool impostors();
+  // How a model and its impostor change places, over half a second: the player's setting. Dither, the default, shows
+  // one of the two at each pixel, so it is never drawn twice over itself; its grain is finest with TAA. Alpha blends
+  // them, smoother and slower. None changes at once.
+  void setImpostorFade(ImpostorFade fade);
+  ImpostorFade impostorFade();
 
   // Occlusion culling: models hidden behind large opaque ones (walls, floors, big props: Model::occluder) are not drawn
   // by the camera's passes, which saves the most in interiors. Never changes the picture (only models that are fully

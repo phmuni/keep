@@ -159,7 +159,7 @@ void RenderSystem::updateImpostors(ResourceSystem &resourceSystem, const glm::ma
     const float size = 2.0f * placed.radius * pixelsPerUnit / distance;
     const float hysteresis = before ? 1.0f : kEnterBelow;
     const bool wanted = size <= limit * hysteresis && undersideSeen(placed, viewPos) <= kMostUnderside * hysteresis;
-    const bool atOnce = fadeBefore < 0.0f || moved > distance * kCutMove;
+    const bool atOnce = m_impostorFadeStyle == ImpostorFade::None || fadeBefore < 0.0f || moved > distance * kCutMove;
     if (!wanted && (fadeBefore <= 0.0f || atOnce || size > limit * kCutAbove))
       continue;
     const Impostors::Atlas *atlas = m_impostors.request(model, resourceSystem, triangles, always);
@@ -698,7 +698,7 @@ void RenderSystem::renderPipeline(SystemManager &systemManager, ComponentManager
   }
   if (captured)
     m_cubemaps.update(componentManager, areaSkyPathAt);
-  if (m_preparedSamples != -1 && m_preparedSamples != m_renderer.getMsaa())
+  if (m_preparedSamples != -1 && (m_preparedSamples != m_renderer.getMsaa() || m_preparedFade != m_impostorFadeStyle))
     prepareSceneShaders(componentManager, systemManager.getSystem<ResourceSystem>());
   Frame(*this, systemManager, componentManager, nullptr).draw();
 }
@@ -776,6 +776,7 @@ void RenderSystem::setTaaEnabled(bool enabled) {
 
 void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, ResourceSystem &resourceSystem) {
   m_preparedSamples = m_renderer.getMsaa();
+  m_preparedFade = m_impostorFadeStyle;
   // The passes a shader may draw in: the scene's, the depth alone (shadows, the prepass), the prepass that keeps the
   // surfaces too, and the TAA's of what moved
   const gpu::PipelineDesc scene = m_renderer.postProcess().sceneFormats();
@@ -826,7 +827,7 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
   resourceSystem.forEachKeptMaterial([&](const Material &material) { addLook(material, false); });
   componentManager.forEachComponent<FarModel>([&](Entity, FarModel &) { impostors = true; });
   impostors = impostors && m_impostorsEnabled;
-  if (impostors) // they show through each other as one becomes the other
+  if (impostors && m_impostorFadeStyle == ImpostorFade::Alpha) // one shows through the other
     for (const auto &look : std::set(looks))
       looks.emplace(std::get<0>(look), std::get<1>(look), true);
 
@@ -850,6 +851,10 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
     }
     if (reflections || cutOut || (custom && custom->code.cutsHoles))
       prepare(shaderOf(cutOut ? SurfacePass::PrepassCutOut : SurfacePass::Prepass), prepass);
+    if (impostors && !cutOut && m_impostorFadeStyle == ImpostorFade::Dither) { // some of their pixels are left out
+      prepare(shaderOf(SurfacePass::PrepassCutOut), prepass);
+      prepare(shaderOf(SurfacePass::LitCutOut), scene, gpu::Blend::None, smooth && custom && custom->code.cutout);
+    }
     if (cutOut && surface == 0 && m_cutOutDepthFirst) {
       prepare(shaderOf(SurfacePass::PrepassCutOut), scene, gpu::Blend::Off, smooth);
       prepare(shaderOf(SurfacePass::Lit), scene);
@@ -896,7 +901,8 @@ void RenderSystem::prepareSceneShaders(ComponentManager &componentManager, Resou
   if (impostors) {
     const Shader &impostor = m_sceneShaders.get(SceneShader::Impostor);
     prepare(impostor, scene, gpu::Blend::None, smooth, gpu::Topology::TriangleStrip);
-    prepare(impostor, scene, gpu::Blend::Alpha, false, gpu::Topology::TriangleStrip);
+    if (m_impostorFadeStyle == ImpostorFade::Alpha)
+      prepare(impostor, scene, gpu::Blend::Alpha, false, gpu::Topology::TriangleStrip);
     prepare(m_sceneShaders.get(SceneShader::ImpostorPrepass), prepass, gpu::Blend::None, false,
             gpu::Topology::TriangleStrip);
     m_impostors.prepare(m_sceneShaders.get(SceneShader::ImpostorPictures));

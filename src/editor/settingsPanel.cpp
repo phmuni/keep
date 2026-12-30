@@ -246,6 +246,15 @@ void EditorUISystem::renderSettingsPanel(Engine &engine, EntityManager &entityMa
       ImGui::SetTooltip("Detailed models far away are drawn as flat pictures of themselves. See Model > Impostor.\n"
                         "%d drawn this way now, %d kinds of model with pictures.",
                         renderSystem.impostorCount(), renderSystem.impostorAtlases());
+    ImGui::BeginDisabled(!impostors);
+    int impostorFade = static_cast<int>(engine.graphics().impostorFade());
+    if (ImGui::Combo("Impostor fade", &impostorFade, "Dithering\0Alpha\0Immediate\0"))
+      engine.graphics().setImpostorFade(static_cast<ImpostorFade>(impostorFade));
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+      ImGui::SetTooltip(
+          "How a model and its impostor change places, over half a second. Dithering shows one of the two "
+          "at each pixel, finest with TAA; Alpha draws both and blends them; Immediate just swaps.");
     bool occlusion = engine.graphics().occlusionCulling();
     if (ImGui::Checkbox("Occlusion culling", &occlusion))
       engine.graphics().setOcclusionCulling(occlusion);

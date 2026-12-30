@@ -567,6 +567,72 @@ TEST_CASE(impostor_fades_over_the_model_and_back) {
   });
 }
 
+// Halfway, each pixel shows the model or its impostor, about as many of each and never a hole, with MSAA or not, cut
+// out or not; blended, they show through each other; and with neither, one is there a frame after the other.
+TEST_CASE(impostor_fade_dithers_blends_or_is_none) {
+  struct Case {
+    ImpostorFade style;
+    int samples;
+    bool cutOut;
+  };
+  auto ball = std::make_shared<GameEntity>();
+  const std::string dir = testing::tempDir("impostor_fade_styles");
+  const auto place = [&engine, ball](float pixels) {
+    engine.get<Transform>(ball->id()).position = glm::vec3(0, 0, -distanceForPixels(engine, *ball, pixels));
+  };
+  steps.step(0, [&engine, ball, place]() {
+    plainScene(engine);
+    engine.graphics().setSsao(true);   // the depth prepass
+    renderOf(engine).setLodView(true); // the impostor is purple
+    CHECK(engine.graphics().impostorFade() == ImpostorFade::Dither);
+    *ball = engine.create("Ball", Desc(kSphere));
+    modelOf(engine, *ball).impostor = ImpostorMode::Yes;
+    place(50.0f);
+  });
+  int number = 0;
+  for (const Case &each :
+       {Case{ImpostorFade::Dither, 0, false}, Case{ImpostorFade::Dither, 4, false}, Case{ImpostorFade::Dither, 0, true},
+        Case{ImpostorFade::Dither, 4, true}, Case{ImpostorFade::Alpha, 0, false}}) {
+    const std::string file = dir + "/" + std::to_string(number++) + ".bmp";
+    steps.step(6, [&engine, ball, place, each]() {
+      engine.graphics().setImpostorFade(each.style);
+      engine.graphics().setMsaa(each.samples);
+      if (each.cutOut)
+        setMaterial(engine, *ball, cutOutMaterial(engine));
+      else
+        setMaterial(engine, *ball, 0);
+      place(50.0f); // its pictures are taken, if they are others
+    });
+    steps.step(6, [place]() { place(200.0f); });
+    steps.step(40, [place]() { place(84.0f); });
+    steps.step(14, [&engine, ball, file]() { // of the 30 frames it takes
+      CHECK_NEAR(modelOf(engine, *ball).impostorFade, 0.5f, 0.1f);
+      engine.captureScreenshot(file, 0.0f, false);
+    });
+    steps.step(2, [file, each]() {
+      const Image image = readImage(file);
+      int impostor = 0, model = 0, holes = 0;
+      for (int y = image.height / 2 - 20; y < image.height / 2 + 20; ++y)
+        for (int x = image.width / 2 - 20; x < image.width / 2 + 20; ++x) {
+          const glm::vec3 &pixel = image.pixels[size_t(y) * image.width + x];
+          (pixel.b < 30.0f ? holes : pixel.b > pixel.g * 1.3f ? impostor : model) += 1;
+        }
+      CHECK_EQ(holes, 0);
+      if (each.style == ImpostorFade::Dither)
+        CHECK_NEAR(static_cast<float>(impostor) / 1600.0f, 0.5f, 0.12f);
+      else
+        CHECK(impostor == 0 || model == 0); // all alike
+    });
+  }
+  // Chosen halfway, it ends the change; and the next is at once
+  steps.step(1, [&engine]() { engine.graphics().setImpostorFade(ImpostorFade::None); });
+  steps.step(2, [&engine, ball, place]() {
+    CHECK_EQ(modelOf(engine, *ball).impostorFade, 1.0f);
+    place(105.0f);
+  });
+  steps.step(2, [&engine, ball]() { CHECK_EQ(modelOf(engine, *ball).impostorFade, 0.0f); });
+}
+
 // Something small that is no longer drawn as its impostor, or becomes one, fades as well: a camera that goes below it
 // and comes back does not make it jump. After a cut to another view there is nothing to fade from.
 TEST_CASE(impostor_fades_however_small_but_not_after_a_cut) {

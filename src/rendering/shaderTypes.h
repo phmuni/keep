@@ -169,6 +169,7 @@ struct FrameData {
   uint64_t wetSquares = 0; // uint32_t: up to four of them, a byte each, 255: none
   glm::vec2 wetCorner{0.0f};
   float wetSquare = 0.0f; // 0: all is dry
+  int ditherFrame = 0;    // moves the pattern of Draw::dither, for the TAA to gather; 0 without it
 
   glm::vec2 lens{0.0f};
 };
@@ -215,7 +216,8 @@ struct Draw {
   float opacity = 1.0f;
   float alphaCutoff = -1.0f;
   int coverage = 0;
-  uint32_t tint = 0; // the color to show it in, a byte each for red, green and blue (lodColors.h); 0: its own
+  uint32_t tint = 0;   // the color to show it in, a byte each for red, green and blue (lodColors.h); 0: its own
+  float dither = 0.0f; // the share of its pixels a cut-out variant draws; below 0, all but that share; 0: all of them
 };
 
 // What `extra` is of: a far model's picture (impostor.glsl)

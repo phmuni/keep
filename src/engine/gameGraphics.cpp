@@ -221,6 +221,8 @@ SsrSettings GameGraphics::ssrSettings() {
 
 void GameGraphics::setImpostors(bool enabled) { renderSystem().setImpostors(enabled); }
 bool GameGraphics::impostors() { return renderSystem().impostorsEnabled(); }
+void GameGraphics::setImpostorFade(ImpostorFade fade) { renderSystem().setImpostorFade(fade); }
+ImpostorFade GameGraphics::impostorFade() { return renderSystem().impostorFadeStyle(); }
 void GameGraphics::setOcclusionCulling(bool enabled) { renderSystem().setOcclusionCulling(enabled); }
 
 bool GameGraphics::occlusionCulling() { return renderSystem().occlusionCulling(); }

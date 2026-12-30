@@ -727,6 +727,20 @@ Whether impostors are on.
 
 Returns `boolean`.
 
+### `engine.setImpostorFade(fade)`
+
+How a far model and its impostor change places, over half a second: the player's setting. "dither", the default, shows one of the two at each pixel; its grain is finest with TAA. "alpha" blends them, smoother and slower. "none" changes at once.
+
+| Argument | Type | |
+| --- | --- | --- |
+| `fade` | `"dither"\|"alpha"\|"none"` |  |
+
+### `engine.impostorFade()`
+
+How a far model and its impostor change places.
+
+Returns `"dither"|"alpha"|"none"`.
+
 ### `engine.setOcclusionCulling(enabled)`
 
 Turns occlusion culling on or off. On by default: models completely hidden behind large opaque ones (walls, floors, big props) are not drawn by the camera's passes, which saves the most in interiors; shadows are not affected and the picture stays the same. Off draws everything the camera could see (to compare). The player's choice in the options overrides it.

@@ -12,6 +12,14 @@ test.run(function()
   wait()
   engine.setImpostors(true)
   test.eq(engine.impostors(), true)
+  test.eq(engine.impostorFade(), "dither")
+  for _, fade in ipairs({ "alpha", "none", "dither" }) do
+    engine.setImpostorFade(fade)
+    test.eq(engine.impostorFade(), fade)
+    wait()
+  end
+  test.ok(not pcall(engine.setImpostorFade, "slow"), "nonsense is refused")
+  test.eq(engine.impostorFade(), "dither")
   wait()
 
   test.eq(camera.viewDistance(), 100)

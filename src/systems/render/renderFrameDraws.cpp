@@ -46,13 +46,16 @@ void RenderSystem::Frame::gatherOpaque() {
       ++system.m_culledCount;
       continue;
     }
-    if (system.isOccluded(placed.entity) || system.drawnAsImpostor(model))
+    const int fade = system.impostorFade(model);
+    const bool dithers = system.dithers(fade);
+    if (system.isOccluded(placed.entity) || (!dithers && system.drawnAsImpostor(model)))
       continue;
 
     const shaders::Instance instance = instanceOf(placed);
     DrawPart part;
     part.mesh = model.meshHandle;
     part.instance = list.addInstance(instance);
+    part.fade = dithers ? static_cast<uint32_t>(fade) : 0;
     forEachDrawRange(
         mesh, model, system.drawLevel(model, mesh), !anyBlend, [&](uint32_t material) { return !isBlend(material); },
         [&](uint32_t start, uint32_t count, uint32_t handle) {
@@ -185,7 +188,8 @@ void RenderSystem::Frame::drawRuns(const std::vector<DrawRun> &runs, size_t from
     const Material &material = resourceSystem.getMaterial(run.part.material);
     const CustomShader *custom = resourceSystem.customShader(run.part.surface);
     const bool holes = !style.keepsAll && material.getAlphaMode() == AlphaMode::Mask;
-    const SurfacePass kind = holes                                  ? style.cutOut
+    const bool dithers = !style.keepsAll && run.part.fade > 0;
+    const SurfacePass kind = holes || dithers                       ? style.cutOut
                              : custom && custom->code.cutsHoles     ? style.cutting
                              : style.mirrors && material.isMirror() ? SurfacePass::LitMirror
                                                                     : style.surface;
@@ -205,6 +209,7 @@ void RenderSystem::Frame::drawRuns(const std::vector<DrawRun> &runs, size_t from
     draw.extra = place.params;
     draw.alphaCutoff = holes ? material.getAlphaCutoff() : -1.0f;
     draw.coverage = coverage;
+    draw.dither = dithers ? -static_cast<float>(run.part.fade) / kFadeSteps : 0.0f;
     draw.tint = tintOf(run.part);
     renderer.drawMesh(resourceSystem.getMesh(run.part.mesh), run.part.firstIndex, run.part.indexCount, draw,
                       static_cast<int>(run.count), style.edges);
@@ -376,10 +381,10 @@ void RenderSystem::Frame::drawDecals(uint64_t pass) {
 
 bool RenderSystem::Frame::anyImpostor(bool fading) const {
   return !capture && std::any_of(system.m_impostorModels.begin(), system.m_impostorModels.end(),
-                                 [&](const ImpostorModel &each) { return fading == (each.fade < kSolidFade); });
+                                 [&](const ImpostorModel &each) { return fading == system.blendsIn(each.fade); });
 }
 
-// Far models, as pictures of themselves; or, with `fading`, those that still let their mesh through (impostorFade)
+// Far models, as pictures of themselves; or, with `fading`, those that blend in over their mesh (impostorFade)
 void RenderSystem::Frame::drawImpostors(uint64_t pass, const Shader &shader, bool fading, bool coverage) {
   if (!shader.isValid())
     return;
@@ -399,18 +404,19 @@ void RenderSystem::Frame::drawImpostors(uint64_t pass, const Shader &shader, boo
       return;
     Impostors::describe(*atlas, draw);
     draw.instances = gpu::allocate(instances.data(), instances.size()).address;
-    draw.opacity = std::min(static_cast<float>(fade) / kSolidFade, 1.0f);
+    draw.dither = system.dithers(fade) ? static_cast<float>(fade) / kFadeSteps : 0.0f;
+    draw.opacity = fading ? static_cast<float>(fade) / kSolidFade : 1.0f;
     gpu::push(draw);
     gpu::draw(4, static_cast<uint32_t>(instances.size()));
     renderer.countDraw(static_cast<int>(instances.size()), 2 * static_cast<int>(instances.size()));
     instances.clear();
   };
   for (const ImpostorModel &each : system.m_impostorModels) { // (by atlas, then by fade)
-    if (fading != (each.fade < kSolidFade))
+    if (fading != system.blendsIn(each.fade))
       continue;
     if (system.isOccluded(each.source->entity) || !frustum.intersectsSphere(each.source->center, each.source->radius))
       continue;
-    if (each.atlas != atlas || (fading && each.fade != fade))
+    if (each.atlas != atlas || each.fade != fade)
       flush();
     atlas = each.atlas;
     fade = each.fade;
@@ -461,7 +467,8 @@ void RenderSystem::Frame::gatherTransparent() {
     const Model &model = *placed.model;
     const Mesh &mesh = *placed.mesh;
     const int impostor = system.impostorFade(model);
-    const bool fading = impostor >= kSolidFade && impostor < kFadeSteps; // out, over its impostor
+    // Out, over its impostor
+    const bool fading = impostor >= kSolidFade && impostor < kFadeSteps && !system.dithers(impostor);
     const bool transparentModel = fading || model.opacity < kSoftOpacityEnter;
     if ((!transparentModel && !anyBlend) || system.leftOut(model))
       continue;

@@ -56,6 +56,7 @@ layout(push_constant, scalar) uniform Draw {
   float alphaCutoff; // of a cut-out: below 0 keeps it all, when its depth is already only of what is there
   int coverage;      // 1: cut-out edges set how much of the pixel's samples they cover
   uint tint;         // the color to show it in, for the editor's views (unpackUnorm4x8), 0: its own
+  float dither;      // the share of its pixels that is drawn; below 0, all but that share; 0: all of them (CUT_OUT)
 } draw;
 
 #define frame draw.pass.data

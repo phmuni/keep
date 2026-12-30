@@ -528,6 +528,7 @@ under the key it has always had, so saves from before keep working.
 | `taa` | bool | | `engine.taa` |
 | `lodBias` | number | 0 to 4, step 0.25 (0 is off) | `engine.lodBias` |
 | `occlusionCulling` | bool | | `engine.occlusionCulling` |
+| `impostorFade` | choice | `"dither"`, `"alpha"`, `"none"` | `engine.impostorFade` |
 | `rumble` | bool | | `engine.rumble` |
 
 ```lua

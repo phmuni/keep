@@ -187,6 +187,7 @@ struct FrameData {
   IndexList wetSquares; // up to four of them, a byte each, 255: none
   vec2 wetCorner;       // where the grid begins, x and z
   float wetSquare;      // the length of a square's side; 0: all is dry
+  int ditherFrame;      // moves the pattern of draw.dither, for the TAA to gather; 0 without it
 
   vec2 lens; // blurRadius's, for the particles that are drawn over the scene
 };

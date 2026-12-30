@@ -1675,6 +1675,16 @@ function engine.setImpostors(enabled) end
 ---@return boolean
 function engine.impostors() end
 
+---How a far model and its impostor change places, over half a second: the player's setting. "dither", the default, shows
+---one of the two at each pixel; its grain is finest with TAA. "alpha" blends them, smoother and slower. "none" changes at
+---once.
+---@param fade "dither"|"alpha"|"none"
+function engine.setImpostorFade(fade) end
+
+---How a far model and its impostor change places.
+---@return "dither"|"alpha"|"none"
+function engine.impostorFade() end
+
 ---Turns occlusion culling on or off. On by default: models completely hidden behind large opaque ones (walls, floors,
 ---big props) are not drawn by the camera's passes, which saves the most in interiors; shadows are not affected and the
 ---picture stays the same. Off draws everything the camera could see (to compare). The player's choice in the options
@@ -3057,7 +3067,7 @@ function save.playTime() end
 ---The player's options, each by name: language (a choice of the ids in assets/languages/; see `language`), masterVolume, musicVolume, effectsVolume, voiceVolume (0 to 1), resolution (a choice of window
 ---sizes, "1920 x 1080"), renderScale (0.5 to 2), dynamicResolution, targetFps (a choice: 30, 60, 90, 120, 144; dynamic resolution's), msaa (a choice: 0, 2, 4, 8), fxaa, taa, fsr, fsrSharpness (0 to 2), ssao,
 ---ssaoQuality (a choice: "low", "medium", "high"), ssaoMethod (a choice: "ssao", "gtao"), volumetricFog (a choice: "off", "low", "medium", "high"),
----ssr, ssrQuality (a choice: "low", "medium", "high"), ssrHalfResolution, lodBias (0 to 4; how soon far models take simplified meshes), occlusionCulling, fullscreen
+---ssr, ssrQuality (a choice: "low", "medium", "high"), ssrHalfResolution, lodBias (0 to 4; how soon far models take simplified meshes), occlusionCulling, impostorFade (a choice: "dither", "alpha", "none"), fullscreen
 ---and vsync. Choices from the list are set by value or by
 ---their text (`settings.set("msaa", "MSAA 4x")`). What `set` applies is kept in the save data (the "engine.*" keys), and
 ---the next run starts with it: it wins over project.json's defaults. The pause menu's document is built on these.

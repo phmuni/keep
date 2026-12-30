@@ -193,6 +193,7 @@ shaders::FrameData RenderSystem::Frame::viewData() {
   system.m_lightProbes.fill(data);
   system.m_lightmaps.fill(data);
   system.m_wetAreas.fill(data, eye);
+  data.ditherFrame = taa ? system.m_taa.frame() % 64 : 0;
 
   data.fog = fog;
   if (air.enabled)

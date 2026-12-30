@@ -16,8 +16,9 @@ struct DrawPart {
   uint32_t mesh = 0;
   uint32_t firstIndex = 0, indexCount = 0;
   uint32_t instance = 0; // DrawList::addInstance's
+  uint32_t fade = 0;     // how far it is into being its impostor, dithered: of RenderSystem::kFadeSteps, 0: not at all
 
-  auto alike() const { return std::tie(cutOut, surface, material, mesh, firstIndex, indexCount); }
+  auto alike() const { return std::tie(cutOut, fade, surface, material, mesh, firstIndex, indexCount); }
 };
 
 // Parts that are the same but for the instance
@@ -44,7 +45,8 @@ public:
     return static_cast<uint32_t>(m_instances.size() - 1);
   }
   void addPart(const DrawPart &part) {
-    const Key key{static_cast<uint64_t>(part.cutOut) << 63 | static_cast<uint64_t>(part.surface) << 32 | part.material,
+    const Key key{static_cast<uint64_t>(part.cutOut) << 63 | static_cast<uint64_t>(part.fade) << 56 |
+                      static_cast<uint64_t>(part.surface) << 32 | part.material,
                   static_cast<uint64_t>(part.mesh) << 32 | part.firstIndex, part.indexCount,
                   static_cast<uint32_t>(m_parts.size())};
     m_sorted = m_sorted && (m_order.empty() || m_order.back() < key);

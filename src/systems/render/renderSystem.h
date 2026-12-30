@@ -278,6 +278,8 @@ public:
   static constexpr uint32_t kMinImpostorTriangles = 128; // a mesh this cheap is drawn as it is
   void setImpostors(bool enabled) { m_impostorsEnabled = enabled; }
   bool impostorsEnabled() const { return m_impostorsEnabled; }
+  void setImpostorFade(ImpostorFade fade) { m_impostorFadeStyle = fade; }
+  ImpostorFade impostorFadeStyle() const { return m_impostorFadeStyle; }
   // A scene or an area came: its models become impostors at once when their pictures are there (see kOpeningFrames)
   void expectNewImpostors() { m_framesOpen = 0; }
   // Models that were drawn as one in the last frame, and the kinds of model that have pictures
@@ -366,6 +368,7 @@ private:
   SceneShaders m_sceneShaders;
   MaterialTable m_materials;
   int m_preparedSamples = -1; // what prepareSceneShaders last made pipelines for; -1: it was never called
+  ImpostorFade m_preparedFade = ImpostorFade::Dither;
   // What a frame gathers, kept so that the next one finds the memory there
   SceneModels m_models;
   DrawList m_opaque, m_casters;
@@ -446,6 +449,7 @@ private:
   bool m_decalRunning = false;
   Decals::Test m_decalSurfaces;
   bool m_impostorsEnabled = true;
+  ImpostorFade m_impostorFadeStyle = ImpostorFade::Dither;
   struct ImpostorModel {
     const SceneModel *source;
     const Impostors::Atlas *atlas;
@@ -462,11 +466,14 @@ private:
   // Which models the frame draws as impostors (Model::drawnAsImpostor), and the pictures of those that ask for them
   void updateImpostors(ResourceSystem &resourceSystem, const glm::mat4 &view, const glm::mat4 &projection,
                        float deltaTime);
-  // How far a model is into being its impostor, of kFadeSteps. Neither is moved or left out at once, so nothing jumps:
-  // to kSolidFade the impostor fades in behind what is nearer of the mesh; from there it is solid, and the mesh fades
+  // How far a model is into being its impostor, of kFadeSteps. Neither is moved or left out at once, so nothing jumps.
+  // Dithered, each pixel shows one of the two, that share of them the impostor. Blended (ImpostorFade::Alpha), up to
+  // kSolidFade the impostor fades in behind what is nearer of the mesh; from there it is solid, and the mesh fades
   // out over it.
   int impostorFade(const struct Model &model) const;
   static constexpr int kSolidFade = kFadeSteps / 2;
+  bool dithers(int fade) const { return m_impostorFadeStyle != ImpostorFade::Alpha && fade > 0 && fade < kFadeSteps; }
+  bool blendsIn(int fade) const { return fade < kSolidFade && !dithers(fade); }
   bool drawnAsImpostor(const struct Model &model) const { return impostorFade(model) >= kSolidFade; }
   const EntityManager *m_entityManager = nullptr;
   Ibl m_ibl;
