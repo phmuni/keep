@@ -4,6 +4,7 @@
 #include "gpu/owned.h"
 #include "rendering/resources/alphaMode.h"
 #include "rendering/resources/clipSharing.h"
+#include "rendering/resources/collisionBlocks.h"
 #include "rendering/resources/decodedImage.h"
 #include "rendering/resources/innerBlocks.h"
 #include <algorithm>
@@ -235,7 +236,8 @@ struct MeshData {
   std::vector<glm::vec3> collisionVertices;
   std::vector<uint32_t> collisionIndices;
   std::vector<int> collisionSubmeshes; // submesh index of each triangle in collisionIndices (-1 if none)
-  InnerBlocks innerBlocks;             // of a mesh of more than kMaxOccluderTriangles
+  CollisionBlocks collisionBlocks;
+  InnerBlocks innerBlocks; // of a mesh of more than kMaxOccluderTriangles
   bool loaded = false;
   bool fromCache = false; // read from the mesh cache instead of parsing the file
 };
@@ -282,6 +284,7 @@ private:
   std::vector<glm::vec3> m_collisionVertices;
   std::vector<uint32_t> m_collisionIndices;
   std::vector<int> m_collisionSubmeshes;
+  CollisionBlocks m_collisionBlocks;
   InnerBlocks m_innerBlocks;
   uint64_t m_collisionId = 0;                 // see collisionId
   std::shared_ptr<MeshAnimation> m_animation; // the skeleton and clips of a skinned or animated mesh
@@ -384,6 +387,7 @@ public:
   const std::vector<glm::vec3> &getCollisionVertices() const { return m_collisionVertices; }
   const std::vector<uint32_t> &getCollisionIndices() const { return m_collisionIndices; }
   const std::vector<int> &getCollisionSubmeshes() const { return m_collisionSubmeshes; }
+  const CollisionBlocks &getCollisionBlocks() const { return m_collisionBlocks; }
   // What stands for a detailed mesh in the occlusion culling; none for a simple one, one that is open or an animated
   // one
   const InnerBlocks &getInnerBlocks() const { return m_innerBlocks; }

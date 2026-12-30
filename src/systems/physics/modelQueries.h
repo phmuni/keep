@@ -51,8 +51,9 @@ public:
   // crossing does not count)
   bool intersects(Entity moving, const Transform &pose, Entity other) const;
 
-  // Tests only: turns off the box filters that narrow which corners and faces are tried against each other (each
-  // model's and triangle's reach test stays), so the narrowed result can be checked against trying them all
+  // Tests only: turns off the filters that narrow which corners and faces are tried against each other, and which
+  // models and triangles a ray is (each model's box test stays, and a sweep's triangles' reach), so the narrowed
+  // result can be checked against trying them all
   bool exhaustive = false;
 
 private:

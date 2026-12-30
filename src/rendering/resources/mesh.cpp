@@ -220,6 +220,7 @@ void Mesh::upload(MeshData &data) {
   m_collisionVertices = std::move(data.collisionVertices);
   m_collisionIndices = std::move(data.collisionIndices);
   m_collisionSubmeshes = std::move(data.collisionSubmeshes);
+  m_collisionBlocks = std::move(data.collisionBlocks);
   m_innerBlocks = std::move(data.innerBlocks);
   static uint64_t lastCollisionId = 0; // (uploads are on the main thread only)
   m_collisionId = ++lastCollisionId;
@@ -1028,6 +1029,7 @@ void Mesh::buildCollisionGeometry(MeshData &data, const std::vector<glm::vec3> &
       data.collisionSubmeshes.push_back(submesh);
     }
   }
+  data.collisionBlocks = CollisionBlocks(data.collisionVertices, data.collisionIndices);
 }
 
 void Mesh::resetMesh() {
@@ -1039,6 +1041,7 @@ void Mesh::resetMesh() {
   m_collisionVertices.clear();
   m_collisionIndices.clear();
   m_collisionSubmeshes.clear();
+  m_collisionBlocks = {};
   m_innerBlocks = {};
   m_collisionId = 0;
   m_submeshes.clear();

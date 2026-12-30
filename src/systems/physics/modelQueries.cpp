@@ -80,7 +80,8 @@ bool rayTriangle(const glm::vec3 &o, const glm::vec3 &d, const glm::vec3 &a, con
 }
 
 // Slabs: where the ray enters the box, if it does within maxT
-bool rayBox(const glm::vec3 &o, const glm::vec3 &d, const Box &box, float maxT, float &enter) {
+template <typename AnyBox>
+bool rayBox(const glm::vec3 &o, const glm::vec3 &d, const AnyBox &box, float maxT, float &enter) {
   enter = 0.0f;
   float exit = maxT;
   for (int axis = 0; axis < 3; ++axis) {
@@ -99,6 +100,19 @@ bool rayBox(const glm::vec3 &o, const glm::vec3 &d, const Box &box, float maxT, 
       return false;
   }
   return true;
+}
+
+// Whether the ray passes too far from where a model stands to reach its box, however it is turned: said without its
+// matrix, which costs more than all the rest for the thousands of models a ray goes nowhere near
+bool passesFarFrom(const Transform &transform, const Mesh &mesh, const glm::vec3 &origin, const glm::vec3 &dir,
+                   float maxT) {
+  const glm::vec3 farthest = glm::max(glm::abs(mesh.getBoundsMin()), glm::abs(mesh.getBoundsMax()));
+  const glm::vec3 scale = glm::abs(transform.scale);
+  const float reach = glm::length(farthest) * std::max({scale.x, scale.y, scale.z});
+  const glm::vec3 to = transform.position - origin;
+  const float along = std::max(std::min(glm::dot(to, dir), maxT), 0.0f);
+  // With room for rounding, which grows with the distance
+  return glm::length(to - dir * along) > reach * 1.001f + 1e-5f * glm::length(to);
 }
 
 // A model-space normal to world space (inverse transpose, for non-uniform scale)
@@ -124,6 +138,8 @@ std::optional<ModelHit> ModelQueries::raycast(const glm::vec3 &origin, const glm
         (accept && !accept(entity)))
       return; // a far model: what it stands for is there itself
     const Mesh &mesh = m_resourceSystem.getMesh(model.meshHandle);
+    if (!exhaustive && passesFarFrom(*transform, mesh, origin, dir, bestT))
+      return;
     const glm::mat4 toWorld = m_transformSystem.calculateModelMatrix(*transform);
     const glm::mat4 toLocal = glm::inverse(toWorld);
     // In model space the distance along the ray is the same, since the mapping is linear
@@ -136,17 +152,31 @@ std::optional<ModelHit> ModelQueries::raycast(const glm::vec3 &origin, const glm
     const auto &vertices = mesh.getCollisionVertices();
     const auto &indices = mesh.getCollisionIndices();
     const auto &submeshes = mesh.getCollisionSubmeshes();
-    for (size_t i = 0; i + 2 < indices.size(); i += 3) {
-      const glm::vec3 &a = vertices[indices[i]], &b = vertices[indices[i + 1]], &c = vertices[indices[i + 2]];
-      float t = 0.0f;
-      if (rayTriangle(localOrigin, localDir, a, b, c, t) && t >= 0.0f && t < bestT) {
-        bestT = t;
-        bestLocalNormal = glm::cross(b - a, c - a);
-        bestModel = toWorld;
-        const int hitSubmesh = (i / 3 < submeshes.size()) ? submeshes[i / 3] : -1;
-        best = ModelHit{entity, t, glm::vec3(0.0f), glm::vec3(0.0f), hitSubmesh};
+    const auto tryTriangles = [&](size_t first, size_t last) {
+      for (size_t i = first * 3; i < last * 3; i += 3) {
+        const glm::vec3 &a = vertices[indices[i]], &b = vertices[indices[i + 1]], &c = vertices[indices[i + 2]];
+        float t = 0.0f;
+        if (rayTriangle(localOrigin, localDir, a, b, c, t) && t >= 0.0f && t < bestT) {
+          bestT = t;
+          bestLocalNormal = glm::cross(b - a, c - a);
+          bestModel = toWorld;
+          const int hitSubmesh = (i / 3 < submeshes.size()) ? submeshes[i / 3] : -1;
+          best = ModelHit{entity, t, glm::vec3(0.0f), glm::vec3(0.0f), hitSubmesh};
+        }
       }
-    }
+    };
+    // From far off, the ray's own rounding may be more than the room the blocks have
+    const glm::vec3 away = glm::abs(localOrigin);
+    const glm::vec3 rounding(1e-6f * std::max({away.x, away.y, away.z}));
+    if (exhaustive)
+      tryTriangles(0, indices.size() / 3);
+    else
+      mesh.getCollisionBlocks().visit(
+          [&](const CollisionBlocks::Box &box) {
+            const CollisionBlocks::Box wider{box.min - rounding, box.max + rounding};
+            return rayBox(localOrigin, localDir, wider, bestT, enter);
+          },
+          tryTriangles);
   });
 
   std::optional<terrain::Hit> ground;

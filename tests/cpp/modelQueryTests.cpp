@@ -1,11 +1,13 @@
 // Model queries (see systems/physics/modelQueries.h): the box filters that keep Solid drags quick (only the corners and
 // faces that can reach each other are tried) give exactly what trying every pair gives, over random poses and moves of
-// a character, boxes, a sphere and a cylinder among obstacles of every kind.
+// a character, boxes, a sphere and a cylinder among obstacles of every kind. And so do those of a ray, which tries few
+// of the triangles of a detailed mesh.
 
 #include "components/model.h"
 #include "components/transform.h"
 #include "describe.h"
 #include "engine/engine.h"
+#include "rendering/resources/collisionBlocks.h"
 #include "systems/physics/modelQueries.h"
 #include "systems/render/resourceSystem.h"
 #include "systems/scene/transformSystem.h"
@@ -125,6 +127,104 @@ TEST_CASE(model_queries_filtered_match_exhaustive) {
     CHECK(intersections > 50);
     std::printf("model queries: %d sweeps (%d blocked), %d intersecting pairs\n", sweeps, blocked, intersections);
   });
+}
+
+TEST_CASE(model_queries_rays_filtered_match_exhaustive) {
+  auto models = std::make_shared<std::vector<Entity>>();
+  steps.step(0, [&engine, models]() {
+    std::mt19937 rng(77);
+    std::uniform_real_distribution<float> unit(0.0f, 1.0f);
+    const auto range = [&](float low, float high) { return low + (high - low) * unit(rng); };
+    const char *kinds[] = {"box", "sphere", "cylinder", "models/knight/knight.glb"};
+    for (int i = 0; i < 24; ++i) {
+      GameEntity model = engine.create(
+          "Model" + std::to_string(i),
+          Desc(kinds[i % 4]).at(range(-6, 6), range(-2, 2), range(-6, 6)).size(range(0.3f, 2), range(0.3f, 2), 1.0f));
+      model.setRotation(glm::vec3(range(-180, 180), range(-180, 180), range(-180, 180)));
+      models->push_back(model.id());
+    }
+    for (size_t i : {0, 3})                                // a box, and a knight, whose middle is not at its origin
+      engine.get<Transform>((*models)[i]).scale.x = -1.5f; // mirrored
+  });
+  steps.until(
+      [&engine, models]() {
+        return std::all_of(models->begin(), models->end(),
+                           [&](Entity entity) { return !meshOf(engine, entity).getCollisionIndices().empty(); });
+      },
+      "the models' triangles", 300);
+  steps.step(1, [&engine, models]() {
+    const ModelQueries filtered = queriesOf(engine);
+    ModelQueries exhaustive = queriesOf(engine);
+    exhaustive.exhaustive = true;
+    std::mt19937 rng(1234);
+    std::uniform_real_distribution<float> unit(0.0f, 1.0f);
+    const auto point = [&](float reach) {
+      return glm::vec3(unit(rng) * 2 - 1, unit(rng) * 2 - 1, unit(rng) * 2 - 1) * reach;
+    };
+    int hits = 0, mismatches = 0;
+    constexpr int kRays = 400;
+    for (int i = 0; i < kRays; ++i) {
+      // From among them and from far off, at a corner of one (where rounding matters) or at anything, short and long
+      const glm::vec3 from = point(i % 5 == 0 ? 300.0f : i % 7 == 0 ? 3000.0f : 8.0f);
+      glm::vec3 to = point(6.0f);
+      if (i % 3 == 0) {
+        const Entity at = (*models)[static_cast<size_t>(i) % models->size()];
+        const auto &vertices = meshOf(engine, at).getCollisionVertices();
+        const glm::mat4 matrix = TransformSystem::calculateModelMatrix(engine.get<Transform>(at));
+        to = glm::vec3(matrix * glm::vec4(vertices[static_cast<size_t>(i) * 31 % vertices.size()], 1.0f));
+      }
+      const float limit = i % 4 == 0 ? glm::distance(from, to) * 0.9f : std::numeric_limits<float>::max();
+      const auto a = filtered.raycast(from, to - from, limit), b = exhaustive.raycast(from, to - from, limit);
+      hits += b ? 1 : 0;
+      if (a.has_value() != b.has_value() || (a && (a->entity != b->entity || a->distance != b->distance ||
+                                                   a->submesh != b->submesh || a->normal != b->normal)))
+        ++mismatches;
+    }
+    CHECK_EQ(mismatches, 0);
+    CHECK(hits > kRays / 4 && hits < kRays); // not vacuous
+    const auto behind = filtered.raycast(glm::vec3(0, 50, 0), glm::vec3(0, -1, 0), -1.0f);
+    CHECK(!behind.has_value());
+  });
+}
+
+// Every triangle is in one block, in order; a query of a small place is given few of them
+TEST_CASE(collision_blocks_give_few_triangles_for_a_small_place) {
+  CollisionBlocks().visit([](const CollisionBlocks::Box &) { return true; },
+                          [](size_t, size_t) { testing::context().fail("nothing has no triangles"); });
+  constexpr uint32_t kSide = 101; // 20402 triangles: not a round number of blocks
+  std::vector<glm::vec3> vertices;
+  std::vector<uint32_t> indices;
+  for (uint32_t y = 0; y <= kSide; ++y)
+    for (uint32_t x = 0; x <= kSide; ++x)
+      vertices.push_back(glm::vec3(x, y, 0));
+  for (uint32_t y = 0; y < kSide; ++y)
+    for (uint32_t x = 0; x < kSide; ++x) {
+      const uint32_t a = y * (kSide + 1) + x, b = a + kSide + 1;
+      indices.insert(indices.end(), {a, a + 1, b + 1, a, b + 1, b});
+    }
+  const CollisionBlocks blocks(vertices, indices);
+  size_t next = 0;
+  blocks.visit([](const CollisionBlocks::Box &) { return true; },
+               [&](size_t first, size_t last) {
+                 CHECK_EQ(first, next);
+                 next = last;
+               });
+  CHECK_EQ(next, indices.size() / 3);
+
+  const glm::vec3 place(40.3f, 77.6f, 0.0f);
+  const size_t itsTriangle = (77 * kSide + 40) * 2;
+  size_t given = 0;
+  bool found = false;
+  blocks.visit(
+      [&](const CollisionBlocks::Box &box) {
+        return glm::all(glm::lessThanEqual(box.min, place)) && glm::all(glm::lessThanEqual(place, box.max));
+      },
+      [&](size_t first, size_t last) {
+        given += last - first;
+        found |= first <= itsTriangle && itsTriangle < last;
+      });
+  CHECK(found);
+  CHECK(given <= 4 * CollisionBlocks::kTriangles);
 }
 
 // A piece that is not skinned (the knight's helmet, sword, shield and cape) is stored in its node's space: a query
